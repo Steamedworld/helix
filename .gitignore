@@ -6,7 +6,8 @@ node_modules/
 dist/
 
 # Local runtime data (SQLite databases, metadata cache, artwork cache)
-data/
+/data/
+packages/*/data/
 *.db
 *.db-wal
 *.db-shm
