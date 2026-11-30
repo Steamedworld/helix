@@ -1,0 +1,129 @@
+{
+  "status": "PASS",
+  "generatedAt": "2026-11-30T15:22:25.803Z",
+  "scope": "single Home; real Chromium; software codecs only",
+  "checks": [
+    {
+      "name": "axe: login has no serious/critical violations",
+      "status": "PASS",
+      "detail": "2 minor/moderate"
+    },
+    {
+      "name": "login with keyboard Enter reaches the app",
+      "status": "PASS"
+    },
+    {
+      "name": "first Tab stop is a \"Skip to content\" link",
+      "status": "PASS",
+      "detail": "Skip to content"
+    },
+    {
+      "name": "page has main and navigation landmarks",
+      "status": "PASS"
+    },
+    {
+      "name": "axe: dashboard has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "axe: libraries has no serious/critical violations",
+      "status": "PASS",
+      "detail": "1 minor/moderate"
+    },
+    {
+      "name": "axe: settings has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "axe: nodes has no serious/critical violations",
+      "status": "PASS",
+      "detail": "1 minor/moderate"
+    },
+    {
+      "name": "library scan produced both test titles",
+      "status": "PASS",
+      "detail": "2 items"
+    },
+    {
+      "name": "axe: media detail with player has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "real playback advances (direct play, VP9/Opus WebM)",
+      "status": "PASS",
+      "detail": "0.01s → 2.45s"
+    },
+    {
+      "name": "keyboard \"k\" pauses the player",
+      "status": "PASS"
+    },
+    {
+      "name": "every player button has an accessible name",
+      "status": "PASS"
+    },
+    {
+      "name": "after a real playback error the failover prompt appears and explains the situation",
+      "status": "PASS",
+      "detail": "No other copy of this title is available to you."
+    },
+    {
+      "name": "1080p TV: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "1080p TV: interactive controls are at least 32px (10-foot readability)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "4K TV (CSS px): no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "4K TV (CSS px): interactive controls are at least 32px (10-foot readability)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tablet: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "phone: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "reduced-motion + forced-colors context renders",
+      "status": "PASS"
+    },
+    {
+      "name": "no uncaught page errors",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "browser": {
+    "name": "chromium",
+    "version": "158.0.8127.36",
+    "headless": true
+  },
+  "failover": {
+    "status": "NOT_RUN",
+    "detail": "Real-browser multi-Home failover was not exercised; only the UI prompt after a real playback error is covered above. Backend failover is qualified separately by tests/multiHomePlayback.test.ts."
+  },
+  "notRun": [
+    "real-browser multi-Home failover",
+    "HEVC/H.264 decode (stock Chromium has no proprietary codecs)",
+    "HDR display",
+    "Safari/Firefox",
+    "native clients",
+    "GPU"
+  ]
+}

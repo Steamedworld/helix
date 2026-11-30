@@ -1,0 +1,197 @@
+/**
+ * Real-browser qualification (Wave III, Phase 5). Run with:
+ *   pnpm --filter @helix/backend exec tsx tests/browser/browserQualification.ts
+ *
+ * Starts a real Helix backend and the built frontend (Vite preview, proxying /api), drives headless
+ * Chromium with Playwright, scans pages with axe-core, and writes JSON evidence.
+ * Reports NOT_RUN (exit 0, ok:false, status 'NOT_RUN') when Playwright/Chromium is unavailable, never a fake pass.
+ *
+ * Scope: single-Home. Real-browser multi-Home FAILOVER is a separate item (see `failover` below).
+ */
+import { createRequire } from 'module'
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'fs'
+import { join, resolve } from 'path'
+import { execFileSync } from 'child_process'
+import { createServer } from 'net'
+
+const req = createRequire(__filename)
+const repoRoot = resolve(__dirname, '../../../..')
+const evidencePath = process.env.HELIX_BROWSER_EVIDENCE ?? join(repoRoot, 'docs/wave-iii/evidence/browser-qualification.json')
+
+interface Check { name: string; status: 'PASS' | 'FAIL' | 'NOT_RUN'; detail?: string }
+const checks: Check[] = []
+const record = (name: string, ok: boolean, detail?: string) => { checks.push({ name, status: ok ? 'PASS' : 'FAIL', detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`) }
+
+function finish(status: 'PASS' | 'FAIL' | 'NOT_RUN', extra: Record<string, unknown> = {}) {
+  mkdirSync(join(evidencePath, '..'), { recursive: true })
+  writeFileSync(evidencePath, JSON.stringify({ status, generatedAt: new Date().toISOString(), scope: 'single Home; real Chromium; software codecs only', checks, ...extra }, null, 2) + '\n')
+  console.log(`\nbrowser qualification: ${status}`)
+  process.exit(status === 'FAIL' ? 1 : 0)
+}
+
+function loadPlaywright(): any | null {
+  for (const p of ['playwright', '/opt/node-tools/node_modules/playwright', process.env.HELIX_PLAYWRIGHT_PATH ?? '']) {
+    if (!p) continue
+    try { return req(p) } catch { /* try next */ }
+  }
+  return null
+}
+
+function freePort(): Promise<number> {
+  return new Promise((ok, bad) => { const s = createServer(); s.once('error', bad); s.listen(0, '127.0.0.1', () => { const a = s.address(); const p = typeof a === 'object' && a ? a.port : 0; s.close(() => ok(p)) }) })
+}
+
+async function main() {
+  const pw = loadPlaywright()
+  if (!pw) { checks.push({ name: 'playwright', status: 'NOT_RUN', detail: 'Playwright is not installed here' }); return finish('NOT_RUN') }
+  if (!existsSync(join(repoRoot, 'packages/frontend/dist/index.html'))) { checks.push({ name: 'frontend build', status: 'NOT_RUN', detail: 'run pnpm build first' }); return finish('NOT_RUN') }
+
+  const { createTestApp, createLocalLibrary } = await import('../helpers/fixtures')
+  const { scanHome } = await import('../helpers/twoHomes')
+  const { libraries } = await import('../../src/db/schema')
+  const { eq } = await import('drizzle-orm')
+  const { buildServer } = await import('../../src/server')
+
+  // Backend
+  const apiPort = await freePort()
+  const h = await createTestApp('browserq', `http://127.0.0.1:${apiPort}`)
+  await h.app.close()
+  const app = buildServer(h.db, h.localNodeId, `http://127.0.0.1:${apiPort}`, h.testDir)
+  await app.listen({ port: apiPort, host: '127.0.0.1' })
+
+  // Media: VP9 + Opus in WebM plays in stock Chromium without proprietary codecs.
+  const root = join(h.testDir, 'movies')
+  mkdirSync(root, { recursive: true })
+  const mk = (name: string) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '20', '-c:v', 'libvpx-vp9', '-b:v', '200k', '-c:a', 'libopus', '-shortest', join(root, name)], { stdio: 'ignore' })
+  mk('Qualification Film (2020).webm')
+  mk('Broken Film (2021).webm')
+  const libId = await createLocalLibrary(h.db, h.localNodeId, 'Films', root)
+  await scanHome({ ...h, url: '', port: 0, name: 'x' } as any, libId)
+  const [lib] = await h.db.select().from(libraries).where(eq(libraries.id, libId))
+  void lib
+
+  // Frontend (built dist) with /api proxied to the backend
+  const frontendRoot = join(repoRoot, 'packages/frontend')
+  const vite = createRequire(join(frontendRoot, 'package.json'))('vite')
+  const webPort = await freePort()
+  const server = await vite.preview({ root: frontendRoot, configFile: false, preview: { port: webPort, host: '127.0.0.1', strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true } } } })
+  const base = `http://127.0.0.1:${webPort}`
+
+  const axeSource = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8')
+  const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+  const browserVersion = browser.version()
+  console.log(`Chromium ${browserVersion}`)
+
+  const axe = async (page: any, name: string) => {
+    await page.evaluate(axeSource)
+    const res = await page.evaluate(async () => (window as any).axe.run(document, { resultTypes: ['violations'] }))
+    const bad = res.violations.filter((v: any) => v.impact === 'serious' || v.impact === 'critical')
+    record(`axe: ${name} has no serious/critical violations`, bad.length === 0, bad.map((v: any) => `${v.id}(${v.nodes.length}): ${v.nodes.slice(0, 3).map((n: any) => `${n.target.join(' ')} ${(n.any[0]?.message ?? '').slice(0, 90)}`).join(' | ')}`).join('; ') || `${res.violations.length} minor/moderate`)
+    return res.violations
+  }
+
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const page = await ctx.newPage()
+    const consoleErrors: string[] = []
+    page.on('pageerror', (e: Error) => consoleErrors.push(e.message))
+
+    // Login page (signed out)
+    await page.goto(`${base}/`)
+    await page.waitForSelector('input[type="password"]')
+    await axe(page, 'login')
+    await page.fill('input[type="text"]', 'testadmin')
+    await page.fill('input[type="password"]', 'testpassword123')
+    await page.keyboard.press('Enter')
+    try { await page.waitForSelector('main', { timeout: 15000 }) } catch (e) { console.log('BODY AFTER LOGIN:', (await page.innerText('body')).slice(0, 300)); throw e }
+    record('login with keyboard Enter reaches the app', true)
+
+    // Skip link + landmarks
+    await page.goto(`${base}/`)
+    await page.waitForSelector('main')
+    await page.keyboard.press('Tab')
+    const firstFocus = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    record('first Tab stop is a "Skip to content" link', /skip to (main )?content/i.test(firstFocus), firstFocus)
+    record('page has main and navigation landmarks', (await page.locator('main').count()) === 1 && (await page.locator('nav').count()) >= 1)
+
+    for (const [name, path] of [['dashboard', '/'], ['libraries', '/libraries'], ['settings', '/settings'], ['nodes', '/nodes']] as const) {
+      await page.goto(`${base}${path}`); await page.waitForSelector('main'); await page.waitForTimeout(400)
+      await axe(page, name)
+    }
+
+    // Media detail + player
+    const items = await (await ctx.request.get(`${base}/api/v1/media?limit=20`)).json().catch(() => null)
+    const list = (items?.data?.items ?? items?.data ?? []) as Array<{ id: string; title: string }>
+    const good = list.find((i) => /Qualification/.test(i.title)); const bad = list.find((i) => /Broken/.test(i.title))
+    record('library scan produced both test titles', !!good && !!bad, `${list.length} items`)
+    if (good) {
+      await page.goto(`${base}/media/${good.id}`)
+      await page.waitForSelector('video', { timeout: 20000 })
+      await axe(page, 'media detail with player')
+      const play = page.getByRole('button', { name: /^play/i }).first()
+      if (await play.count()) await play.click().catch(() => undefined)
+      await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement)?.play().catch(() => undefined))
+      const t0 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
+      await page.waitForTimeout(2500)
+      const t1 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
+      record('real playback advances (direct play, VP9/Opus WebM)', t1 > t0 + 1, `${t0.toFixed(2)}s → ${t1.toFixed(2)}s`)
+      // Keyboard control of the player
+      await page.locator('.hp').focus().catch(() => undefined)
+      await page.keyboard.press('k')
+      await page.waitForTimeout(300)
+      const paused = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).paused)
+      record('keyboard "k" pauses the player', paused === true)
+      const labelled = await page.evaluate(() => [...document.querySelectorAll('.hp button')].every((b) => (b.getAttribute('aria-label') || b.textContent || '').trim().length > 0))
+      record('every player button has an accessible name', labelled)
+    }
+
+    // Playback failure → recovery prompt (UI wiring only; NOT a multi-Home switch)
+    if (bad) {
+      const { mediaFiles } = await import('../../src/db/schema')
+      const files = await h.db.select().from(mediaFiles)
+      const row = files.find((f: any) => /Broken/.test(f.path))
+      if (row) writeFileSync(row.path, Buffer.alloc(4096, 7))
+      await page.goto(`${base}/media/${bad.id}`)
+      await page.waitForSelector('video', { timeout: 20000 })
+      const prompt = page.getByRole('status').filter({ hasText: /Playback stopped|No other copy|other copies/i })
+      try { await prompt.first().waitFor({ timeout: 45000 }); record('after a real playback error the failover prompt appears and explains the situation', true, (await prompt.first().innerText()).slice(0, 120)) }
+      catch { record('after a real playback error the failover prompt appears and explains the situation', false, 'prompt did not appear within 45s') }
+    }
+
+    // Large screens and small screens
+    for (const [label, w, hgt] of [['1080p TV', 1920, 1080], ['4K TV (CSS px)', 1920, 1080], ['tablet', 820, 1180], ['phone', 375, 700]] as const) {
+      const c = await browser.newContext({ viewport: { width: w, height: hgt }, deviceScaleFactor: label.startsWith('4K') ? 2 : 1 })
+      const p = await c.newPage()
+      await p.goto(`${base}/`); await p.fill('input[type="text"]', 'testadmin'); await p.fill('input[type="password"]', 'testpassword123'); await p.keyboard.press('Enter'); await p.waitForSelector('main')
+      await p.waitForTimeout(300)
+      const overflow = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      record(`${label}: no horizontal page scroll`, overflow <= 1, `overflow ${overflow}px`)
+      if (w >= 1900) {
+        const small = await p.evaluate(() => [...document.querySelectorAll('a, button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.height < 32 || r.width < 32) && getComputedStyle(e).visibility !== 'hidden' && !e.classList.contains('skip-link') }).map((e) => `${e.tagName.toLowerCase()}.${e.className} "${(e.textContent ?? '').trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`))
+        record(`${label}: interactive controls are at least 32px (10-foot readability)`, small.length === 0, small.slice(0, 4).join('; '))
+      }
+      await c.close()
+    }
+
+    // Reduced motion and forced colours render without errors
+    const rm = await browser.newContext({ reducedMotion: 'reduce', forcedColors: 'active', viewport: { width: 1280, height: 800 } })
+    const rp = await rm.newPage()
+    await rp.goto(`${base}/`); await rp.waitForSelector('input[type="password"]')
+    record('reduced-motion + forced-colors context renders', (await rp.locator('input[type="password"]').isVisible()))
+    await rm.close()
+
+    record('no uncaught page errors', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '))
+    await ctx.close()
+  } finally {
+    await browser.close().catch(() => undefined)
+    await server.close?.().catch?.(() => undefined)
+    await app.close().catch(() => undefined)
+  }
+  finish(checks.some((c) => c.status === 'FAIL') ? 'FAIL' : 'PASS', {
+    browser: { name: 'chromium', version: browserVersion, headless: true },
+    failover: { status: 'NOT_RUN', detail: 'Real-browser multi-Home failover was not exercised; only the UI prompt after a real playback error is covered above. Backend failover is qualified separately by tests/multiHomePlayback.test.ts.' },
+    notRun: ['real-browser multi-Home failover', 'HEVC/H.264 decode (stock Chromium has no proprietary codecs)', 'HDR display', 'Safari/Firefox', 'native clients', 'GPU'],
+  })
+}
+
+main().catch((e) => { console.error(e); checks.push({ name: 'harness', status: 'FAIL', detail: String(e?.message ?? e).slice(0, 200) }); finish('FAIL') })

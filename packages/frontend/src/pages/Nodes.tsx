@@ -954,8 +954,8 @@ function CreateInvitePanel({ onDone, serverConfig }: CreateInvitePanelProps) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div>
-          <label className="field-label">Label (optional)</label>
-          <input
+          <label className="field-label" htmlFor="Nodes-field-1">Label (optional)</label>
+          <input id="Nodes-field-1"
             type="text"
             className="input"
             value={label}
@@ -964,8 +964,8 @@ function CreateInvitePanel({ onDone, serverConfig }: CreateInvitePanelProps) {
           />
         </div>
         <div>
-          <label className="field-label">Expiry</label>
-          <select
+          <label className="field-label" htmlFor="Nodes-field-2">Expiry</label>
+          <select id="Nodes-field-2"
             className="input"
             value={expiryDays}
             onChange={(e) => setExpiryDays(e.target.value)}
@@ -1849,8 +1849,8 @@ function AddNodeForm({ onCreated, onCancel }: AddNodeFormProps) {
       </h3>
 
       <div>
-        <label className="field-label">Name</label>
-        <input
+        <label className="field-label" htmlFor="Nodes-field-3">Name</label>
+        <input id="Nodes-field-3"
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -1860,8 +1860,8 @@ function AddNodeForm({ onCreated, onCancel }: AddNodeFormProps) {
       </div>
 
       <div>
-        <label className="field-label">Home server address</label>
-        <input
+        <label className="field-label" htmlFor="Nodes-field-4">Home server address</label>
+        <input id="Nodes-field-4"
           type="url"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
@@ -1871,8 +1871,8 @@ function AddNodeForm({ onCreated, onCancel }: AddNodeFormProps) {
       </div>
 
       <div>
-        <label className="field-label">Access token</label>
-        <input
+        <label className="field-label" htmlFor="Nodes-field-5">Access token</label>
+        <input id="Nodes-field-5"
           type="password"
           value={apiToken}
           onChange={(e) => setApiToken(e.target.value)}

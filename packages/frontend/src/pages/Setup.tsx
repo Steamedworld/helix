@@ -110,8 +110,8 @@ export function Setup() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label className="field-label">Username</label>
-            <input
+            <label className="field-label" htmlFor="Setup-field-1">Username</label>
+            <input id="Setup-field-1"
               className="input"
               type="text"
               value={username}
@@ -124,8 +124,8 @@ export function Setup() {
           </div>
 
           <div>
-            <label className="field-label">Password</label>
-            <input
+            <label className="field-label" htmlFor="Setup-field-2">Password</label>
+            <input id="Setup-field-2"
               className="input"
               type="password"
               value={password}
@@ -137,8 +137,8 @@ export function Setup() {
           </div>
 
           <div>
-            <label className="field-label">Confirm password</label>
-            <input
+            <label className="field-label" htmlFor="Setup-field-3">Confirm password</label>
+            <input id="Setup-field-3"
               className="input"
               type="password"
               value={confirmPassword}

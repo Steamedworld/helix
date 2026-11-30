@@ -229,6 +229,7 @@ describe('metadata API routes — TV dispatch', () => {
 
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: `/api/v1/media/${showId}/metadata/search`,
     })
     expect(res.statusCode).toBe(200)
@@ -262,6 +263,7 @@ describe('metadata API routes — TV dispatch', () => {
 
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: `/api/v1/media/${episodeId}/metadata/search`,
     })
     expect(res.statusCode).toBe(200)
@@ -283,6 +285,7 @@ describe('metadata API routes — TV dispatch', () => {
 
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: `/api/v1/media/${seasonId}/metadata/search`,
     })
     expect(res.statusCode).toBe(200)
@@ -295,6 +298,7 @@ describe('metadata API routes — TV dispatch', () => {
   it('search returns 404 for unknown item', async () => {
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: '/api/v1/media/nonexistent/metadata/search',
     })
     expect(res.statusCode).toBe(404)
@@ -410,7 +414,7 @@ describe('metadata API routes — TV dispatch', () => {
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/media/${showId}/metadata/match`,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: sessionCookie },
       body: JSON.stringify({ providerId, externalId: 'tv-1396' }),
     })
     expect(res.statusCode).toBe(200)

@@ -60,7 +60,7 @@ export async function metadataItemRoutes(
   })
 
   // GET /media/:id/metadata/search — search providers for candidates
-  app.get<{ Params: { id: string } }>('/:id/metadata/search', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/:id/metadata/search', { preHandler: requireAdmin }, async (req, reply) => {
     const { id } = req.params
 
     const [item] = await db
@@ -140,7 +140,7 @@ export async function metadataItemRoutes(
   app.post<{
     Params: { id: string }
     Body: { providerId: string; externalId: string }
-  }>('/:id/metadata/match', async (req, reply) => {
+  }>('/:id/metadata/match', { preHandler: requireAdmin }, async (req, reply) => {
     const { id } = req.params
     const { providerId, externalId } = req.body ?? {}
 

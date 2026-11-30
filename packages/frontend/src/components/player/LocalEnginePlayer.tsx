@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HelixPlayer, type ProgressReason } from './HelixPlayer'
+import { FailoverPrompt } from '../library/FailoverPrompt'
 import {
   requestPlaybackDecision, updateViewerPreferences,
   type LocalPlaybackDecision, type QualityPreference,
@@ -43,6 +44,7 @@ interface Selection {
 export function LocalEnginePlayer({ mediaItemId, title, resumePosition, askToResume = true, onProgressSaved, onEnded, fallbackStreamUrl }: LocalEnginePlayerProps) {
   const [decision, setDecision] = useState<LocalPlaybackDecision | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [fatalAt, setFatalAt] = useState<number | null>(null)
   const [selectedSubtitle, setSelectedSubtitle] = useState<string | 'off' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const selectionRef = useRef<Selection>({ audioTrack: null, subtitleTrack: null, quality: null })
@@ -74,6 +76,7 @@ export function LocalEnginePlayer({ mediaItemId, title, resumePosition, askToRes
       return
     }
     setLoadError(null)
+    setFatalAt(null)
     setDecision(res.data)
     if (res.data.subtitleNotice === 'subtitle_format_unsupported') {
       setNotice('The selected subtitles are image-based and cannot be shown in the browser.')
@@ -177,7 +180,9 @@ export function LocalEnginePlayer({ mediaItemId, title, resumePosition, askToRes
   })()
 
   return (
+    <>
     <HelixPlayer
+      onFatalError={(abs) => setFatalAt(abs)}
       title={title}
       src={decision.streamUrl}
       timelineOffset={decision.seekMode === 'restart' ? decision.startSeconds : 0}
@@ -207,5 +212,7 @@ export function LocalEnginePlayer({ mediaItemId, title, resumePosition, askToRes
       positionRef={positionRef}
       crossOrigin={decision.subtitleTracks.length > 0 ? 'anonymous' : undefined}
     />
+    {fatalAt !== null && <FailoverPrompt mediaItemId={mediaItemId} positionSeconds={fatalAt} />}
+    </>
   )
 }

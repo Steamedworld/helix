@@ -16,8 +16,8 @@
   /* Ink / text */
   --ink-1: oklch(0.96 0.008 75);
   --ink-2: oklch(0.82 0.010 70);
-  --ink-3: oklch(0.66 0.010 70);
-  --ink-4: oklch(0.50 0.010 70);
+  --ink-3: oklch(0.72 0.010 70);
+  --ink-4: oklch(0.64 0.010 70);
 
   /* Status */
   --cool: oklch(0.74 0.09 210);
@@ -845,3 +845,31 @@ video::cue {
 }
 .sources-notice p { margin: 0; color: var(--ink-2); font-size: 14px; }
 .sources-notice .btn { margin-left: 6px; }
+
+/* ─── Skip link (keyboard / remote-control users reach content without tabbing through navigation) ── */
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 1000;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: #111;
+  border-radius: var(--r-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus { top: 8px; }
+.app-main:focus { outline: none; }
+
+/* ─── Large screens (10-foot): larger type and touch/remote targets ─────────── */
+@media (min-width: 1700px) {
+  html { font-size: 18px; }
+  .btn, .btn-sm { min-height: 36px; }
+  .btn-sm, .btn-icon.btn-sm { min-width: 36px; }
+  .btn-icon.btn-sm { width: 36px; }
+  .rail-more { display: inline-flex; align-items: center; min-height: 36px; padding: 0 8px; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid CanvasText; }
+}

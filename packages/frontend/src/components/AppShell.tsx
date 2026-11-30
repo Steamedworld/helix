@@ -23,6 +23,7 @@ export function AppShell() {
 
   return (
     <div className={`app-shell${navOpen ? ' nav-open' : ''}`}>
+      <a className="skip-link" href="#main-content" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus() }}>Skip to content</a>
       <header className="app-topbar">
         <button
           type="button"
@@ -43,7 +44,7 @@ export function AppShell() {
       </div>
       {navOpen && <div className="app-scrim" data-testid="app-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />}
 
-      <main className="app-main">
+      <main className="app-main" id="main-content" tabIndex={-1}>
         <div className="app-content">
           <Outlet />
         </div>

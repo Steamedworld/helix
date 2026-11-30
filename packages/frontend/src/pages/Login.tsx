@@ -89,8 +89,9 @@ export function Login() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label className="field-label">Username</label>
+            <label className="field-label" htmlFor="login-username">Username</label>
             <input
+              id="login-username"
               className="input"
               type="text"
               value={username}
@@ -101,8 +102,9 @@ export function Login() {
             />
           </div>
           <div>
-            <label className="field-label">Password</label>
+            <label className="field-label" htmlFor="login-password">Password</label>
             <input
+              id="login-password"
               className="input"
               type="password"
               value={password}

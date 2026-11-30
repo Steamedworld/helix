@@ -89,8 +89,8 @@ function AddIntegrationForm({ onCreated, onCancel }: AddFormProps) {
       <h3 style={{ fontSize: 15, fontWeight: 600, margin: 0, color: 'var(--ink-1)' }}>Add Integration</h3>
 
       <div>
-        <label className="field-label">Type</label>
-        <select
+        <label className="field-label" htmlFor="Integrations-field-1">Type</label>
+        <select id="Integrations-field-1"
           value={kind}
           onChange={(e) => setKind(e.target.value as IntegrationKind)}
           className="input"
@@ -102,8 +102,8 @@ function AddIntegrationForm({ onCreated, onCancel }: AddFormProps) {
       </div>
 
       <div>
-        <label className="field-label">Name</label>
-        <input
+        <label className="field-label" htmlFor="Integrations-field-2">Name</label>
+        <input id="Integrations-field-2"
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -113,8 +113,8 @@ function AddIntegrationForm({ onCreated, onCancel }: AddFormProps) {
       </div>
 
       <div>
-        <label className="field-label">Base URL</label>
-        <input
+        <label className="field-label" htmlFor="Integrations-field-3">Base URL</label>
+        <input id="Integrations-field-3"
           type="url"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
@@ -124,8 +124,8 @@ function AddIntegrationForm({ onCreated, onCancel }: AddFormProps) {
       </div>
 
       <div>
-        <label className="field-label">API Key</label>
-        <input
+        <label className="field-label" htmlFor="Integrations-field-4">API Key</label>
+        <input id="Integrations-field-4"
           type="password"
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}

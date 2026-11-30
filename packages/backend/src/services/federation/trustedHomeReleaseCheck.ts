@@ -12,7 +12,8 @@
  */
 
 import { spawnSync } from 'child_process'
-import { readdirSync, readFileSync, existsSync } from 'fs'
+import { readdirSync, readFileSync, existsSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import { join, dirname } from 'path'
 import { runTrustedHomeSmoke } from './trustedHomeSmoke'
 
@@ -96,6 +97,26 @@ function runCommandGate(name: string, repoRoot: string, args: string[]): Release
   return { name, ok, detail }
 }
 
+/**
+ * Real-browser qualification. Honest by construction: when Chromium/Playwright is unavailable the
+ * gate is reported as NOT_RUN (skipped), never as passed; a failing browser check fails the gate.
+ */
+function runBrowserGate(repoRoot: string): ReleaseGate {
+  const evidence = join(tmpdir(), `helix-browser-evidence-${process.pid}.json`)
+  const res = spawnSync('pnpm', ['--filter', '@helix/backend', 'exec', 'tsx', 'tests/browser/browserQualification.ts'], {
+    cwd: repoRoot, encoding: 'utf8', timeout: 600000, env: { ...process.env, HELIX_BROWSER_EVIDENCE: evidence },
+  })
+  try {
+    const j = JSON.parse(readFileSync(evidence, 'utf8')) as { status: 'PASS' | 'FAIL' | 'NOT_RUN'; checks: Array<{ status: string }> }
+    rmSync(evidence, { force: true })
+    if (j.status === 'NOT_RUN') return { name: 'browser_qualification', ok: true, skipped: true, detail: 'NOT_RUN: Playwright/Chromium unavailable' }
+    const pass = j.checks.filter((c) => c.status === 'PASS').length
+    return { name: 'browser_qualification', ok: j.status === 'PASS' && res.status === 0, detail: `${j.status}: ${pass}/${j.checks.length} real-browser checks passed` }
+  } catch {
+    return { name: 'browser_qualification', ok: false, detail: `no evidence produced (exit=${res.status ?? 'signal'})` }
+  }
+}
+
 export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<ReleaseReport> {
   const full = opts.full ?? true
   const repoRoot = findRepoRoot(__dirname)
@@ -146,12 +167,18 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('media_compatibility', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/mediaCompatibility.test.ts', 'tests/playbackEngine.test.ts',
     ]))
+    // Native-client API contract: every route classified, auth probed anonymously, inventory doc complete.
+    gates.push(runCommandGate('native_api_contract', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeApiContract.test.ts',
+    ]))
+    // Real Chromium: accessibility (axe), keyboard, playback, large/small screens. Runs after the build gate.
+    gates.push(runBrowserGate(repoRoot))
     // Captured-log leakage: real Fastify/service/console output scanned for canary and real secrets.
     gates.push(runCommandGate('captured_log_leakage', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/logLeakage.test.ts',
     ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'captured_log_leakage']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'browser_qualification', 'captured_log_leakage']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

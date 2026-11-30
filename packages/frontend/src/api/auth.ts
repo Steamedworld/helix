@@ -13,24 +13,38 @@ export interface AuthStatus {
   user?: AuthUser
 }
 
+/**
+ * The server sends `displayName` on auth responses; the UI works with `display_name`.
+ * Accept either so a sign-in can never crash the app shell on a missing name.
+ */
+export function normalizeUser<T extends { username: string; display_name?: string | null; displayName?: string | null }>(u: T): T & { display_name: string } {
+  return { ...u, display_name: u.display_name ?? u.displayName ?? u.username }
+}
+
+async function withUser<T extends { user?: unknown }>(p: Promise<{ ok: true; data: T } | { ok: false; error: string }>) {
+  const res = await p
+  if (res.ok && res.data.user) return { ...res, data: { ...res.data, user: normalizeUser(res.data.user as AuthUser) } } as typeof res
+  return res
+}
+
 export function getAuthStatus() {
-  return apiFetch<AuthStatus>('/api/v1/auth/status')
+  return withUser(apiFetch<AuthStatus>('/api/v1/auth/status'))
 }
 
 export function setupAdmin(username: string, password: string) {
-  return apiFetch<{ user: AuthUser }>('/api/v1/auth/setup', {
+  return withUser(apiFetch<{ user: AuthUser }>('/api/v1/auth/setup', {
     method: 'POST',
     body: JSON.stringify({ username, password }),
     credentials: 'include',
-  })
+  }))
 }
 
 export function login(username: string, password: string) {
-  return apiFetch<{ user: AuthUser }>('/api/v1/auth/login', {
+  return withUser(apiFetch<{ user: AuthUser }>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ username, password }),
     credentials: 'include',
-  })
+  }))
 }
 
 export function logout() {

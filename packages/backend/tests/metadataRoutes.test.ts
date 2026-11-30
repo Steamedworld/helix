@@ -171,6 +171,7 @@ describe('metadata API routes', () => {
 
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: `/api/v1/media/${itemId}/metadata/search`,
     })
     expect(res.statusCode).toBe(200)
@@ -190,6 +191,7 @@ describe('metadata API routes', () => {
   it('GET /api/v1/media/:id/metadata/search returns 404 for unknown item', async () => {
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: '/api/v1/media/nonexistent-id/metadata/search',
     })
     expect(res.statusCode).toBe(404)
@@ -203,6 +205,7 @@ describe('metadata API routes', () => {
 
     const res = await app.inject({
       method: 'GET',
+      headers: { cookie: sessionCookie },
       url: `/api/v1/media/${itemId}/metadata/search`,
     })
     const body = JSON.parse(res.body)
@@ -230,7 +233,7 @@ describe('metadata API routes', () => {
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/media/${itemId}/metadata/match`,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: sessionCookie },
       body: JSON.stringify({ providerId: 'match-provider', externalId: '12345' }),
     })
     expect(res.statusCode).toBe(200)
@@ -249,7 +252,7 @@ describe('metadata API routes', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/media/nonexistent/metadata/match',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: sessionCookie },
       body: JSON.stringify({ providerId: 'match-provider-404', externalId: '12345' }),
     })
     expect(res.statusCode).toBe(404)
@@ -261,7 +264,7 @@ describe('metadata API routes', () => {
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/media/${itemId}/metadata/match`,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', cookie: sessionCookie },
       body: JSON.stringify({}),
     })
     expect(res.statusCode).toBe(400)
