@@ -103,6 +103,14 @@ function runNativeCoreGate(name: string, repoRoot: string, cmd: string, args: st
   return { name, ok: res.status === 0, detail: res.status === 0 ? 'passed' : `exit=${res.status ?? 'signal'}` }
 }
 
+/** Android modules need an SDK as well as Gradle; NOT_RUN (never passed) when either is missing. */
+function runAndroidGate(name: string, repoRoot: string, gradleArgs: string): ReleaseGate {
+  const sdk = spawnSync('sh', ['-c', '[ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/platforms" ] || [ -d "$HOME/android-sdk/platforms" ]'], { cwd: repoRoot })
+  if (sdk.status !== 0) return { name, ok: true, skipped: true, detail: 'NOT_RUN: Android SDK unavailable' }
+  const cmd = 'cd clients/android && export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}" && (./gradlew --no-daemon -q -PwithAndroid ' + gradleArgs + ' 2>/dev/null || gradle --no-daemon -q -PwithAndroid ' + gradleArgs + ')'
+  return runNativeCoreGate(name, repoRoot, 'sh', ['-c', cmd])
+}
+
 function runCommandGate(name: string, repoRoot: string, args: string[]): ReleaseGate {
   const res = spawnSync('pnpm', args, { cwd: repoRoot, encoding: 'utf8', timeout: 600000 })
   const ok = res.status === 0
@@ -189,9 +197,15 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('native_auth', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeAuth.test.ts', 'tests/devicePairing.test.ts',
     ]))
+    // Cross-device continuity (no stale overwrite) and the native media compatibility matrix.
+    gates.push(runCommandGate('native_continuity', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/progressContinuity.test.ts', 'tests/nativeCompatibility.test.ts',
+    ]))
     // Kotlin client core: unit tests, then the same client against a real isolated Home over HTTP.
     gates.push(runNativeCoreGate('native_client_core_tests', repoRoot, 'sh', ['-c', 'cd clients/android && (./gradlew --no-daemon -q test 2>/dev/null || gradle --no-daemon -q test)']))
     gates.push(runNativeCoreGate('native_client_real_home', repoRoot, 'clients/android/scripts/qualify-real-home.sh', []))
+    // Phone and TV apps compile, lint, and pass their JVM unit tests (no emulator: instrumented/device checks are NOT_RUN).
+    gates.push(runAndroidGate('native_android_build', repoRoot, ':app-mobile:assembleDebug :app-tv:assembleDebug :app-mobile:lintDebug :app-tv:testDebugUnitTest :android-common:testDebugUnitTest'))
     // Real Chromium: accessibility (axe), keyboard, playback, large/small screens. Runs after the build gate.
     gates.push(runBrowserGate(repoRoot))
     // Captured-log leakage: real Fastify/service/console output scanned for canary and real secrets.
@@ -199,7 +213,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/logLeakage.test.ts',
     ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'native_auth', 'native_client_core_tests', 'native_client_real_home', 'browser_qualification', 'captured_log_leakage']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

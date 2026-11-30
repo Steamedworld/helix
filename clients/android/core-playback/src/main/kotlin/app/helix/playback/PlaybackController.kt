@@ -58,6 +58,11 @@ class PlaybackController(
     private var subtitleId: String? = null
     private var lastSavedMs = -1L
     private var playingNow = false
+    /** The progress revision this device last saw; sent with every save so a stale device can't overwrite a newer one. */
+    private var baseRevision = 0
+    private val _conflict = MutableStateFlow<WatchState?>(null)
+    /** Non-null while another device has moved this title's progress and we are not writing until the viewer chooses. */
+    val progressConflict: StateFlow<WatchState?> = _conflict
     /** Converted streams that the Home starts at an offset (seekMode=restart) report positions relative to it. */
     private var offsetMs = 0L
     private var restartSeek = false
@@ -75,13 +80,17 @@ class PlaybackController(
      */
     suspend fun start(mediaItemId: String, resumeFromSeconds: Double? = null) {
         reset(mediaItemId)
-        val from = resumeFromSeconds ?: storedResume(mediaItemId)
+        val ws = fetchState(mediaItemId)
+        baseRevision = ws?.revision ?: 0
+        val from = resumeFromSeconds ?: storedResume(ws)
         confirmedMs = ((from ?: 0.0) * 1000).toLong()
         prepare(from)
     }
 
-    private suspend fun storedResume(id: String): Double? {
-        val ws = try { api.watchState(id) } catch (_: ApiException.SessionEnded) { null } catch (_: ApiException) { null } ?: return null
+    private suspend fun fetchState(id: String): WatchState? = try { api.watchState(id) } catch (_: ApiException.SessionEnded) { null } catch (_: ApiException) { null }
+
+    private fun storedResume(ws: WatchState?): Double? {
+        if (ws == null) return null
         val dur = ws.duration_seconds
         if (ws.completed || ws.position_seconds < 5.0) return null
         if (dur != null && dur > 0 && ws.position_seconds >= dur * config.completedFraction) return null
@@ -90,7 +99,7 @@ class PlaybackController(
 
     private fun reset(mediaItemId: String) {
         tickJob?.cancel(); itemId = mediaItemId; currentItemId = mediaItemId; startedPlaying = false; confirmedMs = 0; durationMs = 0
-        recoveries = 0; failedIds = mutableListOf(); lastSavedMs = -1; playingNow = false
+        recoveries = 0; failedIds = mutableListOf(); lastSavedMs = -1; playingNow = false; _conflict.value = null
     }
 
     private suspend fun prepare(startSeconds: Double?) {
@@ -162,11 +171,15 @@ class PlaybackController(
     private suspend fun save(final: Boolean, ended: Boolean = false) {
         val id = itemId ?: return
         if (!startedPlaying) return                      // never started: do not touch stored progress
+        if (_conflict.value != null) return              // another device moved on: wait for the viewer's choice
         if (!final && confirmedMs == lastSavedMs) return
         val dur = maxOf(durationMs, engine.durationMs).takeIf { it > 0 }
         val completed = ended || (dur != null && confirmedMs >= dur * config.completedFraction)
         try {
-            api.saveProgress(id, confirmedMs / 1000.0, dur?.div(1000.0), completed); lastSavedMs = confirmedMs
+            when (val r = api.saveProgressChecked(id, confirmedMs / 1000.0, dur?.div(1000.0), completed, baseRevision)) {
+                is SaveResult.Saved -> { baseRevision = r.state.revision; lastSavedMs = confirmedMs }
+                is SaveResult.Conflict -> _conflict.value = r.current
+            }
         } catch (_: ApiException) { /* progress is best effort; the next tick retries */ }
     }
 
@@ -206,4 +219,21 @@ class PlaybackController(
     }
 
     fun release() { tickJob?.cancel(); engine.listener = null; engine.release() }
+
+    /** The viewer chose the other device's place: jump there and continue syncing from its revision. */
+    fun adoptRemoteProgress() {
+        val cur = _conflict.value ?: return
+        baseRevision = cur.revision; _conflict.value = null
+        confirmedMs = (cur.position_seconds * 1000).toLong(); lastSavedMs = confirmedMs
+        seekTo(confirmedMs)
+    }
+
+    /** The viewer chose to keep this device's place: overwrite deliberately, once. */
+    suspend fun keepMyProgress() {
+        val cur = _conflict.value ?: return
+        val id = itemId ?: return
+        baseRevision = cur.revision; _conflict.value = null
+        val dur = maxOf(durationMs, engine.durationMs).takeIf { it > 0 }
+        try { api.saveProgressChecked(id, confirmedMs / 1000.0, dur?.div(1000.0), false, baseRevision, force = true).let { if (it is SaveResult.Saved) { baseRevision = it.state.revision; lastSavedMs = confirmedMs } } } catch (_: ApiException) {}
+    }
 }

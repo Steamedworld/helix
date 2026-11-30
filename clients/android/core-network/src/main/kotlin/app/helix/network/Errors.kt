@@ -7,6 +7,8 @@ sealed class ApiException(message: String, cause: Throwable? = null) : Exception
     class Unauthorized(message: String) : ApiException(message)
     class Forbidden(message: String) : ApiException(message)
     class NotFound(message: String) : ApiException(message)
+    /** 409: the Home refused a write because the resource changed elsewhere. [body] is the Home's error envelope. */
+    class Conflict(val code: String?, message: String, val body: String) : ApiException(message)
     class RateLimited(val retryAfterSeconds: Long?) : ApiException("Too many attempts. Please wait and try again.")
     class Server(val status: Int, message: String) : ApiException(message)
     class Client(val status: Int, message: String) : ApiException(message)

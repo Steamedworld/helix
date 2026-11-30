@@ -22,15 +22,17 @@ class FakeEngine : PlayerEngine {
 }
 
 class HomeStub : Dispatcher() {
-    @Volatile var seekMode = "native"; @Volatile var strategy = "direct_play"; @Volatile var startSeconds = 0.0; @Volatile var failover = """{"action":"none","reason":"","alternatives":[]}"""
+    @Volatile var seekMode = "native"; @Volatile var strategy = "direct_play"; @Volatile var startSeconds = 0.0; @Volatile var conflict = false; @Volatile var revision = 3; @Volatile var failover = """{"action":"none","reason":"","alternatives":[]}"""
     val saves = java.util.concurrent.CopyOnWriteArrayList<String>(); val decisions = java.util.concurrent.CopyOnWriteArrayList<String>()
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.path!!.substringBefore('?')
         fun ok(d: String) = MockResponse().setBody("""{"ok":true,"data":$d}""")
         return when {
             path.endsWith("/playback-decision") -> { decisions += request.body.readUtf8(); ok("""{"local":true,"fileId":"f","strategy":"$strategy","explanation":"x","streamUrl":"http://other-host.example/api/v1/media-files/f/stream?token=T${decisions.size}","seekMode":"$seekMode","startSeconds":$startSeconds,"durationSeconds":8.0,"audioTracks":[],"subtitleTracks":[]}""") }
-            path.startsWith("/api/v1/watchstate/") && request.method == "GET" -> ok("null")
-            path.startsWith("/api/v1/watchstate/") -> { saves += request.body.readUtf8(); ok("""{"position_seconds":1}""") }
+            path.startsWith("/api/v1/watchstate/") && request.method == "GET" -> ok(if (revision > 0) """{"position_seconds":0,"revision":$revision}""" else "null")
+            path.startsWith("/api/v1/watchstate/") -> { saves += request.body.readUtf8()
+                if (conflict) MockResponse().setResponseCode(409).setBody("""{"ok":false,"error":"Progress changed on another device","code":"progress_conflict","current":{"position_seconds":4.5,"duration_seconds":8.0,"completed":false,"revision":9}}""")
+                else ok("""{"position_seconds":1,"revision":${++revision}}""") }
             path.endsWith("/failover") -> ok(failover)
             else -> MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"nf"}""")
         }
@@ -115,6 +117,30 @@ class PlaybackTest {
     }
     @Test fun restartAsksTheHomeToStartAtZero() = runBlocking {
         controller().start("m1", resumeFromSeconds = 0.0); assertTrue("startSeconds\":0.0" in home.decisions.single())
+    }
+    @Test fun savesCarryTheRevisionTheDeviceLastSaw() = runBlocking {
+        val c = controller(); c.start("m1"); engine.startPlaying(0); engine.positionMs = 2_000; settle(); c.stop()
+        assertTrue(home.saves.first().contains("\"base_revision\":3"), home.saves.first())
+        assertTrue(home.saves.drop(1).all { it.contains("\"base_revision\":4") || it.contains("\"base_revision\":5") || it.contains("\"base_revision\":6") || it.contains("\"base_revision\":7") || it.contains("\"base_revision\":8") || it.contains("\"base_revision\":9") })
+    }
+    @Test fun aConflictStopsWritesAndWaitsForTheViewer() = runBlocking {
+        val c = controller(); c.start("m1"); engine.startPlaying(0)
+        home.conflict = true; engine.positionMs = 2_000; settle()
+        val cur = c.progressConflict.value; assertNotNull(cur); assertEquals(9, cur.revision)
+        val before = home.saves.size; engine.positionMs = 3_000; settle(); settle()
+        assertEquals(before, home.saves.size, "no further writes while the conflict is unresolved")
+    }
+    @Test fun adoptingTheOtherDevicesPlaceSeeksThereAndResumesSyncingFromItsRevision() = runBlocking {
+        val c = controller(); c.start("m1"); engine.startPlaying(0); home.conflict = true; engine.positionMs = 2_000; settle()
+        home.conflict = false; c.adoptRemoteProgress()
+        assertNull(c.progressConflict.value); assertEquals(4_500L, engine.positionMs)
+        engine.positionMs = 5_000; settle(); c.stop()
+        assertTrue(home.saves.any { it.contains("\"base_revision\":9") }, home.saves.toString())
+    }
+    @Test fun keepingMyPlaceOverwritesDeliberatelyExactlyOnce() = runBlocking {
+        val c = controller(); c.start("m1"); engine.startPlaying(0); home.conflict = true; engine.positionMs = 2_000; settle()
+        home.conflict = false; c.keepMyProgress()
+        assertNull(c.progressConflict.value); assertTrue(home.saves.last().contains("\"force\":true"), home.saves.last())
     }
 }
 

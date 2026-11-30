@@ -23,6 +23,10 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
         container.api()!!, engine, { DeviceProfile.build(app) }, viewModelScope,
     )
     val state: StateFlow<PlaybackState> = controller.state
+    /** Non-null when another device moved this title's progress; the viewer picks whose place to keep. */
+    val conflict = controller.progressConflict
+    fun adoptOtherDevice() = controller.adoptRemoteProgress()
+    fun keepThisDevice() = viewModelScope.launch { controller.keepMyProgress() }
     val title = MutableStateFlow<String?>(null)
     val positionMs = MutableStateFlow(0L)
     val audioTracks get() = controller.audioTracks

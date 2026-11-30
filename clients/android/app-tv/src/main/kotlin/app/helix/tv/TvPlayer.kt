@@ -87,6 +87,14 @@ fun TvPlayer(nav: NavHostController, id: String, resume: Double?) {
                 TvButton("Stop", leave)
             }
         }
+        val other by vm.conflict.collectAsState()
+        other?.let { o ->
+            Column(Modifier.align(Alignment.Center).background(Color(0xE6000000)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This title is at ${formatTime((o.position_seconds * 1000).toLong())} on another device.", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                TvButton("Jump to ${formatTime((o.position_seconds * 1000).toLong())}", { vm.adoptOtherDevice() }, initialFocus = true, primary = true)
+                TvButton("Keep my place", { vm.keepThisDevice() })
+            }
+        }
         val a = state as? PlaybackState.Active
         if (controls && a != null && !menu) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(32.dp)) {
             Text(title ?: "", color = Color.White, style = MaterialTheme.typography.titleLarge)

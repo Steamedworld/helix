@@ -161,6 +161,7 @@ class HelixHttp(
             status == 401 -> ApiException.Unauthorized(msg)
             status == 403 -> ApiException.Forbidden(msg)
             status == 404 -> ApiException.NotFound(msg)
+            status == 409 -> ApiException.Conflict(env?.code, msg, text.take(8_000))
             status == 429 -> ApiException.RateLimited(retryAfter)
             status >= 500 -> ApiException.Server(status, msg)
             else -> ApiException.Client(status, msg)

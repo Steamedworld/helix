@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-11-30T19:31:20.989Z",
+  "scope": "Home playback decisions for synthetic ffmpeg fixtures; device decoding NOT_RUN",
+  "matrix": [
+    {
+      "title": "Hevc Film",
+      "profile": "phone: h264/aac (baseline Media3)",
+      "strategy": "transcode",
+      "seekMode": "restart",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Converting the video because your browser cannot decode the original video format."
+    },
+    {
+      "title": "Hevc Film",
+      "profile": "phone: h264+hevc/aac",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Hevc Film",
+      "profile": "tv: h264+hevc, ac3/eac3 passthrough",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Hevc Film",
+      "profile": "no decoders reported",
+      "strategy": "transcode",
+      "seekMode": "restart",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Converting the video because your browser cannot decode the original video format."
+    },
+    {
+      "title": "Multi Track",
+      "profile": "phone: h264/aac (baseline Media3)",
+      "strategy": "audio_transcode",
+      "seekMode": "restart",
+      "audioTracks": 2,
+      "subtitleTracks": 1,
+      "explanation": "Video plays unchanged; the audio is being converted because your browser cannot decode the original audio format."
+    },
+    {
+      "title": "Multi Track",
+      "profile": "phone: h264+hevc/aac",
+      "strategy": "audio_transcode",
+      "seekMode": "restart",
+      "audioTracks": 2,
+      "subtitleTracks": 1,
+      "explanation": "Video plays unchanged; the audio is being converted because your browser cannot decode the original audio format."
+    },
+    {
+      "title": "Multi Track",
+      "profile": "tv: h264+hevc, ac3/eac3 passthrough",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 2,
+      "subtitleTracks": 1,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Multi Track",
+      "profile": "no decoders reported",
+      "strategy": "audio_transcode",
+      "seekMode": "restart",
+      "audioTracks": 2,
+      "subtitleTracks": 1,
+      "explanation": "Video plays unchanged; the audio is being converted because your browser cannot decode the original audio format."
+    },
+    {
+      "title": "Plain Mp4",
+      "profile": "phone: h264/aac (baseline Media3)",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Plain Mp4",
+      "profile": "phone: h264+hevc/aac",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Plain Mp4",
+      "profile": "tv: h264+hevc, ac3/eac3 passthrough",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    },
+    {
+      "title": "Plain Mp4",
+      "profile": "no decoders reported",
+      "strategy": "direct_play",
+      "seekMode": "native",
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "explanation": "Playing the original file — your browser supports this format directly."
+    }
+  ]
+}

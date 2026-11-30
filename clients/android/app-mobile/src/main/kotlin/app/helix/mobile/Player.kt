@@ -90,6 +90,13 @@ fun PlayerScreen(nav: NavHostController, id: String, resume: Double?, activity: 
             }
         }
     }
+    val other by vm.conflict.collectAsState()
+    other?.let { o ->
+        AlertDialog(onDismissRequest = {}, title = { Text("Watched on another device") },
+            text = { Text("This title is now at ${formatTime((o.position_seconds * 1000).toLong())} on another device. Which place do you want to keep?") },
+            confirmButton = { TextButton({ vm.adoptOtherDevice() }) { Text("Jump to ${formatTime((o.position_seconds * 1000).toLong())}") } },
+            dismissButton = { TextButton({ vm.keepThisDevice() }) { Text("Keep my place") } })
+    }
     if (picker == "audio") TrackDialog("Audio", vm.audioTracks, null, { vm.selectAudio(it.typeIndex); picker = null }, { picker = null })
     if (picker == "subs") TrackDialog("Subtitles", vm.subtitleTracks, "Off", { vm.selectSubtitle(it); picker = null }, { picker = null }, onOff = { vm.selectSubtitle(null); picker = null })
 }

@@ -37,6 +37,12 @@ function safeViewerIdentityHash(localNodeId: string, userId: string): string | n
   }
 }
 
+/** Internal writer identity is never exposed to clients. */
+function publicWatchState<T extends { last_writer?: string | null }>(row: T): Omit<T, 'last_writer'> {
+  const { last_writer: _w, ...rest } = row
+  return rest
+}
+
 export async function watchStateRoutes(
   app: FastifyInstance,
   opts: { db: DrizzleDB; localNodeId?: string; dataDir?: string }
@@ -64,7 +70,7 @@ export async function watchStateRoutes(
       .from(watchStates)
       .where(and(eq(watchStates.user_id, user.id), eq(watchStates.media_item_id, req.params.media_item_id)))
       .limit(1)
-    return ok(row ?? null)
+    return ok(row ? publicWatchState(row) : null)
   })
 
   // PUT /watchstate/:media_item_id
@@ -74,9 +80,15 @@ export async function watchStateRoutes(
       position_seconds: number
       duration_seconds?: number
       completed?: boolean
+      /** Continuity: the revision this client last saw. Omit for legacy last-write-wins. */
+      base_revision?: number
+      /** Deliberate overwrite after the user chose to (e.g. restart, mark unwatched). */
+      force?: boolean
     }
   }>('/:media_item_id', { preHandler: requireAuth }, async (req, reply) => {
-    const { position_seconds, duration_seconds, completed } = req.body
+    const { position_seconds, duration_seconds, completed, base_revision, force } = req.body
+    // Who is writing: a native device session, or the web cookie session (one lineage per user).
+    const writer = req.deviceSessionId ? `dev:${req.deviceSessionId}` : 'web'
     const user = req.user!
 
     if (position_seconds === undefined) {
@@ -136,6 +148,14 @@ export async function watchStateRoutes(
       )
       .limit(1)
 
+    // Continuity: a client that says which revision it saw may not silently overwrite progress that
+    // another device wrote since. The writer that produced the current revision may always continue it.
+    if (existing && typeof base_revision === 'number' && !force
+      && existing.revision !== base_revision && existing.last_writer !== writer) {
+      reply.status(409)
+      return { ok: false, error: 'Progress changed on another device', code: 'progress_conflict', current: publicWatchState(existing) }
+    }
+
     let savedWatchStateId: string
     let savedCompleted: boolean
 
@@ -163,12 +183,21 @@ export async function watchStateRoutes(
           duration_seconds: duration_seconds ?? existing.duration_seconds,
           completed: resolvedCompleted,
           updated_at: now,
+          revision: sql`${watchStates.revision} + 1`,
+          last_writer: writer,
         })
-        .where(eq(watchStates.id, existing.id))
+        .where(typeof base_revision === 'number' && !force
+          ? and(eq(watchStates.id, existing.id), eq(watchStates.revision, existing.revision))
+          : eq(watchStates.id, existing.id))
       const [updated] = await db
         .select()
         .from(watchStates)
         .where(eq(watchStates.id, existing.id))
+      // A concurrent writer won the compare-and-swap between our read and write: report, never clobber.
+      if (typeof base_revision === 'number' && !force && (updated.revision !== existing.revision + 1 || updated.last_writer !== writer)) {
+        reply.status(409)
+        return { ok: false, error: 'Progress changed on another device', code: 'progress_conflict', current: publicWatchState(updated) }
+      }
 
       savedWatchStateId = existing.id
       savedCompleted = resolvedCompleted
@@ -233,7 +262,7 @@ export async function watchStateRoutes(
         }
       }
 
-      return ok(updated)
+      return ok(publicWatchState(updated))
     } else {
       const id = crypto.randomUUID()
       await db.insert(watchStates).values({
@@ -244,6 +273,8 @@ export async function watchStateRoutes(
         duration_seconds: duration_seconds ?? null,
         completed: completed ?? false,
         updated_at: now,
+        revision: 1,
+        last_writer: writer,
       })
       const [created] = await db
         .select()
@@ -311,7 +342,7 @@ export async function watchStateRoutes(
         }
       }
 
-      return ok(created)
+      return ok(publicWatchState(created))
     }
   })
 

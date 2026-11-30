@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { switchedResume } from '../lib/switchResume'
 import { getMediaItem } from '../api/media'
 import { upsertWatchState, getWatchState } from '../api/watchstate'
 import { getPlaybackSource } from '../api/playback'
@@ -493,6 +494,8 @@ export function MediaDetail() {
   // A remote resume position the viewer chose. It is applied when playback starts and
   // persisted only through normal progress saves — choosing it writes nothing.
   const [resumeOverride, setResumeOverride] = useState<number | null>(null)
+  // "Continue on another copy" navigates here with the confirmed position; apply it so the switch is seamless.
+  const switchedResumeAt = switchedResume(useLocation().state)
 
   useEffect(() => {
     if (!id) return
@@ -501,12 +504,12 @@ export function MediaDetail() {
       setLoading(false)
     })
     setWatchLoaded(false)
-    setResumeOverride(null)
+    setResumeOverride(switchedResumeAt)
     getWatchState(id).then((res) => {
       setWatchState(res.ok ? res.data : null)
       setWatchLoaded(true)
     })
-  }, [id])
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!id) return

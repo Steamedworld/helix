@@ -298,6 +298,9 @@ export const watchStates = sqliteTable('watch_states', {
   duration_seconds: real('duration_seconds'),
   completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
   updated_at: text('updated_at').notNull(),
+  // Continuity (Wave IV): bumped on every accepted write; lets clients detect that another device moved on.
+  revision: integer('revision').notNull().default(0),
+  last_writer: text('last_writer'),
   // Viewer-side federated push sync status
   progress_push_status: text('progress_push_status'),
   progress_push_at: text('progress_push_at'),
