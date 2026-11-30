@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { eq, and, inArray, desc, sql } from 'drizzle-orm'
-import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users, trustedHomeAuditEvents } from '../db/schema'
+import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users, trustedHomeAuditEvents, pendingRemoteRevocations } from '../db/schema'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin, makeRequireAuth } from '../middleware/auth'
@@ -22,11 +22,39 @@ import { COOKIE_NAME } from '../middleware/auth'
 import { recordAuditEvent } from '../services/federation/auditEvents'
 import { revokeRelationship } from '../services/federation/relationships'
 import { listGrants, setGrant, removeGrant } from '../services/federation/sharing'
+import { rotateCredential, revokeAtSource, retryRevocation } from '../services/federation/credentialLifecycle'
 
 type NodeRow = typeof nodes.$inferSelect
 
+/**
+ * Safe, plain state label for a relationship credential (no secrets, no addresses).
+ *   active · rotation_in_progress · rotation_failed · revoked · credential_rejected · legacy
+ * (`disconnect_pending` belongs to disconnected Homes: see GET /nodes/pending-revocations.)
+ */
+export type CredentialState = 'active' | 'rotation_in_progress' | 'rotation_failed' | 'revoked' | 'credential_rejected' | 'legacy'
+export function credentialStateOf(node: NodeRow, now = Date.now()): CredentialState | null {
+  if (node.kind !== 'remote') return null
+  if (node.pairing_origin === 'inbound_invite') {
+    if (node.relationship_revoked_at !== null) return 'revoked'
+    if (node.pending_credential_hash && (node.pending_credential_expires_at ?? 0) >= now) return 'rotation_in_progress'
+    return 'active'
+  }
+  if (node.pairing_origin === 'invite') {
+    if (node.rotation_state === 'in_progress') return 'rotation_in_progress'
+    if (node.rotation_state === 'failed') return 'rotation_failed'
+    if (node.last_sync_error_code === 'auth_failed') return 'credential_rejected'
+    return 'active'
+  }
+  return 'legacy'
+}
+
 function sanitizeNode(node: NodeRow) {
-  const { api_token_encrypted: _t, federation_token_hash: _h, capabilities_json: _c, ...rest } = node
+  const {
+    api_token_encrypted: _t, federation_token_hash: _h, capabilities_json: _c,
+    // Rotation internals: never in a browser response (the encrypted value is a live credential).
+    pending_token_encrypted: _pt, pending_credential_hash: _ph, pending_credential_expires_at: _pe,
+    ...rest
+  } = node
   const capabilities = node.capabilities_json
     ? (() => { try { return JSON.parse(node.capabilities_json) } catch { return null } })()
     : null
@@ -58,6 +86,7 @@ function sanitizeNode(node: NodeRow) {
     relationshipState: node.pairing_origin === 'inbound_invite'
       ? (node.relationship_revoked_at !== null ? 'revoked' : node.credential_confirmed_at !== null ? 'established' : 'awaiting_first_use')
       : null,
+    credentialState: credentialStateOf(node),
     capabilities,
     lastPlaybackIssue,
     // Progress sync settings (safe to expose — not credentials)
@@ -374,20 +403,16 @@ export async function nodeRoutes(
         recordAuditEvent(db, { action: 'relationship_revoked', result: 'success', reasonCode: 'relationship_revoked_by_admin', nodeId: targetId })
       }
       // We held a relationship credential for this Home: tell it to end the relationship so the
-      // credential is not left valid there. Best effort, stored base_url only (SSRF), no body.
+      // credential is not left valid there. Stored base_url only (SSRF), no body. A failure is NOT
+      // reported as success: the revocation is queued for bounded retry and reported as pending.
+      let remoteRevocation: 'confirmed' | 'pending' | 'not_applicable' = 'not_applicable'
       if (node.pairing_origin === 'invite' && node.base_url && node.api_token_encrypted) {
-        try {
-          const credential = decryptApiKey(node.api_token_encrypted, dataDir)
-          await fetch(`${node.base_url}/api/v1/federation/relationship`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${credential}` },
-            signal: AbortSignal.timeout(5000),
-          })
-        } catch { /* the Home may be offline; its credential can be revoked there */ }
+        remoteRevocation = await revokeAtSource(db, dataDir, { homeName: node.name, baseUrl: node.base_url, credentialEncrypted: node.api_token_encrypted })
       }
 
       return ok({
         nodeRemoved: true,
+        remoteRevocation,
         ...result,
       })
     }
@@ -406,6 +431,51 @@ export async function nodeRoutes(
         return err('No invitation-based relationship found for this Home')
       }
       return ok({ revoked: true })
+    }
+  )
+
+  // ── Credential lifecycle (Wave III) ────────────────────────────────────────────
+
+  // POST /:id/rotate-credential — replace the relationship credential held for a source Home.
+  // Recovery-safe: re-running resumes an interrupted rotation. Response carries state only.
+  app.post<{ Params: { id: string } }>(
+    '/:id/rotate-credential',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const result = await rotateCredential(db, dataDir, req.params.id)
+      if (result.state === 'failed' && result.reason === 'not_rotatable') {
+        reply.status(409)
+        return err('Only a connection made with an invitation can rotate its credential.')
+      }
+      return ok(result)
+    }
+  )
+
+  // GET /pending-revocations — disconnects whose source Home could not be told yet
+  app.get('/pending-revocations', { preHandler: requireAdmin }, async () => {
+    const rows = await db.select({
+      id: pendingRemoteRevocations.id,
+      homeName: pendingRemoteRevocations.home_name,
+      state: pendingRemoteRevocations.state,
+      attempts: pendingRemoteRevocations.attempts,
+      nextAttemptAt: pendingRemoteRevocations.next_attempt_at,
+      lastErrorCode: pendingRemoteRevocations.last_error_code,
+      createdAt: pendingRemoteRevocations.created_at,
+    }).from(pendingRemoteRevocations).orderBy(desc(pendingRemoteRevocations.created_at)).limit(50)
+    return ok(rows)
+  })
+
+  // POST /pending-revocations/:id/retry — try now
+  app.post<{ Params: { id: string } }>(
+    '/pending-revocations/:id/retry',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const state = await retryRevocation(db, dataDir, req.params.id)
+      if (state === 'missing') {
+        reply.status(404)
+        return err('Not found')
+      }
+      return ok({ state })
     }
   )
 

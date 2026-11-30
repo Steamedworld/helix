@@ -24,7 +24,7 @@ import {
 } from '../api/nodes'
 import { getServerConfig } from '../api/config'
 import { getHealth } from '../api/health'
-import { ConnectedHomeRow, inviteStatusView } from '../components/nodes/TrustedHomeRelationships'
+import { ConnectedHomeRow, CredentialControls, PendingRevocations, inviteStatusView } from '../components/nodes/TrustedHomeRelationships'
 import type { NodeRecord, NodeCapabilities, DirectPlaybackDiagnostic, RemotePlaybackDiagnostic, PlaybackIssueDiagnostic, InviteSummary, AcceptInviteResponse, AccessLibrarySummary, AccessUpdateGrant, SyncResponse, SyncDiagnosticsResponse, SyncDiagnosticsHomeEntry, RefreshSecretHealthEntry, SyncDiagnosticsResponseExtended, PlaybackDiagnosticsResponse, AuditEvent, AuditEventsResponse, AuditSummaryResponse } from '../api/nodes'
 import type { ServerConfig } from '../api/config'
 import type { HealthResponse } from '../api/health'
@@ -2190,13 +2190,13 @@ function TrustedHomeRow({ node, onDeleted, onUpdated, defaultOpenAccess = false 
       if (librariesRemoved > 0) parts.push(`${librariesRemoved} ${librariesRemoved === 1 ? 'library' : 'libraries'}`)
       if (mediaItemsRemoved > 0) parts.push(`${mediaItemsRemoved} ${mediaItemsRemoved === 1 ? 'item' : 'items'}`)
       if (grantsRemoved > 0) parts.push(`${grantsRemoved} access ${grantsRemoved === 1 ? 'grant' : 'grants'}`)
+      const pending = res.data.remoteRevocation === 'pending'
       setDisconnectSummary(
-        parts.length > 0
-          ? `Removed ${parts.join(', ')}.`
-          : 'Disconnected.'
+        (parts.length > 0 ? `Removed ${parts.join(', ')}.` : 'Disconnected.') +
+        (pending ? ' The other Home could not be reached, so its connection credential is NOT revoked yet. Helix will keep retrying; see "Disconnects awaiting confirmation".' : '')
       )
-      // Brief delay so summary is visible before row disappears
-      setTimeout(() => onDeleted(node.id), 1800)
+      // Brief delay so summary is visible before row disappears (longer when action is still pending)
+      setTimeout(() => onDeleted(node.id), pending ? 6000 : 1800)
     } else {
       setError(res.error ?? 'Disconnect failed')
     }
@@ -2731,6 +2731,7 @@ export function Nodes() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <PendingRevocations />
             {remoteNodes.map((node) => node.relationshipDirection === 'inbound' ? (
               <div key={node.id} id={`node-row-${node.id}`}>
                 <ConnectedHomeRow node={node} onChanged={handleUpdated} />
@@ -2743,6 +2744,7 @@ export function Nodes() {
                   onUpdated={handleUpdated}
                   defaultOpenAccess={accessOpenNodeId === node.id}
                 />
+                <CredentialControls node={node} />
               </div>
             ))}
           </div>

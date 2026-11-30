@@ -8,6 +8,7 @@ import { stopAllConversions } from './services/playback/transcodeSessions'
 import cors from '@fastify/cors'
 import cookie from '@fastify/cookie'
 import { config } from './config'
+import { redactUrl, REDACT_PATHS } from './lib/logger'
 import { healthRoutes } from './routes/health'
 import { configRoutes } from './routes/config'
 import { libraryRoutes } from './routes/libraries'
@@ -33,6 +34,7 @@ import { createTombstonePruner } from './services/federation/tombstonePruner'
 import { createAuditPruner } from './services/federation/trustedHomeAuditPruner'
 import { createProgressPruner } from './services/federation/trustedHomeProgressPruner'
 import { createProgressOutboxWorker } from './services/federation/progressOutboxWorker'
+import { createRemoteRevocationWorker } from './services/federation/credentialLifecycle'
 import { syncRemoteNode } from './services/federation/catalogSync'
 import { err } from './lib/response'
 import type { DrizzleDB } from './db/client'
@@ -47,15 +49,34 @@ function setupMetadataProviders() {
   }
 }
 
-export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string | null, dataDir?: string) {
+export interface ServerLogOptions {
+  /** Capture request logs (tests/qualification). Default: process stdout. */
+  stream?: NodeJS.WritableStream
+  level?: string
+}
+
+export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string | null, dataDir?: string, logOptions?: ServerLogOptions) {
   setupMetadataProviders()
 
   const resolvedDataDir = dataDir ?? './data'
 
+  // Request logs never carry credentials: header values are not serialised, secret-bearing query
+  // parameters (signed stream/artwork tokens, invitation material) are redacted from URLs, and
+  // pino redaction covers any accidentally logged credential field.
+  const baseLogger = {
+    serializers: {
+      req(req: { method?: string; url?: string; hostname?: string; remoteAddress?: string; ip?: string }) {
+        return { method: req.method, url: redactUrl(req.url), hostname: req.hostname, remoteAddress: req.remoteAddress ?? req.ip }
+      },
+    },
+    redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+  }
   const app = Fastify({
-    logger:
-      config.nodeEnv === 'development'
+    logger: logOptions?.stream
+      ? { ...baseLogger, level: logOptions.level ?? 'info', stream: logOptions.stream }
+      : config.nodeEnv === 'development'
         ? {
+            ...baseLogger,
             level: 'info',
             transport: {
               target: 'pino-pretty',
@@ -66,7 +87,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
               },
             },
           }
-        : { level: 'warn' },
+        : { ...baseLogger, level: logOptions?.level ?? 'warn' },
   })
 
   // CORS — allow all in dev
@@ -257,8 +278,15 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     dataDir: resolvedDataDir,
   })
 
+  // Deferred relationship revocations (a disconnect whose source was unreachable) — bounded retry
+  const remoteRevocationWorker = createRemoteRevocationWorker(db, {
+    intervalMs: Number(process.env.REMOTE_REVOCATION_WORKER_INTERVAL_MS ?? 60000),
+    dataDir: resolvedDataDir,
+  })
+
   app.addHook('onReady', async () => {
     ensureSearchIndex(db)
+    remoteRevocationWorker.start()
     enrichmentQueue.start(db)
     trustedHomeSyncScheduler.start()
     tombstonePruner.start()
@@ -274,6 +302,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     await auditPruner.stop()
     await progressPruner.stop()
     await progressOutboxWorker.stop()
+    await remoteRevocationWorker.stop()
     stopAllConversions()
   })
 

@@ -176,6 +176,13 @@
       "when": 1750204800000,
       "tag": "0024_peer_library_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1750291200000,
+      "tag": "0025_credential_lifecycle",
+      "breakpoints": true
     }
   ]
 }

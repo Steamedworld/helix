@@ -45,6 +45,14 @@ export const nodes = sqliteTable('nodes', {
   credential_confirmed_at: integer('credential_confirmed_at'),
   relationship_revoked_at: integer('relationship_revoked_at'),
   redemption_recoveries: integer('redemption_recoveries').notNull().default(0),
+  // Credential rotation (Wave III). Source: proposed credential awaiting confirmation. Viewer: the new
+  // credential, encrypted, held until the source confirms it.
+  pending_credential_hash: text('pending_credential_hash'),
+  pending_credential_expires_at: integer('pending_credential_expires_at'),
+  credential_rotated_at: integer('credential_rotated_at'),
+  pending_token_encrypted: text('pending_token_encrypted'),
+  rotation_state: text('rotation_state', { enum: ['in_progress', 'failed'] }),
+  rotation_started_at: integer('rotation_started_at'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
 })
@@ -345,6 +353,20 @@ export const catalogTombstones = sqliteTable('catalog_tombstones', {
   idx_deleted_at: index('idx_tombstones_deleted_at').on(t.deleted_at),
 }))
 
+/** A disconnect whose source Home could not be told yet; retried with bounded backoff. */
+export const pendingRemoteRevocations = sqliteTable('pending_remote_revocations', {
+  id: text('id').primaryKey(),
+  home_name: text('home_name').notNull(),
+  base_url: text('base_url').notNull(),
+  credential_encrypted: text('credential_encrypted'),
+  state: text('state', { enum: ['pending', 'confirmed', 'abandoned'] }).notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  next_attempt_at: integer('next_attempt_at').notNull(),
+  last_error_code: text('last_error_code'),
+  created_at: integer('created_at').notNull(),
+  updated_at: integer('updated_at').notNull(),
+})
+
 /** Source-side sharing: which local libraries a scoped Trusted Home may use. No row = no access. */
 export const peerLibraryGrants = sqliteTable('peer_library_grants', {
   node_id: text('node_id').notNull().references(() => nodes.id, { onDelete: 'cascade' }),
@@ -457,6 +479,12 @@ export const trustedHomeAuditEvents = sqliteTable('trusted_home_audit_events', {
       'sharing_grant_changed',
       'sharing_grant_removed',
       'sharing_access_denied',
+      'credential_rotation_started',
+      'credential_rotation_confirmed',
+      'credential_rotation_failed',
+      'remote_revocation_pending',
+      'remote_revocation_confirmed',
+      'remote_revocation_abandoned',
     ],
   }).notNull(),
   result: text('result', { enum: ['success', 'denied', 'skipped', 'error'] }).notNull(),

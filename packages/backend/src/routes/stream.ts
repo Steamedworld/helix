@@ -4,6 +4,7 @@ import { existsSync } from 'fs'
 import { and, eq } from 'drizzle-orm'
 import { mediaFiles, mediaItems, nodes } from '../db/schema'
 import { canAccessLibrary } from '../services/federation/sharing'
+import { trackPeerStream } from '../services/federation/activeStreams'
 import { err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { verifyStreamToken } from '../lib/signedTokens'
@@ -181,6 +182,14 @@ export async function streamRoutes(
       reply.header('Accept-Ranges', 'bytes')
       reply.header('Content-Type', mimeType)
 
+      // A transfer to a scoped Trusted Home can be ended if its grant or relationship is withdrawn.
+      const trackIfScoped = (stream: import('fs').ReadStream) => {
+        const peerId = authorizedUserId ? scopedPeerOfToken(authorizedUserId, localNodeId) : undefined
+        if (peerId === undefined) return
+        const untrack = trackPeerStream(peerId, file.library_id, () => stream.destroy())
+        stream.on('close', untrack)
+      }
+
       if (rangeHeader) {
         const range = parseRange(rangeHeader, fileSize)
 
@@ -197,6 +206,7 @@ export async function streamRoutes(
         reply.header('Content-Length', String(chunkSize))
 
         const stream = createReadStream(file.path, { start, end })
+        trackIfScoped(stream)
         return reply.send(stream)
       }
 
@@ -204,6 +214,7 @@ export async function streamRoutes(
       reply.status(200)
       reply.header('Content-Length', String(fileSize))
       const stream = createReadStream(file.path)
+      trackIfScoped(stream)
       return reply.send(stream)
     }
   )

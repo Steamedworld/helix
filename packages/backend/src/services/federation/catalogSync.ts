@@ -1,3 +1,4 @@
+import { logger } from '../../lib/logger'
 import type { DrizzleDB } from '../../db/client'
 import { libraries, mediaItems, mediaVersions, mediaFiles } from '../../db/schema'
 import { eq, and } from 'drizzle-orm'
@@ -556,7 +557,7 @@ export async function syncRemoteNode(
 
     if (incRes.status === 400) {
       // Remote does not support ?since — fall back to full sync
-      console.warn(`[catalogSync] Remote node ${nodeId} returned 400 for ?since — falling back to full sync`)
+      logger.warn({ nodeId }, '[catalogSync] remote returned 400 for ?since — falling back to full sync')
       fallbackUsed = true
       fallbackReason = 'remote_no_since_support'
       catalog = await fetchRemoteCatalog(baseUrl, rawToken)

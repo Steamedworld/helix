@@ -11,7 +11,7 @@ import { writeFileSync, mkdirSync, rmSync } from 'fs'
 import { createServer } from 'net'
 import { eq } from 'drizzle-orm'
 import { createTestApp, type TestApp, type TestDb } from './fixtures'
-import { buildServer } from '../../src/server'
+import { buildServer, type ServerLogOptions } from '../../src/server'
 import { scanLibrary } from '../../src/services/scanner'
 import { libraries, nodes } from '../../src/db/schema'
 import type { Library } from '@helix/shared'
@@ -39,10 +39,10 @@ function freePort(): Promise<number> {
   })
 }
 
-export async function startHome(prefix: string, name: string): Promise<Home> {
+export async function startHome(prefix: string, name: string, logOptions?: ServerLogOptions): Promise<Home> {
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
-  const h = await createTestApp(prefix, url)
+  const h = await createTestApp(prefix, url, logOptions)
   await h.db.update(nodes).set({ name }).where(eq(nodes.id, h.localNodeId))
   await h.app.listen({ port, host: '127.0.0.1' })
   return { ...h, url, port, name }

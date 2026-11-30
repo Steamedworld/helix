@@ -23,6 +23,12 @@ export type AuditAction =
   | 'sharing_grant_changed'
   | 'sharing_grant_removed'
   | 'sharing_access_denied'
+  | 'credential_rotation_started'
+  | 'credential_rotation_confirmed'
+  | 'credential_rotation_failed'
+  | 'remote_revocation_pending'
+  | 'remote_revocation_confirmed'
+  | 'remote_revocation_abandoned'
 
 export type AuditResult = 'success' | 'denied' | 'skipped' | 'error'
 
@@ -61,6 +67,13 @@ export type AuditReasonCode =
   | 'library_share_changed'
   | 'library_unshared'
   | 'library_not_shared'
+  | 'rotation_started'
+  | 'rotation_confirmed'
+  | 'rotation_unreachable'
+  | 'rotation_rejected'
+  | 'revocation_unreachable'
+  | 'revocation_confirmed'
+  | 'revocation_gave_up'
 
 export interface AuditEventInput {
   action: AuditAction

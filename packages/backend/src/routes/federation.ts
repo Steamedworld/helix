@@ -14,7 +14,8 @@ import { config } from '../config'
 import { remoteWatchProgress } from '../db/schema'
 import { recordAuditEvent } from '../services/federation/auditEvents'
 import { isValidViewerIdentityHash } from '../services/federation/viewerIdentity'
-import { authenticateFederationCredential, redeemInvite, revokeRelationship, type FederationAuth } from '../services/federation/relationships'
+import { authenticateFederationCredential, redeemInvite, revokeRelationship, beginRotation, confirmRotation, type FederationAuth } from '../services/federation/relationships'
+import { trackPeerStream } from '../services/federation/activeStreams'
 import { accessibleLibraryIds, canAccessLibrary, auditSharingDenied } from '../services/federation/sharing'
 import { peerLibraryGrants } from '../db/schema'
 
@@ -277,6 +278,41 @@ export async function federationRoutes(
     }
     revokeRelationship(db, auth.nodeId, 'peer')
     return ok({ revoked: true })
+  })
+
+  /**
+   * Credential rotation (relationship credentials only; the Home-wide token cannot rotate).
+   *   POST /federation/relationship/rotate          — current credential → proposed replacement
+   *   POST /federation/relationship/rotate/confirm  — proposed credential proves possession and activates
+   */
+  const bearerOf = (req: FastifyRequest) => {
+    const h = req.headers['authorization']
+    return h?.startsWith('Bearer ') ? h.slice(7).trim() : ''
+  }
+  app.post('/relationship/rotate', async (req, reply: FastifyReply) => {
+    const raw = bearerOf(req)
+    const auth = raw ? authenticateFederationCredential(db, localNodeId, raw) : null
+    if (!auth || auth.kind !== 'peer') {
+      reply.status(401)
+      return err('Invalid federation token')
+    }
+    const proposal = beginRotation(db, auth.nodeId)
+    if (!proposal) {
+      reply.status(409)
+      return err('Relationship cannot be rotated')
+    }
+    reply.header('Cache-Control', 'no-store')
+    return ok({ credential: proposal.credential, expiresAt: proposal.expiresAt })
+  })
+  app.post('/relationship/rotate/confirm', async (req, reply: FastifyReply) => {
+    const raw = bearerOf(req)
+    const confirmed = raw ? confirmRotation(db, raw) : null
+    if (!confirmed) {
+      reply.status(401)
+      return err('Invalid federation token')
+    }
+    reply.header('Cache-Control', 'no-store')
+    return ok({ confirmed: true })
   })
 
   // ── Federation API (federation token only) ────────────────────────────────────
@@ -906,8 +942,9 @@ export async function federationRoutes(
       if (isHead) return reply.send()
 
       const stream = createReadStream(file.path, { start, end })
-      // Abort stream on client disconnect
-      req.raw.on('close', () => stream.destroy())
+      // Abort stream on client disconnect, or when the grant/relationship is withdrawn
+      const untrackR = streamAuth?.kind === 'peer' ? trackPeerStream(streamAuth.nodeId, file.library_id, () => stream.destroy()) : () => undefined
+      req.raw.on('close', () => { untrackR(); stream.destroy() })
       return reply.send(stream)
     }
 
@@ -918,7 +955,8 @@ export async function federationRoutes(
     if (isHead) return reply.send()
 
     const stream = createReadStream(file.path)
-    req.raw.on('close', () => stream.destroy())
+    const untrackF = streamAuth?.kind === 'peer' ? trackPeerStream(streamAuth.nodeId, file.library_id, () => stream.destroy()) : () => undefined
+    req.raw.on('close', () => { untrackF(); stream.destroy() })
     return reply.send(stream)
   }
 

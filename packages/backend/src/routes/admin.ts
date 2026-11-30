@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { sql, desc, and, gt } from 'drizzle-orm'
-import { nodes, catalogTombstones, federatedProgressOutbox, trustedHomeAuditEvents } from '../db/schema'
+import { nodes, catalogTombstones, federatedProgressOutbox, trustedHomeAuditEvents, pendingRemoteRevocations, peerLibraryGrants } from '../db/schema'
+import { credentialStateOf } from './nodes'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin } from '../middleware/auth'
@@ -437,7 +438,28 @@ export async function adminRoutes(
       lastPruneStatus: pruneState.lastPruneStatus,
     }
 
+    // ─── Relationship health (aggregate-first; no names, addresses or credential material) ─────
+    const remoteRows = await db.select().from(nodes).where(sql`${nodes.kind} = 'remote'`)
+    const byCredentialState: Record<string, number> = {}
+    for (const n of remoteRows) {
+      const st = credentialStateOf(n) ?? 'unknown'
+      byCredentialState[st] = (byCredentialState[st] ?? 0) + 1
+    }
+    const revocationRows = await db.select({ state: pendingRemoteRevocations.state, n: sql<number>`count(*)` })
+      .from(pendingRemoteRevocations).groupBy(pendingRemoteRevocations.state)
+    const grantTotals = await db.select({ n: sql<number>`count(*)`, peers: sql<number>`count(distinct ${peerLibraryGrants.node_id})` }).from(peerLibraryGrants)
+    const relationships = {
+      total: remoteRows.length,
+      byCredentialState,
+      // A disconnect whose other Home was unreachable: its credential is not confirmed revoked there.
+      disconnectPending: Number(revocationRows.find((r) => r.state === 'pending')?.n ?? 0),
+      disconnectAbandoned: Number(revocationRows.find((r) => r.state === 'abandoned')?.n ?? 0),
+      legacyCredentialConfigurations: byCredentialState['legacy'] ?? 0,
+      sharing: { grants: Number(grantTotals[0]?.n ?? 0), peersWithAnyGrant: Number(grantTotals[0]?.peers ?? 0) },
+    }
+
     return ok({
+      relationships,
       tombstoneStats: {
         total,
         byEntityType,
@@ -500,6 +522,12 @@ export async function adminRoutes(
       'sharing_grant_changed',
       'sharing_grant_removed',
       'sharing_access_denied',
+      'credential_rotation_started',
+      'credential_rotation_confirmed',
+      'credential_rotation_failed',
+      'remote_revocation_pending',
+      'remote_revocation_confirmed',
+      'remote_revocation_abandoned',
     ]
 
     if (actionFilter && !VALID_ACTIONS.includes(actionFilter)) {

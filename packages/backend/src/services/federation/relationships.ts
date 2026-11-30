@@ -4,6 +4,7 @@ import type { DrizzleDB } from '../../db/client'
 import { nodes, trustedHomeInvites } from '../../db/schema'
 import { recordAuditEvent, type AuditReasonCode } from './auditEvents'
 import { removeAllGrants } from './sharing'
+import { terminatePeerStreams } from './activeStreams'
 
 /**
  * Trusted Home relationship credentials.
@@ -24,6 +25,8 @@ import { removeAllGrants } from './sharing'
 /** Window after redemption in which a lost response can be recovered, if never used. */
 export const REDEMPTION_RECOVERY_WINDOW_MS = 10 * 60 * 1000
 export const MAX_REDEMPTION_RECOVERIES = 3
+/** A rotation's proposed credential is honoured for confirmation for this long, then discarded. */
+export const ROTATION_WINDOW_MS = 15 * 60 * 1000
 
 const NODE_ID_RE = /^[0-9a-fA-F-]{16,64}$/
 const PROOF_RE = /^[0-9a-f]{32,128}$/
@@ -248,6 +251,9 @@ export function revokeRelationship(db: DrizzleDB, nodeId: string, by: 'admin' | 
       updated_at: new Date(now).toISOString(),
     }).where(eq(nodes.id, nodeId)).run()
     removeAllGrants(db, nodeId)
+    terminatePeerStreams(nodeId)
+    // A revoked relationship also forgets any rotation in flight.
+    db.update(nodes).set({ pending_credential_hash: null, pending_credential_expires_at: null }).where(eq(nodes.id, nodeId)).run()
     recordAuditEvent(db, {
       action: 'relationship_revoked', result: 'success',
       reasonCode: by === 'admin' ? 'relationship_revoked_by_admin' : 'relationship_revoked_by_peer',
@@ -255,4 +261,70 @@ export function revokeRelationship(db: DrizzleDB, nodeId: string, by: 'admin' | 
     })
   }
   return true
+}
+
+// ─── Rotation (source side) ───────────────────────────────────────────────────
+
+/**
+ * Phase 1 — propose a replacement credential for an established, un-revoked relationship.
+ *
+ * The current credential stays fully valid. The proposal can only be used to *confirm* (it does
+ * not authenticate catalog, playback or progress), and it expires after ROTATION_WINDOW_MS.
+ * A newer proposal replaces an older, unconfirmed one (last writer wins; the loser's
+ * confirmation is refused and it simply retries).
+ */
+export function beginRotation(db: DrizzleDB, peerId: string): { credential: string; expiresAt: number } | null {
+  const now = Date.now()
+  const credential = newCredential()
+  const expiresAt = now + ROTATION_WINDOW_MS
+  const res = db.update(nodes).set({
+    pending_credential_hash: hashCredential(credential),
+    pending_credential_expires_at: expiresAt,
+    updated_at: new Date(now).toISOString(),
+  }).where(and(
+    eq(nodes.id, peerId),
+    eq(nodes.pairing_origin, 'inbound_invite'),
+    isNull(nodes.relationship_revoked_at),
+  )).run()
+  if (res.changes !== 1) return null
+  recordAuditEvent(db, { action: 'credential_rotation_started', result: 'success', reasonCode: 'rotation_started', nodeId: peerId })
+  return { credential, expiresAt }
+}
+
+/**
+ * Phase 2 — the peer proves it holds the proposed credential. In one conditional UPDATE the
+ * proposal becomes the credential and the superseded one stops authenticating. Replaying the
+ * confirmation with the now-active credential is harmless (idempotent) for the same window.
+ */
+export function confirmRotation(db: DrizzleDB, raw: string): { nodeId: string } | null {
+  const hash = hashCredential(raw)
+  const now = Date.now()
+  const outcome = db.transaction((tx): { nodeId: string; fresh: boolean } | null => {
+    const [pending] = tx.select({ id: nodes.id, exp: nodes.pending_credential_expires_at }).from(nodes).where(and(
+      eq(nodes.pending_credential_hash, hash),
+      eq(nodes.pairing_origin, 'inbound_invite'),
+      isNull(nodes.relationship_revoked_at),
+    )).limit(1).all()
+    if (pending && pending.exp !== null && pending.exp >= now) {
+      const res = tx.update(nodes).set({
+        federation_token_hash: hash,
+        pending_credential_hash: null,
+        pending_credential_expires_at: null,
+        credential_rotated_at: now,
+        credential_confirmed_at: now,
+        updated_at: new Date(now).toISOString(),
+      }).where(and(eq(nodes.id, pending.id), eq(nodes.pending_credential_hash, hash))).run()
+      return res.changes === 1 ? { nodeId: pending.id, fresh: true } : null
+    }
+    const [active] = tx.select({ id: nodes.id, rotated: nodes.credential_rotated_at }).from(nodes).where(and(
+      eq(nodes.federation_token_hash, hash),
+      eq(nodes.pairing_origin, 'inbound_invite'),
+      isNull(nodes.relationship_revoked_at),
+    )).limit(1).all()
+    if (active && active.rotated !== null && now - active.rotated <= ROTATION_WINDOW_MS) return { nodeId: active.id, fresh: false }
+    return null
+  })
+  if (!outcome) return null
+  if (outcome.fresh) recordAuditEvent(db, { action: 'credential_rotation_confirmed', result: 'success', reasonCode: 'rotation_confirmed', nodeId: outcome.nodeId })
+  return { nodeId: outcome.nodeId }
 }

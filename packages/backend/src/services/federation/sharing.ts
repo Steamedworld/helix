@@ -3,6 +3,7 @@ import type { DrizzleDB } from '../../db/client'
 import { libraries, nodes, peerLibraryGrants } from '../../db/schema'
 import { recordAuditEvent } from './auditEvents'
 import type { FederationAuth } from './relationships'
+import { terminatePeerStreams } from './activeStreams'
 
 /**
  * Source-side sharing (Wave III Phase 1).
@@ -128,6 +129,8 @@ export function removeGrant(db: DrizzleDB, peerId: string, libraryId: string): b
   const res = db.delete(peerLibraryGrants)
     .where(and(eq(peerLibraryGrants.node_id, peerId), eq(peerLibraryGrants.library_id, libraryId))).run()
   if (res.changes > 0) {
+    // Withdrawal also ends transfers already under way for that library.
+    terminatePeerStreams(peerId, libraryId)
     recordAuditEvent(db, { action: 'sharing_grant_removed', result: 'success', reasonCode: 'library_unshared', nodeId: peerId, context: { libraryId } })
   }
   return res.changes > 0
@@ -135,6 +138,7 @@ export function removeGrant(db: DrizzleDB, peerId: string, libraryId: string): b
 
 /** Withdraw every grant of a peer (relationship revocation). */
 export function removeAllGrants(db: DrizzleDB, peerId: string): number {
+  terminatePeerStreams(peerId)
   return db.delete(peerLibraryGrants).where(eq(peerLibraryGrants.node_id, peerId)).run().changes
 }
 

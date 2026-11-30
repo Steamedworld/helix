@@ -44,6 +44,7 @@ export interface NodeRecord {
   allowProgressReceive: boolean
   allowProgressUserIdentity: boolean
   /** 'inbound' = that Home connected to this one with an invitation; 'outbound' = this Home redeemed an invitation. */
+  credentialState?: CredentialState | null
   relationshipDirection?: 'inbound' | 'outbound' | null
   relationshipState?: 'awaiting_first_use' | 'established' | 'revoked' | null
   created_at: string
@@ -91,8 +92,12 @@ export function updateNode(
   })
 }
 
+export type CredentialState = 'active' | 'rotation_in_progress' | 'rotation_failed' | 'revoked' | 'credential_rejected' | 'legacy'
+
 export interface DisconnectSummary {
   nodeRemoved: boolean
+  /** 'pending': the other Home could not be told yet; its credential is NOT revoked until confirmed. */
+  remoteRevocation?: 'confirmed' | 'pending' | 'not_applicable'
   librariesRemoved: number
   mediaItemsRemoved: number
   mediaFilesRemoved: number
@@ -555,4 +560,30 @@ export function getAuditEvents(opts?: { limit?: number; offset?: number; action?
   if (opts?.action) params.set('action', opts.action)
   const qs = params.toString()
   return apiFetch<AuditEventsResponse>(`/api/v1/admin/audit-events${qs ? `?${qs}` : ''}`)
+}
+
+export type RotationResult =
+  | { state: 'rotated' }
+  | { state: 'in_progress'; reason: 'confirmation_pending' }
+  | { state: 'failed'; reason: 'source_unreachable' | 'source_rejected' | 'not_rotatable' }
+
+/** Replace the connection credential held for a Home (recovery-safe; safe to repeat). */
+export function rotateCredential(nodeId: string) {
+  return apiFetch<RotationResult>(`/api/v1/nodes/${nodeId}/rotate-credential`, { method: 'POST' })
+}
+
+export interface PendingRevocation {
+  id: string
+  homeName: string
+  state: 'pending' | 'confirmed' | 'abandoned'
+  attempts: number
+  nextAttemptAt: number
+  lastErrorCode: string | null
+  createdAt: number
+}
+export function listPendingRevocations() {
+  return apiFetch<PendingRevocation[]>('/api/v1/nodes/pending-revocations')
+}
+export function retryPendingRevocation(id: string) {
+  return apiFetch<{ state: 'confirmed' | 'pending' | 'abandoned' }>(`/api/v1/nodes/pending-revocations/${id}/retry`, { method: 'POST' })
 }

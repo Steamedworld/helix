@@ -61,6 +61,10 @@ Queued progress that was waiting on a revoked connection is abandoned with an au
 
 A new invitation-based relationship **shares nothing**. After pairing, the source Home's admin chooses which libraries that Home may browse or play under `Connected Homes → Manage sharing`. Removing a library stops access immediately and the other Home's imported listing disappears when it next syncs. Manual Home-wide-token pairing is unchanged and unscoped. Full model, enforcement table and migration path: [docs/wave-iii/SHARING.md](wave-iii/SHARING.md).
 
+## Credential lifecycle (Wave III)
+
+Rotate a connection's credential from `Connected Homes` (*Rotate credential*); disconnects whose other Home was unreachable are listed under *Disconnects awaiting confirmation* and retried automatically. Protocol, interruption cases and limits: [docs/wave-iii/CREDENTIAL_LIFECYCLE.md](wave-iii/CREDENTIAL_LIFECYCLE.md).
+
 ## Troubleshooting
 
 | Symptom | Likely cause and fix |
@@ -126,6 +130,8 @@ It prints the operator release checklist and runs safe gates, exiting non-zero i
 - **docs_no_leak_scan** — static scan of `docs/*.md` for accidental secrets, bearer tokens, credentialed URLs, hash-like hex runs, or absolute user paths.
 - **typecheck / lint / build / backend_tests / frontend_tests** — the workspace gates (full mode only).
 - **source_sharing_real_http** — three independent servers: pairing shares nothing, every federation surface enforces the source's per-library policy, revocation propagates through sync and search (full mode only).
+- **credential_lifecycle_real_http** — rotation (interrupted, replayed, concurrent, unauthorised), source revocation, deferred viewer disconnect, in-flight stream cut-off (full mode only).
+- **captured_log_leakage** — captures Fastify, service and console log output across the security-sensitive flows and asserts no secret appears (full mode only).
 - **invite_pairing_real_http** — pairs two independent Helix servers over real HTTP using only the invitation flow, then exercises authentication, library isolation, playback proxy, progress sync, outage and revocation, plus the adversarial invitation regressions (full mode only).
 
 Gate output is a safe per-gate pass/fail summary only — it never echoes raw child output, secrets, tokens, viewer hashes, URLs, or paths. The recommended release process: take a pre-upgrade backup, run the full gate, review admin diagnostics, then deploy. For the next step after a green gate, rehearse on two real Homes (see the manual checklist below).

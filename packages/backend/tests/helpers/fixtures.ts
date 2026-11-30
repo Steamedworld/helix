@@ -10,7 +10,7 @@ import { execFileSync } from 'child_process'
 import { createDb } from '../../src/db/client'
 import { runMigrations } from '../../src/db/migrate'
 import { bootstrap } from '../../src/bootstrap'
-import { buildServer } from '../../src/server'
+import { buildServer, type ServerLogOptions } from '../../src/server'
 import { users, libraries, libraryPermissions } from '../../src/db/schema'
 import { hashPassword } from '../../src/services/auth/password'
 import { COOKIE_NAME } from '../../src/middleware/auth'
@@ -29,13 +29,13 @@ export function ffmpegAvailable(): boolean {
   }
 }
 
-export async function createTestApp(prefix: string, baseUrl = 'http://localhost:3001') {
+export async function createTestApp(prefix: string, baseUrl = 'http://localhost:3001', logOptions?: ServerLogOptions) {
   const testDir = join(tmpdir(), `helix-${prefix}-${crypto.randomUUID()}`)
   mkdirSync(testDir, { recursive: true })
   const db = createDb(join(testDir, 'test.db'))
   runMigrations(db, join(__dirname, '../../drizzle'))
   const localNodeId = await bootstrap(db, testDir)
-  const app = buildServer(db, localNodeId, baseUrl, testDir)
+  const app = buildServer(db, localNodeId, baseUrl, testDir, logOptions)
   await app.ready()
   const adminCookie = await setupAuth(app)
   return { testDir, db, app, localNodeId, adminCookie }
