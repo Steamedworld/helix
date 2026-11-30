@@ -281,6 +281,13 @@ describe('Invite verify endpoint', () => {
 
 // ─── Consume endpoint tests ───────────────────────────────────────────────────
 
+const REDEEMER = {
+  connecting_home_node_id: '11111111-2222-4333-8444-555555555555',
+  connecting_home_name: 'Bob Helix',
+  connecting_home_address: 'http://bob.helix.local:3001',
+  redemption_proof: 'ab'.repeat(32),
+}
+
 describe('Invite consume endpoint', () => {
   let testDir: string
   let db: TestDb
@@ -317,6 +324,7 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: 'Bearer no-such-token-xyz' },
+      payload: REDEEMER,
     })
     expect(res.statusCode).toBe(403)
   })
@@ -329,12 +337,13 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawToken}` },
-      payload: {},
+      payload: REDEEMER,
     })
     expect(res.statusCode).toBe(200)
     const body = JSON.parse(res.body)
     expect(body.data.consumed).toBe(true)
-    expect(body.data.used_at).toBeDefined()
+    expect(body.data.relationship.credential).toMatch(/^[0-9a-f]{64}$/)
+    expect(body.data.relationship.caller_node_id).toBe(REDEEMER.connecting_home_node_id)
 
     // Verify DB state
     const [row] = await db
@@ -355,10 +364,7 @@ describe('Invite consume endpoint', () => {
         Authorization: `Bearer ${rawToken}`,
         'Content-Type': 'application/json',
       },
-      payload: {
-        connecting_home_name: 'Bob Helix',
-        connecting_home_address: 'http://bob.helix.local:3001',
-      },
+      payload: REDEEMER,
     })
 
     const [row] = await db
@@ -377,6 +383,7 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawToken}` },
+      payload: REDEEMER,
     })
 
     // Second consume — should fail
@@ -384,6 +391,9 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawToken}` },
+      // A different party replaying the invitation is refused (the original redeemer may
+      // recover a lost response — covered in trustedHomeInvitePairing.test.ts).
+      payload: { ...REDEEMER, connecting_home_node_id: '99999999-2222-4333-8444-555555555555', redemption_proof: 'cd'.repeat(32) },
     })
     expect(res.statusCode).toBe(403)
     const body = JSON.parse(res.body)
@@ -403,6 +413,7 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawToken}` },
+      payload: REDEEMER,
     })
     expect(res.statusCode).toBe(403)
     expect(JSON.parse(res.body).error).toMatch(/revoked/i)
@@ -420,6 +431,7 @@ describe('Invite consume endpoint', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawToken}` },
+      payload: REDEEMER,
     })
     expect(res.statusCode).toBe(403)
     expect(JSON.parse(res.body).error).toMatch(/expired/i)
@@ -486,7 +498,7 @@ describe('Accept-invite: verify/consume integration', () => {
     expect(remotes.length).toBe(0)
   })
 
-  it('accept-invite: verify unreachable → 502 with "Cannot reach source home"', async () => {
+  it('accept-invite: verify unreachable → 502 with a safe message', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
       if (String(url).includes('/invites/verify')) {
         return Promise.reject(new Error('Connection refused'))
@@ -503,7 +515,7 @@ describe('Accept-invite: verify/consume integration', () => {
     })
     expect(res.statusCode).toBe(502)
     const body = JSON.parse(res.body)
-    expect(body.error).toMatch(/Cannot reach source home/i)
+    expect(body.error).toMatch(/Cannot reach the other Home/i)
   })
 
   it('accept-invite: successful connect calls consume (verify ok, health ok, consume called)', async () => {
@@ -521,7 +533,7 @@ describe('Accept-invite: verify/consume integration', () => {
         consumeCalls.push(urlStr)
         return Promise.resolve({
           ok: true,
-          json: async () => ({ ok: true, data: { consumed: true, used_at: new Date().toISOString() } }),
+          json: async () => ({ ok: true, data: { consumed: true, relationship: { caller_node_id: 'peer', credential: 'c0'.repeat(32) } } }),
         })
       }
       // health + capabilities
@@ -546,27 +558,16 @@ describe('Accept-invite: verify/consume integration', () => {
     expect(consumeCalls[0]).toContain('/invites/consume')
   })
 
-  it('accept-invite: consume failure returns consume_warning, node still created', async () => {
+  it('accept-invite: redemption refused → no relationship is created', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => {
       const urlStr = String(url)
       if (urlStr.includes('/invites/verify')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ ok: true, data: { valid: true } }),
-        })
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { valid: true } }) })
       }
       if (urlStr.includes('/invites/consume')) {
-        return Promise.resolve({
-          ok: false,
-          status: 500,
-          json: async () => ({ ok: false, error: 'Internal error' }),
-        })
+        return Promise.resolve({ ok: false, status: 403, json: async () => ({ ok: false, error: 'Internal detail http://secret', details: { code: 'invite_used' } }) })
       }
-      // health + capabilities
-      return Promise.resolve({
-        ok: true,
-        json: async () => ({ ok: true, data: { status: 'online' } }),
-      })
+      return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { status: 'online' } }) })
     }))
 
     const inv = encodeCompact(buildMockInvite({ server_address: 'http://carol.helix.local:3001' }))
@@ -576,19 +577,13 @@ describe('Accept-invite: verify/consume integration', () => {
       headers: { Cookie: adminCookie },
       payload: { invite: inv },
     })
-    expect(res.statusCode).toBe(200)
+    expect(res.statusCode).toBe(403)
     const body = JSON.parse(res.body)
-    expect(body.data.connected).toBe(true)
-    // Node should be created
-    expect(body.data.node_id).toBeDefined()
-    // Warning should be present
-    expect(body.data.consume_warning).toBeDefined()
-    expect(typeof body.data.consume_warning).toBe('string')
+    expect(body.error).toMatch(/already been used/i)
+    expect(body.error).not.toContain('secret') // raw upstream text is never relayed
 
-    // Confirm node exists in DB
     const allNodes = await db.select().from(nodes)
-    const remote = allNodes.find((n) => n.base_url === 'http://carol.helix.local:3001')
-    expect(remote).toBeDefined()
+    expect(allNodes.find((n) => n.base_url === 'http://carol.helix.local:3001')).toBeUndefined()
   })
 
   it('syncNow=true triggers catalog sync — sync_result present', async () => {
@@ -634,7 +629,7 @@ describe('Accept-invite: verify/consume integration', () => {
       if (urlStr.includes('/invites/consume')) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ ok: true, data: { consumed: true, used_at: new Date().toISOString() } }),
+          json: async () => ({ ok: true, data: { consumed: true, relationship: { caller_node_id: 'peer', credential: 'c0'.repeat(32) } } }),
         })
       }
       if (urlStr.includes('/federation/catalog')) {
@@ -673,7 +668,7 @@ describe('Accept-invite: verify/consume integration', () => {
         return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { valid: true } }) })
       }
       if (urlStr.includes('/invites/consume')) {
-        return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { consumed: true, used_at: new Date().toISOString() } }) })
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { consumed: true, relationship: { caller_node_id: 'peer', credential: 'c0'.repeat(32) } } }) })
       }
       if (urlStr.includes('/federation/catalog')) {
         catalogCalled = true
@@ -703,7 +698,7 @@ describe('Accept-invite: verify/consume integration', () => {
         return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { valid: true } }) })
       }
       if (urlStr.includes('/invites/consume')) {
-        return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { consumed: true, used_at: new Date().toISOString() } }) })
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { consumed: true, relationship: { caller_node_id: 'peer', credential: 'c0'.repeat(32) } } }) })
       }
       if (urlStr.includes('/federation/catalog')) {
         return Promise.reject(new Error('Catalog sync network error'))
@@ -854,6 +849,7 @@ describe('Regression: existing functionality unaffected', () => {
       method: 'POST',
       url: '/api/v1/federation/invites/consume',
       headers: { Authorization: `Bearer ${rawFedToken}` },
+      payload: REDEEMER,
     })
     expect(consumeRes.statusCode).toBe(403)
   })
@@ -869,10 +865,7 @@ describe('Regression: existing functionality unaffected', () => {
         Authorization: `Bearer ${rawToken}`,
         'Content-Type': 'application/json',
       },
-      payload: {
-        connecting_home_name: 'Bob Home',
-        connecting_home_address: 'http://bob.example.com',
-      },
+      payload: { ...REDEEMER, connecting_home_name: 'Bob Home', connecting_home_address: 'http://bob.example.com' },
     })
 
     const listRes = await app.inject({
@@ -885,6 +878,7 @@ describe('Regression: existing functionality unaffected', () => {
     expect(found).toBeDefined()
     expect(found.used_by_home_name).toBe('Bob Home')
     expect(found.used_by_address).toBe('http://bob.example.com')
+    expect(found.status).toBe('accepted')
     // But still no raw token or hash
     expect(found.token).toBeUndefined()
     expect(found.token_hash).toBeUndefined()

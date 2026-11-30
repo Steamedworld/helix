@@ -71,6 +71,21 @@ async function setupNonAdminUser(app: ReturnType<typeof buildServer>, adminCooki
 
 // ─── Suite setup ──────────────────────────────────────────────────────────────
 
+// A source Home that honours the invitation protocol: verify, redeem (issues a dedicated
+// relationship credential — never the invite token), then credential-authenticated calls.
+const RELATIONSHIP_CREDENTIAL = 'c0'.repeat(32)
+function sourceHomeFetch() {
+  return vi.fn().mockImplementation((url: string) => {
+    if (String(url).includes('/invites/consume')) {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ ok: true, data: { consumed: true, recovered: false, relationship: { caller_node_id: 'peer', credential: RELATIONSHIP_CREDENTIAL } } }),
+      })
+    }
+    return Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { status: 'online', nodeId: 'remote-1', nodeName: "Alice's Helix" } }) })
+  })
+}
+
 describe('Trusted Home invites — create', () => {
   let testDir: string
   let db: TestDb
@@ -527,10 +542,7 @@ describe('Trusted Home invites — accept', () => {
   })
 
   it('successful accept-invite creates Trusted Home node', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: true, data: { status: 'online', nodeId: 'remote-1', nodeName: "Alice's Helix" } }),
-    }))
+    vi.stubGlobal('fetch', sourceHomeFetch())
 
     const inv = encodeCompact(buildMockInvite())
     const res = await app.inject({
@@ -557,10 +569,7 @@ describe('Trusted Home invites — accept', () => {
   it('successful accept-invite does NOT store raw token in plaintext', async () => {
     const rawToken = 'super-secret-token-abc123xyz'
 
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: true, data: { status: 'online' } }),
-    }))
+    vi.stubGlobal('fetch', sourceHomeFetch())
 
     const inv = encodeCompact(buildMockInvite({ token: rawToken }))
     const res = await app.inject({
@@ -583,16 +592,16 @@ describe('Trusted Home invites — accept', () => {
     // Must be encrypted format (iv:authTag:ciphertext)
     expect(remote!.api_token_encrypted).toMatch(/^[0-9a-f]+:[0-9a-f]+:[0-9a-f]+$/)
 
-    // Decrypt to confirm correct token was stored
+    // The stored credential is the relationship credential issued at redemption,
+    // never the invitation token (which is single-use authorisation only).
     const decrypted = decryptApiKey(remote!.api_token_encrypted!, testDir)
-    expect(decrypted).toBe(rawToken)
+    expect(decrypted).toBe(RELATIONSHIP_CREDENTIAL)
+    expect(decrypted).not.toBe(rawToken)
+    expect(remote!.pairing_origin).toBe('invite')
   })
 
   it('accepts invite as JSON string (not just base64url)', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: true, data: { status: 'online' } }),
-    }))
+    vi.stubGlobal('fetch', sourceHomeFetch())
 
     const inv = JSON.stringify(buildMockInvite({ server_address: 'http://bob.helix.local:3001' }))
     const res = await app.inject({
@@ -608,10 +617,7 @@ describe('Trusted Home invites — accept', () => {
   })
 
   it('duplicate server_address returns already_connected without creating new node', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ok: true, data: { status: 'online' } }),
-    }))
+    vi.stubGlobal('fetch', sourceHomeFetch())
 
     const inv = encodeCompact(buildMockInvite())
 

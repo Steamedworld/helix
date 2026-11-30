@@ -95,7 +95,7 @@ beforeAll(async () => {
 
   // Pair (real HTTP both ways): B's admin issues its federation token; A's admin
   // adds B as a Trusted Home with it, checks the connection, and syncs. (The
-  // invite flow cannot complete against a real Home today — see PHASE5.md.)
+  // invite flow is covered separately: tests/trustedHomeInviteJourney.test.ts.)
   const tok = await B.app.inject({ method: 'POST', url: '/api/v1/federation/token', headers: { cookie: B.adminCookie } })
   expect(tok.statusCode).toBe(200)
   rawToken = tok.json().data.token

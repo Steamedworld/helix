@@ -42,6 +42,7 @@ export const RELEASE_CHECKLIST: string[] = [
   'Take a pre-upgrade database backup (primarily for the nodes table / federation credentials). See docs/TRUSTED_HOME.md → Backup and restore.',
   'Review retention: TRUSTED_HOME_AUDIT_RETENTION_DAYS, TRUSTED_HOME_PROGRESS_OUTBOX_RETENTION_DAYS, TRUSTED_HOME_REMOTE_PROGRESS_RETENTION_DAYS.',
   'Run the smoke harness: pnpm --filter @helix/backend smoke:trusted-home.',
+  'Invitation onboarding: confirm Create invitation → Share → Accept → Connected works between two real Homes (the full gate runs the real-HTTP pairing suites). Each invitation-based relationship has its own credential; revoke it from Trusted Homes → Connected Homes.',
   'Review admin diagnostics: every secretsHealth entry explicit_secret (or knowingly derived); progressOutbox/progressRetention/auditSummary healthy.',
   'Confirm rollback plan: migrations 0017–0019 are additive; code rollback tolerates the extra tables/columns. Destructive rollback needs a backup.',
   'Known limitations: no automatic progress merge mutation, no real-time sync, no cross-node fanout, no mobile/offline progress (see docs).',
@@ -122,8 +123,14 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('build', repoRoot, ['-w', 'build']))
     gates.push(runCommandGate('backend_tests', repoRoot, ['--filter', '@helix/backend', 'test']))
     gates.push(runCommandGate('frontend_tests', repoRoot, ['--filter', '@helix/frontend', 'test']))
+    // Invitation pairing must be proven over REAL HTTP between independent instances —
+    // the original defect escaped because every pairing test mocked the network.
+    gates.push(runCommandGate('invite_pairing_real_http', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run',
+      'tests/trustedHomeInviteJourney.test.ts', 'tests/trustedHomeInviteAdversarial.test.ts',
+    ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

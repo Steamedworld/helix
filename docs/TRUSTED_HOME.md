@@ -8,12 +8,72 @@ Each Helix installation is a "Home". Homes are private by default — they do no
 
 ## Connection setup
 
-1. Admin A generates an invite on their home (`Trusted Homes → This Home → Generate invite`).
-2. Admin A sends the compact invite string to Admin B out-of-band (direct message, email, etc.).
-3. Admin B pastes the invite string on their home (`Trusted Homes → Connect using invite`).
-4. Both homes negotiate a shared federation token and begin catalog sync.
+The normal path is **Create invitation → Share invitation → Accept invitation → Connected Home**:
 
-After connection, Admin B must explicitly grant their users access to Admin A's libraries via `Manage Access` on the connected home.
+1. Admin A (the source Home) opens `Trusted Homes → This Home → Generate invite` and sends the compact invite string to Admin B out-of-band.
+2. Admin B (the viewing Home) opens `Trusted Homes → Connect using invite` and pastes it.
+3. B's server verifies the invitation with A (this changes nothing), then **redeems** it. A validates the invitation, atomically marks it used, creates a relationship for B and issues a credential **for that relationship only**.
+4. B stores the credential encrypted (the same protected storage as every other Trusted Home credential), then checks health and capabilities with it and optionally syncs the catalog.
+
+Neither admin ever sees or copies a credential, and A's Home-wide federation token is never involved or disclosed. After connecting, Admin B must explicitly grant their users access to A's libraries with `Manage Access` — pairing alone gives no member access to anything.
+
+### Manual token pairing (advanced / recovery)
+
+Generating A's Home-wide token (`Trusted Homes → This Home → Federation token`) and adding A on B with `Add Trusted Home` still works exactly as before and is the fallback if an invitation cannot be used. A Home-wide token is shared by every Home that uses it and cannot be revoked per Home; prefer invitations.
+
+## Invitation and relationship lifecycle
+
+An invitation is *temporary authorisation to establish trust*. A relationship is *the established trust* and has its own credential. They are deliberately separate.
+
+| Invitation state | Meaning |
+|---|---|
+| Pending | Unused, unexpired, not revoked. Single-use. |
+| Accepted | Redeemed. Further attempts are refused. |
+| Expired | Past its expiry. Cannot be accepted. |
+| Revoked | Revoked while pending. Cannot be accepted. |
+
+| Relationship state (on the source Home) | Meaning |
+|---|---|
+| Connection established (not used yet) | Credential issued; first authenticated request not seen yet. |
+| Connection established | Credential in use. |
+| Connection unavailable | The Home is currently unreachable (viewer side). |
+| Connection revoked | Credential no longer authenticates. A new invitation is needed to reconnect. |
+
+Key rules:
+
+- **Single-use and atomic.** Redemption is one database transaction. Of any number of simultaneous redemptions exactly one succeeds; a redemption that fails part-way (for example, the connecting Home is already connected) leaves the invitation unused and creates nothing.
+- **Verification grants nothing.** The invitation token is accepted only by the verify and redeem endpoints. It cannot read the catalog, play media, send progress or reach any admin function.
+- **The credential is bound to its relationship.** It is 256 random bits, stored on the source only as a SHA-256 hash, returned exactly once. The source identifies the caller from the credential — a request that claims to be another Home is refused — so one Trusted Home cannot impersonate another. Existing authorisation is unchanged: `can_view`/`can_play` grants, bilateral progress opt-in, optional per-user identity, the playback proxy rules and SSRF protections all still apply.
+- **Lost response.** If the response to a redemption is lost, accepting the *same* invitation again from the *same* Home recovers: the source issues a **new** credential (the lost one is invalidated; a hash can never be turned back into a credential). Recovery needs the invitation token plus the redeemer's own proof, works only within 10 minutes of redemption, at most 3 times, and only until the credential has been used once. Anyone else replaying the invitation is refused.
+- **An invitation's lifetime never ends a relationship.** Expiry, or revoking an already-accepted invitation, has no effect on the connection it created (the Revoke action only applies to pending invitations).
+
+### Revocation
+
+| To… | Do this | Effect |
+|---|---|---|
+| Stop an unused invitation | Revoke it in the invite list | It can no longer be accepted. |
+| End a Home's access to yours | `Connected Homes → Revoke connection` | Its credential stops authenticating **immediately** (catalog, playback intents, progress). Nothing is deleted from your Home; it must be re-invited to reconnect. Streams already signed for a few minutes may finish. |
+| End your connection to another Home | `Disconnect Trusted Home` | Removes its catalog from your Home and asks that Home to end the relationship, so the credential is not left valid there. |
+
+Queued progress that was waiting on a revoked connection is abandoned with an authentication failure, never silently applied. If revoking is needed while the other Home is unreachable, revoke on the source — the source decides.
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| "This invite has expired / was revoked / has already been used" | Create a new invitation. |
+| "Cannot reach the other Home" | Check the invite's address (`BASE_URL` on the source) is reachable from this Home, and that the source is online. Nothing was created. |
+| "The other Home did not complete the connection" | The redemption response may have been lost. Wait a moment and accept **the same invite** again (works for 10 minutes); otherwise create a new invite. |
+| Connected, but "could not be reached just now" | The relationship exists. Use *Test connection* once the Home is reachable. |
+| A connected Home shows as unavailable after the other side revoked | Ask its admin for a new invitation. |
+
+## Operator deployment checklist (invitations)
+
+1. [ ] `BASE_URL` on each Home is a LAN, VPN or HTTPS reverse-proxy address the other Home can reach (a loopback address produces a warning).
+2. [ ] Create the invitation on the source, accept it on the viewer; confirm *Connection established* on both sides.
+3. [ ] Confirm members of the viewing Home cannot see the new Home's libraries until `Manage Access` grants exist.
+4. [ ] Revoke the connection from the source and confirm the viewer shows *unavailable* and no playback starts.
+5. [ ] Include the database in your backup (see below) before upgrading to the release that adds migration 0023.
 
 ## Invite flow
 
@@ -61,6 +121,7 @@ It prints the operator release checklist and runs safe gates, exiting non-zero i
 - **smoke_harness** — the in-process federation smoke harness (above).
 - **docs_no_leak_scan** — static scan of `docs/*.md` for accidental secrets, bearer tokens, credentialed URLs, hash-like hex runs, or absolute user paths.
 - **typecheck / lint / build / backend_tests / frontend_tests** — the workspace gates (full mode only).
+- **invite_pairing_real_http** — pairs two independent Helix servers over real HTTP using only the invitation flow, then exercises authentication, library isolation, playback proxy, progress sync, outage and revocation, plus the adversarial invitation regressions (full mode only).
 
 Gate output is a safe per-gate pass/fail summary only — it never echoes raw child output, secrets, tokens, viewer hashes, URLs, or paths. The recommended release process: take a pre-upgrade backup, run the full gate, review admin diagnostics, then deploy. For the next step after a green gate, rehearse on two real Homes (see the manual checklist below).
 
@@ -80,7 +141,7 @@ The manual two-home checklist below remains the authoritative pre-production val
 
 Run end-to-end after deploying or upgrading two connected homes (A = source with libraries, B = viewer). Each step should succeed before moving on.
 
-1. [ ] **Connect:** On A, generate an invite; on B, connect with it. Both homes show the connection as online.
+1. [ ] **Connect:** On A, generate an invite; on B, connect with it. B shows the connection online; A lists B under Connected Homes as established.
 2. [ ] **Sync health:** Admin diagnostics on B show `trustedHomeSync` healthy (not degraded/stale) for A.
 3. [ ] **Remote catalog:** A's library items appear in B's catalog after access is granted via `Manage Access`.
 4. [ ] **Proxy playback:** A remote item plays in B's browser via proxy. The browser never contacts A directly and never receives a federation token.
@@ -102,7 +163,7 @@ Federation state lives in the SQLite database. The tables that matter operationa
 
 | Table | Holds | Importance | Safe to lose? |
 |---|---|---|---|
-| `nodes` | Trusted node records + `federation_token_hash` (credential material) | **Critical** — losing it breaks every connection and requires re-inviting | No — back up |
+| `nodes` | Trusted node records, encrypted viewer-side credentials, and source-side relationship credential hashes (`federation_token_hash`) | **Critical** — losing it breaks every connection and requires re-inviting | No — back up |
 | `remote_watch_progress` | Progress stored at a source home (node-mode + per-user opaque hashes) | Valuable — losing it loses cross-home resume points | Tolerable loss (resume points only) |
 | `federated_progress_outbox` | Pending/in-flight progress pushes from this home | Transient — bounded-retry queue | Yes — safe to lose (see stale note) |
 
@@ -117,13 +178,14 @@ A background pruner (startup, then daily — same style as the audit/tombstone p
 
 Guidance:
 
-- **Must back up:** the whole SQLite database, primarily for `nodes` (federation credentials and connection state). Take a backup before any upgrade.
+- **Must back up:** the whole SQLite database, primarily for `nodes` (federation credentials and connection state), **together with the data directory's encryption key** (`.helix_key`, or your `HELIX_ENCRYPTION_KEY`) — stored credentials cannot be decrypted without it. Take a backup before any upgrade.
+- **Restoring an older backup rolls relationships back with it:** a relationship revoked after the backup becomes valid again, and relationships created after it are gone (the other Home must be re-invited). After a restore, review `Connected Homes` and revoke anything that should stay revoked.
 - **Safe to lose:** the outbox and audit tables. Worst case is some progress pushes never deliver and audit history is shorter.
 - **If the outbox is restored stale** (from an old backup): already-`synced` jobs may re-send. This is safe — the source applies newer-wins conflict rules and idempotency via `clientEventId`, so a stale re-push is ignored or overwritten by newer progress. No corruption, at most a redundant write.
 - **If the viewer identity secret changes** between backup and restore: per-user resume points no longer match and prior per-user rows become orphan opaque hashes (they age out via retention). Node-aggregate progress is unaffected. Keep `TRUSTED_HOME_VIEWER_IDENTITY_SECRET` in your secret store alongside the DB backup.
 - **Recommended pre-upgrade step:** stop the server (or quiesce writes), copy the SQLite DB file (and WAL/SHM if present) to durable storage, then upgrade. Record which secrets were in effect.
 
-## Migration rollback notes (0017–0019)
+## Migration rollback notes (0017–0019, 0023)
 
 These migrations are **additive** — they add tables and nullable/defaulted columns; none drop or rewrite existing data.
 
@@ -132,6 +194,7 @@ These migrations are **additive** — they add tables and nullable/defaulted col
 | `0017_progress_outbox` | `federated_progress_outbox` table |
 | `0018_audit_events` | `trusted_home_audit_events` table (audit retention/pruning is config-driven, not schema) |
 | `0019_per_user_viewer_identity` | `nodes.allow_progress_user_identity`, `remote_watch_progress.viewer_identity_kind`, `federated_progress_outbox.viewer_identity_hash` |
+| `0023_invite_relationship_credentials` | `nodes.pairing_origin`, `credential_issued_at`, `credential_confirmed_at`, `relationship_revoked_at`, `redemption_recoveries`; `trusted_home_invites.redeemed_node_id`, `redemption_proof_hash`; an index on `nodes.federation_token_hash`. The audit table is rebuilt (rows copied) so its action list can include the lifecycle events. |
 
 Rollback guidance:
 

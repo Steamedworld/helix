@@ -489,6 +489,13 @@ export async function adminRoutes(
       'remote_progress_read_denied',
       'remote_progress_received',
       'playback_proxy_attempt',
+      'invite_created',
+      'invite_redeemed',
+      'invite_redemption_denied',
+      'invite_revoked',
+      'relationship_established',
+      'relationship_revoked',
+      'relationship_credential_rotated',
     ]
 
     if (actionFilter && !VALID_ACTIONS.includes(actionFilter)) {

@@ -14,13 +14,45 @@ import { trustedHomeInvites, nodes } from '../db/schema'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin } from '../middleware/auth'
-import { encryptApiKey } from '../services/integrations/encryption'
+import { recordAuditEvent } from '../services/federation/auditEvents'
+import { encryptApiKey, deriveDomainSecret } from '../services/integrations/encryption'
 import { checkRemoteHealth } from '../services/federation/healthCheck'
 import { fetchRemoteCapabilities } from '../services/federation/capabilities'
 import { fetchRemoteCatalog, importCatalog } from '../services/federation/catalogSync'
 import { config, isLoopbackUrl } from '../config'
 
 const MAX_EXPIRY_DAYS = 90
+
+const INVITE_MESSAGES: Record<string, string> = {
+  invite_invalid: 'This invite is not valid. Check that you pasted the whole invite, or ask for a new one.',
+  invite_revoked: 'This invite was revoked. Ask the other Home\'s admin for a new one.',
+  invite_expired: 'This invite has expired. Ask the other Home\'s admin for a new one.',
+  invite_used: 'This invite has already been used. Ask the other Home\'s admin for a new one.',
+  invite_already_connected: 'This Home is already connected to the other Home.',
+  invite_bad_request: 'The connection request was not accepted. Update Helix on both Homes and try again.',
+}
+
+/** Machine-readable denial code from a source Home's error body (never its message text). */
+async function upstreamCode(res: Response): Promise<string | undefined> {
+  try {
+    const body = await res.json() as { details?: { code?: unknown } }
+    const code = body.details?.code
+    return typeof code === 'string' && /^[a-z_]{1,40}$/.test(code) ? code : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Best-effort: tell the source to end a relationship we could not store. Never throws. */
+async function endRemoteRelationship(serverAddress: string, credential: string): Promise<void> {
+  try {
+    await fetch(`${serverAddress}/api/v1/federation/relationship`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${credential}` },
+      signal: AbortSignal.timeout(5000),
+    })
+  } catch { /* best effort */ }
+}
 
 function hashToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex')
@@ -81,6 +113,10 @@ export interface InviteSummary {
   used_by_home_name: string | null
   used_by_address: string | null
   created_by_user_id: string
+  /** pending → accepted (redeemed) / expired / revoked. Accepted invites never affect their relationship. */
+  status: 'pending' | 'accepted' | 'expired' | 'revoked'
+  /** The relationship this invite established (if accepted); manage it under Connected Homes. */
+  relationship_node_id: string | null
 }
 
 function sanitizeInvite(row: typeof trustedHomeInvites.$inferSelect): InviteSummary {
@@ -94,6 +130,11 @@ function sanitizeInvite(row: typeof trustedHomeInvites.$inferSelect): InviteSumm
     used_by_home_name: row.used_by_home_name ?? null,
     used_by_address: row.used_by_address ?? null,
     created_by_user_id: row.created_by_user_id,
+    status: row.used_at !== null ? 'accepted'
+      : row.revoked_at !== null ? 'revoked'
+      : row.expires_at !== null && row.expires_at < Date.now() ? 'expired'
+      : 'pending',
+    relationship_node_id: row.redeemed_node_id ?? null,
   }
 }
 
@@ -162,6 +203,7 @@ export async function trustedHomeInviteRoutes(
       created_at: now,
       updated_at: now,
     })
+    recordAuditEvent(db, { action: 'invite_created', result: 'success', reasonCode: 'invite_created' })
 
     const payload: InvitePayload = {
       helix_invite: '1',
@@ -211,11 +253,19 @@ export async function trustedHomeInviteRoutes(
         return err('Invite not found')
       }
 
+      // An accepted invitation has already done its job. Revoking it must not (and does not)
+      // disconnect the relationship it established — that is revoked under Connected Homes.
+      if (row.used_at !== null) {
+        recordAuditEvent(db, { action: 'invite_revoked', result: 'skipped', reasonCode: 'invite_revoke_noop_used' })
+        return ok({ revoked: false, already_used: true, id: req.params.id })
+      }
+
       const now = Date.now()
       await db
         .update(trustedHomeInvites)
-        .set({ revoked_at: now, updated_at: now })
+        .set({ revoked_at: row.revoked_at ?? now, updated_at: now })
         .where(eq(trustedHomeInvites.id, req.params.id))
+      recordAuditEvent(db, { action: 'invite_revoked', result: 'success', reasonCode: 'invite_revoked_unused' })
 
       return ok({ revoked: true, id: req.params.id })
     }
@@ -322,9 +372,8 @@ export async function acceptInviteRoutes(
         })
       }
 
-      // ── NEW: Source-side invite verification ────────────────────────────────
-      // Call the source home's /federation/invites/verify before creating any node.
-      // This enforces expiry/revoked/used_at on the source side.
+      // ── 1. Verify (non-consuming) ─────────────────────────────────────────────
+      // Confirms the invitation is genuine and usable. Verification alone grants nothing.
       try {
         const verifyRes = await fetch(
           `${serverAddress}/api/v1/federation/invites/verify`,
@@ -335,118 +384,107 @@ export async function acceptInviteRoutes(
           }
         )
         if (!verifyRes.ok) {
-          // Parse the error message if possible
-          let errMsg = 'Invite is invalid, expired, revoked, or already used.'
-          try {
-            const body = await verifyRes.json() as { error?: string }
-            if (body.error) errMsg = body.error
-          } catch { /* ignore */ }
-          reply.status(403)
-          return err(errMsg)
+          const code = await upstreamCode(verifyRes)
+          // A used invitation may still be recoverable by its own redeemer (lost response):
+          // let the redeem step decide, and report safely if it refuses.
+          if (code !== 'invite_used') {
+            reply.status(403)
+            return err(INVITE_MESSAGES[code ?? ''] ?? INVITE_MESSAGES.invite_invalid, { code: code ?? 'invite_invalid' })
+          }
         }
-      } catch (e) {
-        const isTimeout = e instanceof Error && e.message.includes('timed out')
+      } catch {
         reply.status(502)
-        return err(
-          isTimeout
-            ? `Cannot reach source home at ${serverAddress} to verify invite (timeout).`
-            : `Cannot reach source home at ${serverAddress} to verify invite: ${e instanceof Error ? e.message : 'connection failed'}`
-        )
+        return err('Cannot reach the other Home to check this invite. Check the address and that it is online, then try again.', { code: 'unreachable' })
       }
 
-      // Test remote health with provided token (confirms federation token works)
-      const health = await checkRemoteHealth(serverAddress, rawToken)
-      if (!health.online) {
-        reply.status(502)
-        return err(
-          `Could not reach the home at ${serverAddress}: ${health.error ?? 'connection failed'}. ` +
-          'Verify the server address and that the invite has not expired.'
-        )
-      }
-
-      // Fetch capabilities
-      const capabilities = await fetchRemoteCapabilities(serverAddress, rawToken)
-
-      // Create the remote node — store encrypted token (mirrors existing manual flow)
-      const nodeId = crypto.randomUUID()
-      const nowIso = new Date().toISOString()
-      const nowMs = Date.now()
-      const api_token_encrypted = encryptApiKey(rawToken, dataDir)
-
-      await db.insert(nodes).values({
-        id: nodeId,
-        name: homeName,
-        kind: 'remote',
-        base_url: serverAddress,
-        status: 'online',
-        api_token_encrypted,
-        last_seen_at: nowMs,
-        capabilities_json: capabilities ? JSON.stringify(capabilities) : null,
-        created_at: nowIso,
-        updated_at: nowIso,
-      })
-
-      // ── NEW: Consume the invite on the source side ──────────────────────────
-      // Node is already created — consume failure is a warning, not a rollback.
-      let consumeWarning: string | undefined
+      // ── 2. Redeem ─────────────────────────────────────────────────────────────
+      // The source claims the single-use invitation and issues a credential for THIS
+      // relationship only. The proof is stable per (this Home, invitation), so a retry
+      // after a lost response proves it is the same redeemer.
+      const inviteIdForProof = String(inv.invite_id ?? '')
+      const proof = deriveDomainSecret(dataDir, `redeem:${inviteIdForProof}`)
+      let credential: string
       try {
-        // Determine our own home name for the consume body
-        const [localNodeRow] = await db
-          .select({ name: nodes.name })
-          .from(nodes)
-          .where(eq(nodes.id, opts.localNodeId))
-        const connectingName = localNodeRow?.name ?? 'Helix'
-        const connectingAddress = opts.baseUrl ?? config.baseUrl ?? ''
-
-        const consumeRes = await fetch(
+        const redeemRes = await fetch(
           `${serverAddress}/api/v1/federation/invites/consume`,
           {
             method: 'POST',
-            headers: {
-              Authorization: `Bearer ${rawToken}`,
-              'Content-Type': 'application/json',
-            },
+            headers: { Authorization: `Bearer ${rawToken}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              connecting_home_name: connectingName,
-              connecting_home_address: connectingAddress,
+              connecting_home_node_id: opts.localNodeId,
+              connecting_home_name: (await db.select({ name: nodes.name }).from(nodes).where(eq(nodes.id, opts.localNodeId)))[0]?.name ?? 'Helix',
+              connecting_home_address: opts.baseUrl ?? config.baseUrl ?? '',
+              redemption_proof: proof,
             }),
             signal: AbortSignal.timeout(10000),
           }
         )
-        if (!consumeRes.ok) {
-          consumeWarning = `Source home acknowledged connection but consume call returned HTTP ${consumeRes.status}. The invite may still appear as unused on the source home.`
+        if (!redeemRes.ok) {
+          const code = await upstreamCode(redeemRes)
+          reply.status(redeemRes.status === 409 ? 409 : 403)
+          return err(INVITE_MESSAGES[code ?? ''] ?? INVITE_MESSAGES.invite_invalid, { code: code ?? 'invite_invalid' })
         }
-      } catch (e) {
-        consumeWarning = `Could not notify source home to mark invite as used: ${e instanceof Error ? e.message : 'connection error'}. The node is connected; the invite may still appear unused on the source home.`
+        const body = await redeemRes.json() as { data?: { relationship?: { credential?: string } } }
+        const cred = body.data?.relationship?.credential
+        if (typeof cred !== 'string' || cred.length < 32) throw new Error('bad redeem response')
+        credential = cred
+      } catch {
+        reply.status(502)
+        return err('The other Home did not complete the connection. If it was interrupted, try the same invite again in a few minutes; otherwise ask for a new invite.', { code: 'redeem_failed' })
       }
 
-      // Mark invite used on our own invite table if the invite_id matches a local invite
-      // (this home created the invite and re-connected using it — unusual but handle gracefully)
-      const inviteId = String(inv.invite_id ?? '').trim()
-      if (inviteId) {
-        await db
-          .update(trustedHomeInvites)
-          .set({ used_at: nowMs, updated_at: nowMs })
-          .where(eq(trustedHomeInvites.id, inviteId))
-          .catch(() => { /* no-op: invite may belong to remote home */ })
+      // ── 3. Store the relationship (credential encrypted with existing protected storage) ──
+      const nodeId = crypto.randomUUID()
+      const nowIso = new Date().toISOString()
+      const nowMs = Date.now()
+      try {
+        await db.insert(nodes).values({
+          id: nodeId,
+          name: homeName,
+          kind: 'remote',
+          base_url: serverAddress,
+          status: 'unknown',
+          api_token_encrypted: encryptApiKey(credential, dataDir),
+          pairing_origin: 'invite',
+          created_at: nowIso,
+          updated_at: nowIso,
+        })
+      } catch {
+        // Do not strand a relationship the source believes exists: end it there.
+        await endRemoteRelationship(serverAddress, credential)
+        reply.status(500)
+        return err('The connection could not be saved on this Home. Ask for a new invite and try again.', { code: 'store_failed' })
       }
 
-      // ── NEW: Optional sync-on-connect ────────────────────────────────────────
+      // ── 4. First authenticated requests use the relationship credential ────────
+      const health = await checkRemoteHealth(serverAddress, credential)
+      const capabilities = health.online ? await fetchRemoteCapabilities(serverAddress, credential) : null
+      await db.update(nodes).set({
+        status: health.online ? 'online' : 'error',
+        last_seen_at: health.online ? nowMs : null,
+        capabilities_json: capabilities ? JSON.stringify(capabilities) : null,
+        last_error: health.online ? null : 'unreachable',
+        updated_at: new Date().toISOString(),
+      }).where(eq(nodes.id, nodeId))
+      const connectWarning = health.online
+        ? undefined
+        : 'Connected, but the other Home could not be reached just now. Use Test connection to retry.'
+
+      // ── Optional sync-on-connect ──────────────────────────────────────────────
       let syncResult: { items_synced: number } | undefined
       let syncWarning: string | undefined
 
-      if (syncNow) {
+      if (syncNow && health.online) {
         try {
-          const catalog = await fetchRemoteCatalog(serverAddress, rawToken)
+          const catalog = await fetchRemoteCatalog(serverAddress, credential)
           const imported = await importCatalog(nodeId, catalog, db)
-          // Update node sync timestamp
           await db
             .update(nodes)
             .set({ last_sync_at: Date.now(), updated_at: new Date().toISOString() })
             .where(eq(nodes.id, nodeId))
           syncResult = { items_synced: imported.itemsSynced }
-        } catch (e) {
-          syncWarning = `Initial sync failed: ${e instanceof Error ? e.message : 'sync error'}. The node is connected — use Sync in the Trusted Homes panel to retry.`
+        } catch {
+          syncWarning = 'Initial sync failed. The Home is connected — use Sync in the Trusted Homes panel to retry.'
         }
       }
 
@@ -456,8 +494,9 @@ export async function acceptInviteRoutes(
         node_name: homeName,
         server_address: serverAddress,
         capabilities: capabilities ?? null,
+        connection_status: health.online ? 'online' : 'unavailable',
         sync_available: true,
-        ...(consumeWarning ? { consume_warning: consumeWarning } : {}),
+        ...(connectWarning ? { connect_warning: connectWarning } : {}),
         ...(syncResult ? { sync_result: syncResult } : {}),
         ...(syncWarning ? { sync_warning: syncWarning } : {}),
         message:

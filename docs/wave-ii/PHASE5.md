@@ -34,7 +34,7 @@ An offline, errored, never-checked or unsupported Home is never chosen. In that 
 - **Tiles** show "Also on …" and a `+N` badge.
 - **Responsive shell.** At 900px and below, the sidebar becomes a drawer opened from a top bar. It closes on navigation, on the scrim, or with Escape. It respects reduced motion, and the menu button exposes `aria-expanded`/`aria-controls`.
 
-## Integrated acceptance journey — SIMULATED
+## Integrated acceptance journey — SIMULATED (manual-token pairing; backward-compatibility regression)
 `tests/unifiedHomeJourney.test.ts` starts **two real Helix servers on 127.0.0.1 random ports**, each with its own database and media folder of synthetic bytes. A's admin pairs them over real HTTP (B issues its federation token; A adds B, tests the connection, and syncs). Member alice is granted both libraries. The journey:
 
 1. **Discover:** "dune" returns a single card (local, `alsoOn: ['Cabin']`); "solaris" returns the Trusted Home title as available.
@@ -47,8 +47,21 @@ An offline, errored, never-checked or unsupported Home is never chosen. In that 
 
 This is a **single-machine rehearsal**. It is not physical deployment qualification: there was no second physical Home, no real LAN/WAN/VPN path, no TLS between Homes, no native clients, and no real media decode in a browser.
 
-## Defect found: the invite flow cannot complete against a real Home
-`POST /api/v1/trusted-homes/accept-invite` verifies the invite token with the source Home (this works). It then calls `/federation/health`, `/federation/capabilities` and later `/federation/catalog` **with the same invite token**. Those endpoints accept only the source Home's federation token, so the source answers 401 and the accept returns 502 ("Could not reach the home … HTTP 401"). Every existing invite test stubs `fetch`, so the defect was never exercised. **Not fixed in this phase** (it changes federation authentication; owner decision requested). The working path is manual pairing with the federation token, which is what the journey uses. A proposed fix is in the final report.
+## Defect found and fixed: the invite flow could not complete against a real Home
+**Original defect.** `POST /api/v1/trusted-homes/accept-invite` verified the invite with the source Home (this worked), then called the source's health, capabilities and catalog endpoints **using the invite token**. Those endpoints accept only the source's Home-wide federation token, so the source answered 401 and acceptance returned 502. Every existing invite test stubbed `fetch`, so the mismatch was never exercised.
+
+**Root cause.** The design conflated two things: an *invitation* (temporary authorisation to establish trust) and a *federation credential* (the established relationship's authentication). The invite was verified and consumed but never exchanged for anything that could authenticate later requests, and the only federation credential was one Home-wide token shared by every caller — so there was nothing per-relationship to issue.
+
+**Correction.** Redeeming an invitation now creates a *relationship* with its own credential (see `docs/TRUSTED_HOME.md`):
+- `/federation/invites/consume` atomically claims the invitation and creates a peer on the source (its row id is the connecting Home's node id) with a fresh 256-bit credential, stored on the source only as a hash and returned once.
+- The federation authentication hook accepts the legacy Home-wide token (unchanged) **or** a relationship credential. A relationship credential binds the request to its peer: a conflicting `X-Caller-Node-Id` is refused, and progress routes attribute to the bound peer (previously a self-asserted header).
+- The viewer stores the credential in the existing encrypted credential column; the invitation token is never stored.
+- Revocation: pending invitations can be revoked; an established relationship is revoked from `Connected Homes` (credential hash cleared, row kept for visibility); disconnecting on the viewer asks the source to end it. Invitation expiry/revocation never affects an established relationship.
+- Lost responses are recoverable once, by the same redeemer, within 10 minutes, until the credential is first used (a new credential replaces the lost one).
+- Migration `0023_invite_relationship_credentials` (additive; audit table rebuilt with its rows copied) — tested against a populated database.
+- New audit events: invite created / redeemed / denied / revoked, relationship established / revoked, credential renewed — reason codes only, never tokens, hashes, addresses or headers.
+
+**Qualification.** `tests/trustedHomeInviteJourney.test.ts` pairs two independent servers over real HTTP using only invitations and walks the full journey (including revocation); `tests/trustedHomeInviteAdversarial.test.ts` covers expiry, revocation, replay, concurrency, lost response, impersonation, credential scope, failed pairing and leakage. The release gate now runs both (`invite_pairing_real_http`). The earlier manual-token journey below is retained as a backward-compatibility regression. **These are SIMULATED multi-instance (one machine) — not physical deployment qualification.**
 
 ## Tests
 - `tests/unifiedHome.test.ts` (10): equivalence rules (title+year, TMDB id, no merge across year, kind or unknown year, same-Home split, permission-bounded); source choice (local beats a higher-resolution remote copy, fallback to remote when the local file is missing, never offline/error/unknown/unsupported, can-view-but-not-play omitted, 404 outside permissions); recommendations skip copies of seen titles; `/files` path stripping.

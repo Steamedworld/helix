@@ -14,6 +14,7 @@ import { config } from '../config'
 import { remoteWatchProgress } from '../db/schema'
 import { recordAuditEvent } from '../services/federation/auditEvents'
 import { isValidViewerIdentityHash } from '../services/federation/viewerIdentity'
+import { authenticateFederationCredential, redeemInvite, revokeRelationship } from '../services/federation/relationships'
 
 const CONTAINER_MIME: Record<string, string> = {
   mp4: 'video/mp4',
@@ -34,6 +35,17 @@ function hashToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex')
 }
 
+/**
+ * Authenticated federation caller. A relationship credential binds the request to one peer
+ * node (so the caller cannot impersonate another Home); the legacy Home-wide token binds
+ * nothing and keeps its previous behaviour (caller self-identified by header).
+ */
+const boundCallers = new WeakMap<FastifyRequest, string>()
+
+function callerIdFor(req: FastifyRequest): string {
+  return boundCallers.get(req) ?? ((req.headers['x-caller-node-id'] as string | undefined)?.trim() ?? '')
+}
+
 function makeRequireFederationToken(db: DrizzleDB, localNodeId: string) {
   return async function requireFederationToken(
     request: FastifyRequest,
@@ -45,22 +57,19 @@ function makeRequireFederationToken(db: DrizzleDB, localNodeId: string) {
       return
     }
     const rawToken = authHeader.slice(7)
-    const incoming = Buffer.from(hashToken(rawToken), 'hex')
-
-    const [localNode] = await db
-      .select({ federation_token_hash: nodes.federation_token_hash })
-      .from(nodes)
-      .where(eq(nodes.id, localNodeId))
-
-    if (!localNode?.federation_token_hash) {
-      reply.status(401).send({ ok: false, error: 'Federation not configured' })
-      return
-    }
-
-    const stored = Buffer.from(localNode.federation_token_hash, 'hex')
-    if (incoming.length !== stored.length || !timingSafeEqual(incoming, stored)) {
+    const auth = authenticateFederationCredential(db, localNodeId, rawToken)
+    if (!auth) {
       reply.status(401).send({ ok: false, error: 'Invalid federation token' })
       return
+    }
+    if (auth.kind === 'peer') {
+      const claimed = (request.headers['x-caller-node-id'] as string | undefined)?.trim()
+      if (claimed && claimed !== auth.nodeId) {
+        recordAuditEvent(db, { action: 'remote_progress_read_denied', result: 'denied', reasonCode: 'caller_mismatch', nodeId: auth.nodeId })
+        reply.status(403).send({ ok: false, error: 'Caller identity does not match this credential.' })
+        return
+      }
+      boundCallers.set(request, auth.nodeId)
     }
   }
 }
@@ -143,22 +152,22 @@ export async function federationRoutes(
 
       if (!invite) {
         reply.status(403)
-        return err('Invite not found or invalid')
+        return err('Invite not found or invalid', { code: 'invite_invalid' })
       }
 
       const now = Date.now()
 
       if (invite.revoked_at !== null) {
         reply.status(403)
-        return err('This invite has been revoked.')
+        return err('This invite has been revoked.', { code: 'invite_revoked' })
       }
       if (invite.expires_at !== null && invite.expires_at < now) {
         reply.status(403)
-        return err('This invite has expired.')
+        return err('This invite has expired.', { code: 'invite_expired' })
       }
       if (invite.used_at !== null) {
         reply.status(403)
-        return err('This invite has already been used.')
+        return err('This invite has already been used.', { code: 'invite_used' })
       }
 
       // Look up local node info for the response
@@ -189,74 +198,77 @@ export async function federationRoutes(
   )
 
   /**
-   * POST /federation/invites/consume
+   * POST /federation/invites/consume — redeem an invitation.
    *
-   * Authenticates with the raw invite token (Bearer <raw-token>).
-   * Marks the invite as used (sets used_at). One-time enforcement.
-   * Accepts optional connecting_home_name and connecting_home_address in body.
+   * Authenticates with the raw invite token (Bearer <raw-token>) — never a session cookie.
+   * Atomically claims the single-use invitation, creates the peer relationship and returns a
+   * dedicated per-relationship federation credential, exactly once (see relationships.ts for
+   * the bounded lost-response recovery). The Home-wide federation token is never disclosed.
+   *
+   * Body: connecting_home_node_id, connecting_home_name, connecting_home_address (optional),
+   *       redemption_proof (random hex, stable per redeemer + invitation).
    */
   app.post<{
-    Body: { connecting_home_name?: string; connecting_home_address?: string }
+    Body: {
+      connecting_home_name?: string
+      connecting_home_address?: string
+      connecting_home_node_id?: string
+      redemption_proof?: string
+    }
   }>(
     '/invites/consume',
-    async (req: FastifyRequest<{ Body: { connecting_home_name?: string; connecting_home_address?: string } }>, reply: FastifyReply) => {
-      // Must NOT accept session cookies — invite token only
+    async (req, reply: FastifyReply) => {
       const authHeader = req.headers['authorization']
-      if (!authHeader?.startsWith('Bearer ')) {
-        reply.status(403)
-        return err('Invite token required in Authorization: Bearer <token>')
-      }
-      const rawToken = authHeader.slice(7).trim()
+      const rawToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
       if (!rawToken) {
         reply.status(403)
-        return err('Invite token is empty')
+        return err('Invite token required in Authorization: Bearer <token>', { code: 'invite_invalid' })
       }
-
-      const tokenHash = createHash('sha256').update(rawToken).digest('hex')
-
-      const [invite] = await db
-        .select()
-        .from(trustedHomeInvites)
-        .where(eq(trustedHomeInvites.token_hash, tokenHash))
-
-      if (!invite) {
-        reply.status(403)
-        return err('Invite not found or invalid')
+      const body = req.body ?? {}
+      const result = redeemInvite(db, localNodeId, {
+        rawInviteToken: rawToken,
+        nodeId: body.connecting_home_node_id,
+        homeName: body.connecting_home_name,
+        address: body.connecting_home_address,
+        proof: body.redemption_proof,
+      })
+      if (!result.ok) {
+        const map = {
+          invalid: [403, 'Invite not found or invalid'],
+          revoked: [403, 'This invite has been revoked.'],
+          expired: [403, 'This invite has expired.'],
+          used: [403, 'This invite has already been used.'],
+          already_connected: [409, 'This Home is already connected.'],
+          bad_request: [400, 'The connecting Home must identify itself. Update Helix on the connecting Home and try again.'],
+        } as const
+        const [status, message] = map[result.denial]
+        reply.status(status)
+        return err(message, { code: `invite_${result.denial}` })
       }
-
-      const now = Date.now()
-
-      if (invite.revoked_at !== null) {
-        reply.status(403)
-        return err('This invite has been revoked.')
-      }
-      if (invite.expires_at !== null && invite.expires_at < now) {
-        reply.status(403)
-        return err('This invite has expired.')
-      }
-      if (invite.used_at !== null) {
-        reply.status(403)
-        return err('This invite has already been used.')
-      }
-
-      const { connecting_home_name, connecting_home_address } = req.body ?? {}
-
-      await db
-        .update(trustedHomeInvites)
-        .set({
-          used_at: now,
-          updated_at: now,
-          ...(connecting_home_name ? { used_by_home_name: String(connecting_home_name) } : {}),
-          ...(connecting_home_address ? { used_by_address: String(connecting_home_address) } : {}),
-        })
-        .where(eq(trustedHomeInvites.id, invite.id))
-
+      reply.header('Cache-Control', 'no-store')
       return ok({
         consumed: true,
-        used_at: new Date(now).toISOString(),
+        recovered: result.recovered,
+        relationship: { caller_node_id: result.callerNodeId, credential: result.credential },
       })
     }
   )
+
+  /**
+   * DELETE /federation/relationship — the peer ends its own relationship.
+   * Authenticated by the relationship credential; the legacy Home-wide token cannot use it.
+   */
+  app.delete('/relationship', async (req, reply: FastifyReply) => {
+    const authHeader = req.headers['authorization']
+    const raw = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    const auth = raw ? authenticateFederationCredential(db, localNodeId, raw) : null
+    if (!auth || auth.kind !== 'peer') {
+      reply.status(401)
+      return err('Invalid federation token')
+    }
+    revokeRelationship(db, auth.nodeId, 'peer')
+    return ok({ revoked: true })
+  })
 
   // ── Federation API (federation token only) ────────────────────────────────────
 
@@ -924,7 +936,7 @@ export async function federationRoutes(
       //
       // For caller identification we require the caller to send X-Caller-Node-Id header.
       // If absent, we use a generic "unknown" caller scoped to no specific remote node.
-      const callerNodeIdHeader = (req.headers['x-caller-node-id'] as string | undefined)?.trim() ?? ''
+      const callerNodeIdHeader = callerIdFor(req)
 
       // Find the calling node — must be remote, active
       let callerNode: typeof nodes.$inferSelect | null = null
@@ -1199,7 +1211,7 @@ export async function federationRoutes(
       const mediaItemId = req.params.id
 
       // ── Step 1: identify caller node ───────────────────────────────────────────
-      const callerNodeIdHeader = (req.headers['x-caller-node-id'] as string | undefined)?.trim() ?? ''
+      const callerNodeIdHeader = callerIdFor(req)
 
       let callerNode: typeof nodes.$inferSelect | null = null
       if (callerNodeIdHeader) {

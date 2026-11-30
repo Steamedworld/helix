@@ -24,6 +24,7 @@ import {
 } from '../api/nodes'
 import { getServerConfig } from '../api/config'
 import { getHealth } from '../api/health'
+import { ConnectedHomeRow, inviteStatusView } from '../components/nodes/TrustedHomeRelationships'
 import type { NodeRecord, NodeCapabilities, DirectPlaybackDiagnostic, RemotePlaybackDiagnostic, PlaybackIssueDiagnostic, InviteSummary, AcceptInviteResponse, AccessLibrarySummary, AccessUpdateGrant, SyncResponse, SyncDiagnosticsResponse, SyncDiagnosticsHomeEntry, RefreshSecretHealthEntry, SyncDiagnosticsResponseExtended, PlaybackDiagnosticsResponse, AuditEvent, AuditEventsResponse, AuditSummaryResponse } from '../api/nodes'
 import type { ServerConfig } from '../api/config'
 import type { HealthResponse } from '../api/health'
@@ -947,7 +948,7 @@ function CreateInvitePanel({ onDone, serverConfig }: CreateInvitePanelProps) {
       )}
 
       <div style={{ fontSize: 13, color: 'var(--ink-3)', lineHeight: 1.5 }}>
-        This invite grants the other home's server server-to-server access to your configured libraries.
+        Accepting this invite gives the other home its own connection to your catalog. You can end that connection at any time under Connected Homes; library access on its side still depends on grants its admin gives its users.
         Normal users do not get access automatically — you choose which libraries they can see in Library settings.
       </div>
 
@@ -1038,7 +1039,7 @@ function AcceptInvitePanel({ onConnected, onCancel, onSetupAccess }: AcceptInvit
     alreadyConnected?: boolean
     syncResult?: AcceptInviteResponse['sync_result']
     syncWarning?: string
-    consumeWarning?: string
+    connectWarning?: string
   } | null>(null)
 
   function tryPreview(text: string) {
@@ -1097,7 +1098,7 @@ function AcceptInvitePanel({ onConnected, onCancel, onSetupAccess }: AcceptInvit
         alreadyConnected: res.data.already_connected,
         syncResult: res.data.sync_result,
         syncWarning: res.data.sync_warning,
-        consumeWarning: res.data.consume_warning,
+        connectWarning: res.data.connect_warning,
       })
       onConnected()
     } else {
@@ -1139,9 +1140,9 @@ function AcceptInvitePanel({ onConnected, onCancel, onSetupAccess }: AcceptInvit
           </div>
         )}
 
-        {result.consumeWarning && (
+        {result.connectWarning && (
           <div style={{ fontSize: 12, color: '#e6a817' }}>
-            Note: {result.consumeWarning}
+            {result.connectWarning}
           </div>
         )}
 
@@ -1264,14 +1265,14 @@ function InviteList({ refreshKey }: InviteListProps) {
   }, [refreshKey])
 
   async function handleRevoke(id: string, label: string | null) {
-    if (!confirm(`Revoke invite "${label ?? id}"? The invite string will stop working.`)) return
+    if (!confirm(`Revoke invite "${label ?? id}"? The invite string will stop working. Homes that already accepted it stay connected.`)) return
     setRevoking(id)
     const res = await revokeInvite(id)
     setRevoking(null)
-    if (res.ok) {
+    if (res.ok && res.data.revoked) {
       setInvites((prev) =>
         prev.map((inv) =>
-          inv.id === id ? { ...inv, revoked_at: Date.now() } : inv
+          inv.id === id ? { ...inv, revoked_at: Date.now(), status: 'revoked' } : inv
         )
       )
     }
@@ -1289,8 +1290,7 @@ function InviteList({ refreshKey }: InviteListProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {invites.map((inv) => {
-        const expired = inv.expires_at !== null && Date.now() > inv.expires_at
-        const active = !inv.revoked_at && !expired && !inv.used_at
+        const view = inviteStatusView(inv)
         return (
           <div
             key={inv.id}
@@ -1314,22 +1314,15 @@ function InviteList({ refreshKey }: InviteListProps) {
                   <span>Expires: {new Date(inv.expires_at).toLocaleDateString()}</span>
                 )}
                 {inv.used_at && (
-                  <span style={{ color: 'var(--ok)' }}>Used: {new Date(inv.used_at).toLocaleDateString()}</span>
+                  <span style={{ color: 'var(--ok)' }}>Accepted: {new Date(inv.used_at).toLocaleDateString()}</span>
                 )}
               </div>
+              <div style={{ color: 'var(--ink-4)', marginTop: 2 }}>{view.hint}</div>
             </div>
             <div style={{ flexShrink: 0 }}>
-              {inv.revoked_at ? (
-                <span className="chip" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}>Revoked</span>
-              ) : expired ? (
-                <span className="chip chip-ghost">Expired</span>
-              ) : inv.used_at ? (
-                <span className="chip chip-accent">Used</span>
-              ) : active ? (
-                <span className="chip chip-accent">Active</span>
-              ) : null}
+              <span className="chip chip-accent" style={view.tone === 'bad' ? { color: 'var(--bad)', borderColor: 'var(--bad)' } : undefined}>{view.label}</span>
             </div>
-            {!inv.revoked_at && (
+            {inv.status === 'pending' && (
               <button
                 className="btn btn-ghost btn-sm"
                 style={{ color: 'var(--bad)', flexShrink: 0 }}
@@ -1357,6 +1350,13 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   remote_progress_read_denied: 'Read denied',
   remote_progress_received: 'Progress received',
   playback_proxy_attempt: 'Proxy attempt',
+  invite_created: 'Invite created',
+  invite_redeemed: 'Invite accepted',
+  invite_redemption_denied: 'Invite refused',
+  invite_revoked: 'Invite revoked',
+  relationship_established: 'Connection established',
+  relationship_revoked: 'Connection revoked',
+  relationship_credential_rotated: 'Connection credential renewed',
 }
 
 const AUDIT_RESULT_COLORS: Record<string, string> = {
@@ -1633,7 +1633,7 @@ function ThisHomeSection({ serverConfig, inviteRefreshKey, onInviteCreated }: Th
         </h3>
         <p style={{ fontSize: 13, color: 'var(--ink-3)', margin: 0 }}>
           Create an invite so another Helix home's admin can connect to this home.
-          The invite grants server-to-server access to your configured libraries.
+          Accepting it gives that home its own connection credential — revocable at any time.
         </p>
       </div>
 
@@ -2731,7 +2731,11 @@ export function Nodes() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {remoteNodes.map((node) => (
+            {remoteNodes.map((node) => node.relationshipDirection === 'inbound' ? (
+              <div key={node.id} id={`node-row-${node.id}`}>
+                <ConnectedHomeRow node={node} onChanged={handleUpdated} />
+              </div>
+            ) : (
               <div key={node.id} id={`node-row-${node.id}`}>
                 <TrustedHomeRow
                   node={node}

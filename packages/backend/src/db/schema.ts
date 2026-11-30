@@ -38,6 +38,13 @@ export const nodes = sqliteTable('nodes', {
   allow_progress_receive: integer('allow_progress_receive').notNull().default(0),
   // Per-user viewer identity — bilateral opt-in (default disabled). Both Homes must enable.
   allow_progress_user_identity: integer('allow_progress_user_identity').notNull().default(0),
+  // Invitation-established relationships. A source Home stores each peer's own credential
+  // as the peer row's federation_token_hash; revoking the relationship clears it.
+  pairing_origin: text('pairing_origin', { enum: ['invite', 'inbound_invite'] }),
+  credential_issued_at: integer('credential_issued_at'),
+  credential_confirmed_at: integer('credential_confirmed_at'),
+  relationship_revoked_at: integer('relationship_revoked_at'),
+  redemption_recoveries: integer('redemption_recoveries').notNull().default(0),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
 })
@@ -345,6 +352,8 @@ export const trustedHomeInvites = sqliteTable('trusted_home_invites', {
   revoked_at: integer('revoked_at'),
   used_by_home_name: text('used_by_home_name'),
   used_by_address: text('used_by_address'),
+  redeemed_node_id: text('redeemed_node_id'),
+  redemption_proof_hash: text('redemption_proof_hash'),
   created_by_user_id: text('created_by_user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   created_at: integer('created_at').notNull(),
   updated_at: integer('updated_at').notNull(),
@@ -422,6 +431,13 @@ export const trustedHomeAuditEvents = sqliteTable('trusted_home_audit_events', {
       'remote_progress_read_denied',
       'remote_progress_received',
       'playback_proxy_attempt',
+      'invite_created',
+      'invite_redeemed',
+      'invite_redemption_denied',
+      'invite_revoked',
+      'relationship_established',
+      'relationship_revoked',
+      'relationship_credential_rotated',
     ],
   }).notNull(),
   result: text('result', { enum: ['success', 'denied', 'skipped', 'error'] }).notNull(),

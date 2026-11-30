@@ -17,7 +17,7 @@ describe('Trusted Home release check (quick mode)', () => {
     expect(byName['docs_no_leak_scan'].ok).toBe(true)
 
     // Heavy gates are marked skipped (not failed) in quick mode.
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http']) {
       expect(byName[name].skipped).toBe(true)
       expect(byName[name].ok).toBe(true)
     }

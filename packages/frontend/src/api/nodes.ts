@@ -43,6 +43,9 @@ export interface NodeRecord {
   allowProgressPush: boolean
   allowProgressReceive: boolean
   allowProgressUserIdentity: boolean
+  /** 'inbound' = that Home connected to this one with an invitation; 'outbound' = this Home redeemed an invitation. */
+  relationshipDirection?: 'inbound' | 'outbound' | null
+  relationshipState?: 'awaiting_first_use' | 'established' | 'revoked' | null
   created_at: string
   updated_at: string
 }
@@ -195,6 +198,8 @@ export interface InviteSummary {
   used_by_home_name: string | null
   used_by_address: string | null
   created_by_user_id: string
+  status: 'pending' | 'accepted' | 'expired' | 'revoked'
+  relationship_node_id: string | null
 }
 
 export interface CreateInviteResponse {
@@ -213,7 +218,8 @@ export interface AcceptInviteResponse {
   sync_available?: boolean
   sync_result?: { items_synced: number }
   sync_warning?: string
-  consume_warning?: string
+  connect_warning?: string
+  connection_status?: 'online' | 'unavailable'
   node_status?: string
 }
 
@@ -238,8 +244,13 @@ export function listInvites() {
   return apiFetch<InviteSummary[]>('/api/v1/trusted-home-invites')
 }
 
+/** End an invitation-established relationship (this Home is the source). Its credential stops working immediately. */
+export function revokeRelationship(nodeId: string) {
+  return apiFetch<{ revoked: boolean }>(`/api/v1/nodes/${nodeId}/revoke-relationship`, { method: 'POST' })
+}
+
 export function revokeInvite(id: string) {
-  return apiFetch<{ revoked: boolean; id: string }>(
+  return apiFetch<{ revoked: boolean; already_used?: boolean; id: string }>(
     `/api/v1/trusted-home-invites/${id}`,
     { method: 'DELETE' }
   )

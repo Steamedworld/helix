@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto'
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, scryptSync } from 'crypto'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 
@@ -79,4 +79,13 @@ export function maskApiKey(plaintext: string): string {
   const last = plaintext.slice(-4)
   const masked = '*'.repeat(Math.max(0, plaintext.length - 8))
   return `${first}${masked}${last}`
+}
+
+/**
+ * Deterministic, domain-separated secret derived from the Home's protected key.
+ * Lets a Home re-prove "I am the same redeemer" after a lost response without storing
+ * anything extra. The raw key never leaves this module; output is one-way.
+ */
+export function deriveDomainSecret(dataDir: string, domain: string): string {
+  return createHmac('sha256', getEncryptionKey(dataDir)).update(`helix-derive-v1:${domain}`).digest('hex')
 }

@@ -20,6 +20,7 @@ import {
 } from '../services/federation/playbackRefreshToken'
 import { COOKIE_NAME } from '../middleware/auth'
 import { recordAuditEvent } from '../services/federation/auditEvents'
+import { revokeRelationship } from '../services/federation/relationships'
 
 type NodeRow = typeof nodes.$inferSelect
 
@@ -50,6 +51,12 @@ function sanitizeNode(node: NodeRow) {
     ...rest,
     has_federation_token:
       node.kind === 'local' ? !!node.federation_token_hash : !!node.api_token_encrypted,
+    // Invitation-established relationships: 'inbound' = this Home is the source (the peer calls us),
+    // 'outbound' = this Home redeemed an invite. Never includes credential material.
+    relationshipDirection: node.pairing_origin === 'inbound_invite' ? 'inbound' : node.pairing_origin === 'invite' ? 'outbound' : null,
+    relationshipState: node.pairing_origin === 'inbound_invite'
+      ? (node.relationship_revoked_at !== null ? 'revoked' : node.credential_confirmed_at !== null ? 'established' : 'awaiting_first_use')
+      : null,
     capabilities,
     lastPlaybackIssue,
     // Progress sync settings (safe to expose — not credentials)
@@ -356,16 +363,48 @@ export async function nodeRoutes(
           librariesRemoved = libRows.length
         }
 
-        // 5. Delete the node itself
+        // 5. Delete the node itself (for an inbound relationship this also invalidates its credential)
         tx.delete(nodes).where(eq(nodes.id, targetId)).run()
 
         return { librariesRemoved, mediaItemsRemoved, mediaFilesRemoved, grantsRemoved }
       })
 
+      if (node.pairing_origin === 'inbound_invite' || node.pairing_origin === 'invite') {
+        recordAuditEvent(db, { action: 'relationship_revoked', result: 'success', reasonCode: 'relationship_revoked_by_admin', nodeId: targetId })
+      }
+      // We held a relationship credential for this Home: tell it to end the relationship so the
+      // credential is not left valid there. Best effort, stored base_url only (SSRF), no body.
+      if (node.pairing_origin === 'invite' && node.base_url && node.api_token_encrypted) {
+        try {
+          const credential = decryptApiKey(node.api_token_encrypted, dataDir)
+          await fetch(`${node.base_url}/api/v1/federation/relationship`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${credential}` },
+            signal: AbortSignal.timeout(5000),
+          })
+        } catch { /* the Home may be offline; its credential can be revoked there */ }
+      }
+
       return ok({
         nodeRemoved: true,
         ...result,
       })
+    }
+  )
+
+  // POST /:id/revoke-relationship — end an invitation-established relationship where this Home is
+  // the source. The peer's credential stops authenticating immediately; its row (name, history)
+  // remains so the state is visible. Invitations are unaffected. Idempotent.
+  app.post<{ Params: { id: string } }>(
+    '/:id/revoke-relationship',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const done = revokeRelationship(db, req.params.id, 'admin')
+      if (!done) {
+        reply.status(404)
+        return err('No invitation-based relationship found for this Home')
+      }
+      return ok({ revoked: true })
     }
   )
 

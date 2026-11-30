@@ -12,6 +12,13 @@ export type AuditAction =
   | 'remote_progress_read_denied'
   | 'remote_progress_received'
   | 'playback_proxy_attempt'
+  | 'invite_created'
+  | 'invite_redeemed'
+  | 'invite_redemption_denied'
+  | 'invite_revoked'
+  | 'relationship_established'
+  | 'relationship_revoked'
+  | 'relationship_credential_rotated'
 
 export type AuditResult = 'success' | 'denied' | 'skipped' | 'error'
 
@@ -31,6 +38,21 @@ export type AuditReasonCode =
   | 'per_user_identity_downgraded'
   | 'proxy_attempt_success'
   | 'proxy_attempt_failed'
+  | 'invite_created'
+  | 'invite_redeemed'
+  | 'invite_denied_invalid'
+  | 'invite_denied_expired'
+  | 'invite_denied_revoked'
+  | 'invite_denied_used'
+  | 'invite_denied_already_connected'
+  | 'invite_denied_bad_request'
+  | 'invite_revoked_unused'
+  | 'invite_revoke_noop_used'
+  | 'relationship_established'
+  | 'relationship_revoked_by_admin'
+  | 'relationship_revoked_by_peer'
+  | 'credential_recovered'
+  | 'caller_mismatch'
 
 export interface AuditEventInput {
   action: AuditAction
