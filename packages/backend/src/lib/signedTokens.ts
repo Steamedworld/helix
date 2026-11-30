@@ -20,7 +20,13 @@ interface StreamPayload {
   fid: string   // media_file_id
   uid: string   // user_id
   exp: number   // unix seconds
+  /** Optional session binding: the device/web session this token was issued to. */
+  bk?: 'd' | 'w'
+  bid?: string
 }
+
+/** Identifies the authenticated session a stream token is bound to (kind 'd' = native device, 'w' = web). */
+export interface StreamBinding { kind: 'd' | 'w'; id: string }
 
 interface ArtworkPayload {
   purpose: 'artwork'
@@ -57,19 +63,21 @@ function verify(token: string): TokenPayload | null {
   }
 }
 
-export function signStreamToken(fileId: string, userId: string): string {
+export function signStreamToken(fileId: string, userId: string, binding?: StreamBinding): string {
   return sign({
     purpose: 'stream',
     fid: fileId,
     uid: userId,
     exp: Math.floor(Date.now() / 1000) + DEFAULT_TTL_SECONDS,
+    ...(binding ? { bk: binding.kind, bid: binding.id } : {}),
   })
 }
 
-export function verifyStreamToken(token: string): { fileId: string; userId: string } | null {
+export function verifyStreamToken(token: string): { fileId: string; userId: string; binding?: StreamBinding } | null {
   const payload = verify(token)
   if (!payload || payload.purpose !== 'stream') return null
-  return { fileId: payload.fid, userId: payload.uid }
+  const binding = payload.bk && payload.bid ? { kind: payload.bk, id: payload.bid } : undefined
+  return { fileId: payload.fid, userId: payload.uid, binding }
 }
 
 export function signArtworkToken(mediaItemId: string, kind: 'poster' | 'backdrop', userId: string): string {

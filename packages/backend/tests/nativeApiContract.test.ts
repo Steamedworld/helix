@@ -37,7 +37,7 @@ describe('route inventory', () => {
     expect(new Set(inv.filter((r) => r.auth === 'public').map((r) => `${r.method} ${r.path}`))).toEqual(PUBLIC)
   })
   it('the written inventory (docs/wave-iii/NATIVE_API.md) lists every route', () => {
-    const doc = ['wave-iii', 'wave-iv'].map((w) => readFileSync(join(__dirname, `../../../docs/${w}/NATIVE_API.md`), 'utf8')).join('\n')
+    const doc = ['wave-iii', 'wave-iv', 'wave-v'].map((w) => readFileSync(join(__dirname, `../../../docs/${w}/NATIVE_API.md`), 'utf8')).join('\n')
     const missing = inv.filter((r) => !doc.includes(`\`${r.method} ${r.path}\``)).map((r) => `${r.method} ${r.path}`)
     expect(missing).toEqual([])
   })

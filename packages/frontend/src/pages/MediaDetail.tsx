@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { switchedResume } from '../lib/switchResume'
 import { getMediaItem } from '../api/media'
-import { upsertWatchState, getWatchState } from '../api/watchstate'
+import { upsertWatchState, getWatchState, onProgressConflict, resolveProgressConflict } from '../api/watchstate'
 import { getPlaybackSource } from '../api/playback'
 import { HelixPlayer } from '../components/player/HelixPlayer'
 import { LocalEnginePlayer } from '../components/player/LocalEnginePlayer'
@@ -448,6 +448,11 @@ function Chip({ label }: { label: string }) {
 
 // ─── MediaDetail page ──────────────────────────────────────────────────────────
 
+function formatClock(sec: number): string {
+  const t = Math.max(0, Math.floor(sec)); const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); const r = t % 60
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`
+}
+
 export function MediaDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -496,6 +501,14 @@ export function MediaDetail() {
   const [resumeOverride, setResumeOverride] = useState<number | null>(null)
   // "Continue on another copy" navigates here with the confirmed position; apply it so the switch is seamless.
   const switchedResumeAt = switchedResume(useLocation().state)
+
+  // Progress changed on another device while this page was playing (revision conflict).
+  const [progressConflict, setProgressConflict] = useState<WatchState | null>(null)
+  useEffect(() => {
+    if (!id) return
+    setProgressConflict(null)
+    return onProgressConflict((c) => { if (c.mediaItemId === id) setProgressConflict(c.current) })
+  }, [id])
 
   useEffect(() => {
     if (!id) return
@@ -638,7 +651,7 @@ export function MediaDetail() {
       position_seconds: item?.versions[0]?.duration_seconds ?? 0,
       duration_seconds: item?.versions[0]?.duration_seconds ?? undefined,
       completed: true,
-    })
+    }, 'deliberate')
     setMarking(false)
     if (res.ok) setWatchState(res.data)
   }
@@ -1096,6 +1109,20 @@ export function MediaDetail() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {progressConflict && id && (
+        <div role="alert" className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 220 }}>
+            Your progress changed on another device (now at {formatClock(progressConflict.position_seconds)}). Helix has kept the newer progress and paused saving from this screen.
+          </span>
+          <button className="btn btn-sm btn-primary" onClick={() => {
+            const cur = resolveProgressConflict(id, 'adopt')
+            if (cur) { setWatchState(cur); setResumeOverride(cur.position_seconds) }
+            setProgressConflict(null)
+          }}>Continue from {formatClock(progressConflict.position_seconds)}</button>
+          <button className="btn btn-sm" onClick={() => { resolveProgressConflict(id, 'keep'); setProgressConflict(null) }}>Keep my position here</button>
         </div>
       )}
 

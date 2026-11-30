@@ -2,7 +2,7 @@ import { existsSync } from 'fs'
 import { eq } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { mediaFiles, mediaVersions, nodes, mediaItems } from '../../db/schema'
-import { signStreamToken } from '../../lib/signedTokens'
+import { signStreamToken, type StreamBinding } from '../../lib/signedTokens'
 import type { NodeCapabilities } from './capabilities'
 import { decryptApiKey } from '../integrations/encryption'
 import { isLoopbackUrl, isPrivateUrl, config, resolvePlaybackRefreshSecret } from '../../config'
@@ -148,7 +148,8 @@ export async function selectBestLocalSource(
   localNodeId: string,
   baseUrl: string | null,
   userId?: string,
-  nodeName?: string
+  nodeName?: string,
+  streamBinding?: StreamBinding
 ): Promise<PlaybackSource | null> {
   const rows = await db
     .select({ file: mediaFiles, version: mediaVersions })
@@ -177,7 +178,7 @@ export async function selectBestLocalSource(
   const nodeBaseUrl = baseUrl ?? 'http://localhost:3001'
   const basePath = `${nodeBaseUrl}/api/v1/media-files/${best.file.id}/stream`
   const streamUrl = userId
-    ? `${basePath}?token=${signStreamToken(best.file.id, userId)}`
+    ? `${basePath}?token=${signStreamToken(best.file.id, userId, streamBinding)}`
     : basePath
 
   const issuedAt = new Date()
@@ -258,7 +259,8 @@ export async function getPlaybackSource(
   userId?: string,
   dataDir?: string,
   /** Session binding hash (SHA-256(rawToken)[0..31]) for signing refreshUrl tokens. */
-  sessionBinding?: string
+  sessionBinding?: string,
+  streamBinding?: StreamBinding
 ): Promise<PlaybackSourceOrUnavailable> {
   const [item] = await db
     .select({ kind: mediaItems.kind })
@@ -514,7 +516,8 @@ export async function getPlaybackSource(
     localNodeId,
     baseUrl,
     userId,
-    localNode?.name ?? 'Helix Local'
+    localNode?.name ?? 'Helix Local',
+    streamBinding
   )
 
   if (!source) {

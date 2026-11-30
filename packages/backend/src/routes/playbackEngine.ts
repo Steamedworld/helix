@@ -4,7 +4,8 @@ import { and, eq, isNull } from 'drizzle-orm'
 import type { DrizzleDB } from '../db/client'
 import { mediaFiles, mediaItems, mediaStreams, mediaVersions, users } from '../db/schema'
 import { ok, err } from '../lib/response'
-import { makeRequireAdmin, makeRequireAuth, getCurrentUser, COOKIE_NAME, type AuthUser } from '../middleware/auth'
+import { makeRequireAdmin, makeRequireAuth, getCurrentUser, COOKIE_NAME, streamBindingOf, type AuthUser } from '../middleware/auth'
+import { isStreamBindingLive } from '../services/auth/deviceSessions'
 import { canPlayLibrary } from '../lib/permissions'
 import { signStreamToken, verifyStreamToken } from '../lib/signedTokens'
 import { getPlaybackSource } from '../services/federation/sourceSelection'
@@ -77,6 +78,8 @@ async function authorizeFile(
     const v = verifyStreamToken(token)
     if (!v) { sendJsonError(reply, 401, 'Invalid or expired stream token'); return null }
     if (v.fileId !== fileId) { sendJsonError(reply, 403, 'Token does not match requested file'); return null }
+    // A token bound to a session stops authorising new requests the moment that session is revoked.
+    if (v.binding && !(await isStreamBindingLive(db, v.binding))) { sendJsonError(reply, 401, 'Invalid or expired stream token'); return null }
     user = await loadAuthUser(db, v.userId)
     if (!user) { sendJsonError(reply, 401, 'Invalid or expired stream token'); return null }
   } else {
@@ -125,7 +128,7 @@ export async function playbackEngineRoutes(
 
     const rawSessionToken = req.cookies?.[COOKIE_NAME]
     const sessionBinding = rawSessionToken ? deriveSessionBinding(rawSessionToken) : undefined
-    const result = await getPlaybackSource(item.id, db, localNodeId, baseUrl, user.id, dataDir, sessionBinding)
+    const result = await getPlaybackSource(item.id, db, localNodeId, baseUrl, user.id, dataDir, sessionBinding, streamBindingOf(req))
     if (!result.source || result.source.code !== 'local_playable') {
       // Remote and unavailable items keep their existing (Trusted Home) playback path.
       return ok({ local: false as const })
@@ -163,7 +166,7 @@ export async function playbackEngineRoutes(
       { audioTrack, subtitleTrack, quality, preferences: prefs }
     )
 
-    const token = signStreamToken(source.fileId, user.id)
+    const token = signStreamToken(source.fileId, user.id, streamBindingOf(req))
     const base = baseUrl ?? ''
     let streamUrl: string | null = null
     let seekMode: 'native' | 'restart' = 'native'

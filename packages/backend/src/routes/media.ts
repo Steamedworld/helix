@@ -5,7 +5,7 @@ import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import type { MediaItemKind } from '@helix/shared'
 import { getPlaybackSource } from '../services/federation/sourceSelection'
-import { makeRequireAuth, COOKIE_NAME } from '../middleware/auth'
+import { makeRequireAuth, COOKIE_NAME, streamBindingOf } from '../middleware/auth'
 import { canViewLibrary, canPlayLibrary, getViewableLibraryIds } from '../lib/permissions'
 import { artworkUrl } from '../lib/artworkUrl'
 import { deriveSessionBinding } from '../services/federation/playbackRefreshToken'
@@ -226,7 +226,7 @@ export async function mediaRoutes(
     const rawSessionToken = req.cookies?.[COOKIE_NAME]
     const sessionBinding = rawSessionToken ? deriveSessionBinding(rawSessionToken) : undefined
 
-    const result = await getPlaybackSource(req.params.id, db, localNodeId, baseUrl ?? null, user.id, dataDir, sessionBinding)
+    const result = await getPlaybackSource(req.params.id, db, localNodeId, baseUrl ?? null, user.id, dataDir, sessionBinding, streamBindingOf(req))
 
     // Strip filesystem path from local source — clients have no need for it
     // and leaking server paths is a security hygiene issue.

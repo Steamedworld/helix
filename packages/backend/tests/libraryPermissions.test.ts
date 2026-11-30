@@ -411,6 +411,8 @@ describe('library permissions', () => {
     // Overwrite with actual content (createMovieWithFile writes its own)
     writeFileSync(filePath, content)
 
+    // A token is only ever issued to a user who may play; the stream route now re-checks that permission.
+    await app.inject({ method: 'PUT', url: `/api/v1/libraries/${libAId}/permissions/${normalUserId}`, headers: { Cookie: adminCookie }, payload: { can_view: true, can_play: true } })
     const token = signStreamToken(fileId, normalUserId)
     const res = await app.inject({
       method: 'GET',
@@ -452,6 +454,8 @@ describe('library permissions', () => {
     const { fileId } = await createMovieWithFile(db, libAId, localNodeId, 'Range Movie', filePath)
     writeFileSync(filePath, content)  // overwrite with our content
 
+    // A token is only ever issued to a user who may play; the stream route now re-checks that permission.
+    await app.inject({ method: 'PUT', url: `/api/v1/libraries/${libAId}/permissions/${normalUserId}`, headers: { Cookie: adminCookie }, payload: { can_view: true, can_play: true } })
     const token = signStreamToken(fileId, normalUserId)
     const res = await app.inject({
       method: 'GET',

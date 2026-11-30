@@ -113,3 +113,10 @@ export function makeRequireAdmin(db: DrizzleDB) {
     request.deviceSessionId = result.deviceSessionId
   }
 }
+
+/** The session a signed stream URL should be bound to for this authenticated request. */
+export function streamBindingOf(request: FastifyRequest): { kind: 'd' | 'w'; id: string } | undefined {
+  if (request.deviceSessionId) return { kind: 'd', id: request.deviceSessionId }
+  if (request.sessionId) return { kind: 'w', id: request.sessionId }
+  return undefined
+}

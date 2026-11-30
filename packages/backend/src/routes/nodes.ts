@@ -167,6 +167,35 @@ export async function nodeRoutes(
   const requireAuth = makeRequireAuth(db)
 
   // GET / — list all nodes
+  // GET /legacy-migration — operator view of Home-wide (legacy) credentials and their scoped replacements.
+  // Read-only: it never changes or retires anything. No tokens, hashes or addresses are returned.
+  app.get('/legacy-migration', { preHandler: requireAdmin }, async () => {
+    const all = await db.select().from(nodes).where(eq(nodes.kind, 'remote'))
+    const key = (n: { name: string }) => n.name.trim().toLowerCase()
+    const legacy = all.filter((n) => credentialStateOf(n) === 'legacy')
+    const peers = legacy.map((n) => {
+      const repl = all.filter((m) => m.id !== n.id && key(m) === key(n) && m.pairing_origin === 'inbound_invite' && m.relationship_revoked_at === null)
+      const verified = repl.some((m) => m.credential_confirmed_at !== null)
+      const sharing = repl.some((m) => listGrants(db, m.id).length > 0)
+      const status = repl.length === 0 ? 'needs_repairing' : !verified ? 'replacement_awaiting_first_use' : !sharing ? 'replacement_verified_no_shares' : 'replacement_verified'
+      return { nodeId: n.id, name: n.name, status, replacementVerified: verified, replacementSharesLibraries: sharing }
+    })
+    const migrated = peers.filter((p) => p.status === 'replacement_verified').length
+    return ok({
+      legacyCount: peers.length,
+      migratedCount: migrated,
+      warning: peers.length === 0 ? null : 'Legacy connections use a Home-wide token: they cannot be limited to specific libraries and cannot be revoked individually. Re-pair each one with an invitation.',
+      peers,
+      guidance: [
+        'Create a Trusted Home invitation for the peer and have its admin accept it.',
+        'Share only the libraries the peer should see, with play permission only where intended.',
+        'Ask the peer to confirm playback through the new relationship (status becomes replacement_verified).',
+        'When every legacy peer shows replacement_verified, revoke the Home-wide token under Settings > Trusted Homes. This disconnects all remaining legacy peers at once and cannot be undone except by re-pairing.',
+      ],
+      canRetireNow: peers.length > 0 && migrated === peers.length,
+    })
+  })
+
   app.get('/', { preHandler: requireAdmin }, async () => {
     const rows = await db.select().from(nodes)
     return ok(rows.map(sanitizeNode))

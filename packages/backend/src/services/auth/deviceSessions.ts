@@ -11,7 +11,7 @@
  */
 import { createHash, randomBytes } from 'crypto'
 import { and, eq, isNull, lt, or } from 'drizzle-orm'
-import { deviceSessions } from '../../db/schema'
+import { deviceSessions, sessions } from '../../db/schema'
 import type { DrizzleDB } from '../../db/client'
 
 export const ACCESS_PREFIX = 'hxa_'
@@ -170,4 +170,21 @@ export async function getDeviceSession(db: DrizzleDB, id: string) {
 export async function pruneDeviceSessions(db: DrizzleDB, olderThanMs = 30 * 24 * 60 * 60 * 1000) {
   const cutoff = Date.now() - olderThanMs
   await db.delete(deviceSessions).where(or(lt(deviceSessions.absolute_expires_at, cutoff), lt(deviceSessions.revoked_at, cutoff)))
+}
+
+/**
+ * True while the session a stream token was issued to is still live. Checked on every stream request, so
+ * revoking a device (or logging a web session out) denies *new* requests with previously issued URLs at once.
+ * Bytes already delivered cannot be recalled.
+ */
+export async function isStreamBindingLive(db: DrizzleDB, binding: { kind: 'd' | 'w'; id: string }): Promise<boolean> {
+  const now = Date.now()
+  if (binding.kind === 'd') {
+    const [row] = await db.select({ r: deviceSessions.revoked_at, a: deviceSessions.absolute_expires_at })
+      .from(deviceSessions).where(eq(deviceSessions.id, binding.id)).limit(1)
+    return !!row && row.r === null && row.a > now
+  }
+  const [row] = await db.select({ r: sessions.revoked_at, e: sessions.expires_at })
+    .from(sessions).where(eq(sessions.id, binding.id)).limit(1)
+  return !!row && row.r === null && row.e >= now
 }

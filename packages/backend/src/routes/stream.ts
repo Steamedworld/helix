@@ -2,12 +2,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { createReadStream, statSync } from 'fs'
 import { existsSync } from 'fs'
 import { and, eq } from 'drizzle-orm'
-import { mediaFiles, mediaItems, nodes } from '../db/schema'
+import { mediaFiles, mediaItems, nodes, users } from '../db/schema'
 import { canAccessLibrary } from '../services/federation/sharing'
 import { trackPeerStream } from '../services/federation/activeStreams'
 import { err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { verifyStreamToken } from '../lib/signedTokens'
+import { isStreamBindingLive } from '../services/auth/deviceSessions'
 import { getCurrentUser } from '../middleware/auth'
 import { canPlayLibrary, getLibraryIdForMediaItem } from '../lib/permissions'
 
@@ -119,11 +120,25 @@ export async function streamRoutes(
         }
         authorizedUserId = verified.userId
 
+        // Bound to the issuing session: revoked device / logged-out web session => no new requests.
+        if (verified.binding && !(await isStreamBindingLive(db, verified.binding))) {
+          return sendError(reply, 401, 'Invalid or expired stream token')
+        }
+
         // A token issued to a scoped Trusted Home carries its relationship. Re-check it on every
         // request, so a revoked relationship or a withdrawn grant denies new requests at once.
         const peerId = scopedPeerOfToken(verified.userId, localNodeId)
         if (peerId !== undefined && !peerStillMayPlay(db, localNodeId, peerId, fileId)) {
           return sendError(reply, 404, 'Media file not found')
+        }
+
+        // A local user's token is also re-checked against their current account and library permission.
+        if (peerId === undefined && !verified.userId.startsWith('federation-caller:')) {
+          const [u] = await db.select().from(users).where(eq(users.id, verified.userId)).limit(1)
+          const [f] = await db.select({ library_id: mediaFiles.library_id }).from(mediaFiles).where(eq(mediaFiles.id, fileId)).limit(1)
+          if (!u || u.disabled !== 0 || !f) return sendError(reply, 401, 'Invalid or expired stream token')
+          const au = { id: u.id, username: u.username ?? '', displayName: u.display_name, role: u.role }
+          if (!(await canPlayLibrary(au, f.library_id, db))) return sendError(reply, 403, 'Playback not permitted for this library')
         }
       } else {
         // Fall back to session cookie auth
