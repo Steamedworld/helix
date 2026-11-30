@@ -45,8 +45,8 @@ export const RELEASE_CHECKLIST: string[] = [
   'Run the smoke harness: pnpm --filter @helix/backend smoke:trusted-home.',
   'Invitation onboarding: confirm Create invitation → Share → Accept → Connected works between two real Homes (the full gate runs the real-HTTP pairing suites). Each invitation-based relationship has its own credential; revoke it from Trusted Homes → Connected Homes.',
   'Review admin diagnostics: every secretsHealth entry explicit_secret (or knowingly derived); progressOutbox/progressRetention/auditSummary healthy.',
-  'Confirm rollback plan: migrations 0017–0019 are additive; code rollback tolerates the extra tables/columns. Destructive rollback needs a backup.',
-  'Known limitations: no automatic progress merge mutation, no real-time sync, no cross-node fanout, no mobile/offline progress (see docs).',
+  'Confirm rollback plan: migrations 0017–0031 are additive; code rollback tolerates the extra tables/columns. Destructive rollback needs a backup.',
+  'Known limitations: no automatic progress merge mutation, no real-time sync, no cross-node fanout, downloaded files cannot be remotely wiped from disconnected devices and carry no DRM, Google Cast is not implemented, and physical device qualification is separate (see docs/wave-v).',
 ]
 
 function findRepoRoot(startDir: string): string {
@@ -212,8 +212,22 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('captured_log_leakage', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/logLeakage.test.ts',
     ]))
+    // Wave V: web/native progress revisions, playback after revocation, offline leases, cast handoffs, legacy migration report.
+    const vt = (name: string, ...files: string[]) => gates.push(runCommandGate(name, repoRoot, ['--filter', '@helix/backend', 'exec', 'vitest', 'run', ...files]))
+    vt('web_progress_revisions', 'tests/webNativeProgress.test.ts')
+    vt('playback_revocation', 'tests/playbackRevocation.test.ts')
+    vt('offline_authorization', 'tests/downloads.test.ts')
+    vt('cast_authorization', 'tests/cast.test.ts')
+    vt('legacy_migration_report', 'tests/legacyMigration.test.ts')
+    // Exact-revision packaging: the script must exist, refuse dirty trees and emit build metadata.
+    {
+      const f = join(repoRoot, 'clients/android/scripts/package-apks.sh')
+      const src = existsSync(f) ? readFileSync(f, 'utf8') : ''
+      const okPack = src.includes('BUILD_INFO.json') && src.includes('ALLOW_DIRTY')
+      gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
+    }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
