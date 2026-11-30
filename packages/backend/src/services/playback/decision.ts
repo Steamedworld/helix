@@ -1,6 +1,6 @@
 import {
   MP4_COPYABLE_AUDIO, MP4_COPYABLE_VIDEO, canonicalLanguage, channelLabel, isTextSubtitleCodec,
-  languageLabel, normalizeAudioCodec, normalizeContainer, normalizeVideoCodec,
+  isImageSubtitleCodec, languageLabel, normalizeAudioCodec, normalizeContainer, normalizeVideoCodec,
 } from './codecs'
 
 /**
@@ -36,7 +36,12 @@ export type DecisionReason =
   | 'no_playable_streams'
   | 'video_not_copyable'
   | 'audio_not_copyable'
+  | 'hdr_tonemap'
+  | 'hdr_tonemap_unavailable'
+  | 'hdr_not_converted'
+  | 'subtitle_burn_in'
 
+export type HdrFormat = 'hdr10' | 'hlg' | 'dolby_vision'
 export type SubtitleMode = 'off' | 'auto' | 'always' | 'forced_only'
 export type QualityPreference = 'original' | '2160p' | '1080p' | '720p' | '480p'
 
@@ -58,6 +63,7 @@ export interface DecisionStream {
   isForced: boolean
   isHearingImpaired: boolean
   source: 'embedded' | 'sidecar'
+  hdrFormat?: HdrFormat | null
 }
 
 export interface DecisionMedia {
@@ -76,11 +82,15 @@ export interface ClientProfile {
   videoCodecs: string[]
   audioCodecs: string[]
   maxHeight?: number | null
+  /** The client can present HDR (PQ/HLG) video. Browsers are assumed SDR unless they say so. */
+  hdr?: boolean
 }
 
 export interface ServerProfile {
   canRemux: boolean
   canTranscode: boolean
+  /** ffmpeg has zscale + tonemap; otherwise HDR→SDR conversion would look washed out. */
+  canTonemap?: boolean
 }
 
 export interface DecisionRequest {
@@ -105,6 +115,8 @@ export interface TrackOption {
   isDefault: boolean
   isForced: boolean
   deliverable: boolean
+  /** Bitmap subtitle that Helix can burn into the video (needs conversion on the server). */
+  burnIn?: boolean
 }
 
 export interface PlaybackDecision {
@@ -117,6 +129,10 @@ export interface PlaybackDecision {
   targetHeight: number | null
   subtitle: { id: string; label: string; forced: boolean } | null
   subtitleNotice: 'subtitle_format_unsupported' | null
+  /** Bitmap subtitle (PGS/VobSub) rendered into the picture; not available as a separate track. */
+  burnSubtitle: { id: string; typeIndex: number; label: string } | null
+  hdr: HdrFormat | null
+  tonemap: boolean
   audioTracks: TrackOption[]
   subtitleTracks: TrackOption[]
   quality: QualityPreference
@@ -202,6 +218,12 @@ function explain(strategy: PlaybackStrategy, reasons: DecisionReason[], targetHe
       if (reasons.includes('quality_limit') || reasons.includes('client_resolution_limit')) {
         return `Converting video to ${targetHeight ?? 'a lower'}p to match your quality setting.`
       }
+      if (reasons.includes('hdr_tonemap') || reasons.includes('hdr_tonemap_unavailable')) {
+        return reasons.includes('subtitle_burn_in')
+          ? 'Converting HDR video to standard range and drawing the picture-based subtitles into it.'
+          : 'Converting HDR video to standard range so colours look right on your screen.'
+      }
+      if (reasons.includes('subtitle_burn_in')) return 'Drawing the picture-based subtitles into the video, because they cannot be shown as a separate track.'
       return 'Converting the video because your browser cannot decode the original video format.'
     case 'unsupported':
       if (reasons.includes('no_playable_streams')) return 'This file contains no playable audio or video.'
@@ -241,13 +263,18 @@ export function decidePlayback(
   const subtitleTracks: TrackOption[] = subStreams.map((s) => ({
     id: s.id, typeIndex: s.typeIndex, label: subtitleLabel(s), language: s.language, codec: s.codec,
     isDefault: s.isDefault, isForced: s.isForced, deliverable: isTextSubtitleCodec(s.codec),
+    burnIn: isImageSubtitleCodec(s.codec) && server.canTranscode,
   }))
 
   const subtitleDeliverable = sub ? isTextSubtitleCodec(sub.codec) : false
   const subtitle = sub && subtitleDeliverable ? { id: sub.id, label: subtitleLabel(sub), forced: sub.isForced } : null
-  const subtitleNotice = sub && !subtitleDeliverable ? 'subtitle_format_unsupported' as const : null
+  const burn = !!sub && isImageSubtitleCodec(sub.codec) && server.canTranscode
+  const burnSubtitle = sub && burn ? { id: sub.id, typeIndex: sub.typeIndex, label: subtitleLabel(sub) } : null
+  const subtitleNotice = sub && !subtitleDeliverable && !burn ? 'subtitle_format_unsupported' as const : null
+  const hdr: HdrFormat | null = videoStreams[0]?.hdrFormat ?? null
+  const needsTonemap = !!hdr && !client.hdr && server.canTranscode
 
-  const base = { audioTracks, subtitleTracks, subtitle, subtitleNotice, quality }
+  const base = { audioTracks, subtitleTracks, subtitle, subtitleNotice, burnSubtitle, hdr, tonemap: needsTonemap, quality }
   const container = normalizeContainer(media.container)
   const height = videoStreams[0]?.height ?? media.height
   const videoCodec = normalizeVideoCodec(videoStreams[0]?.codec ?? media.videoCodec)
@@ -271,18 +298,22 @@ export function decidePlayback(
   const videoOk = !hasVideo || videoCodec === null || vcodecs.has(videoCodec)
   const audioOk = !hasAudio || audioCodec === null || acodecs.has(audioCodec)
   const needsDownscale = !!(cap && height && height > cap)
+  // Anything that changes the picture itself forces a video re-encode.
+  const reencode = needsDownscale || needsTonemap || burn
   const nonDefaultAudio = !!audio && audioStreams.length > 1 && audio.typeIndex !== 0
 
   if (!containerOk) reasons.push('container_unsupported')
   if (!videoOk) reasons.push('video_codec_unsupported')
   if (!audioOk) reasons.push('audio_codec_unsupported')
   if (nonDefaultAudio) reasons.push('audio_track_selected')
+  if (hdr && !client.hdr) reasons.push(server.canTranscode ? (server.canTonemap === false ? 'hdr_tonemap_unavailable' : 'hdr_tonemap') : 'hdr_not_converted')
+  if (burn) reasons.push('subtitle_burn_in')
   if (needsDownscale) reasons.push(qualityCap && (!clientCap || qualityCap <= clientCap) ? 'quality_limit' : 'client_resolution_limit')
 
   const audioTrack = audio ? audio.typeIndex : null
   const targetHeight = needsDownscale ? cap : null
 
-  if (containerOk && videoOk && audioOk && !needsDownscale && !nonDefaultAudio) {
+  if (containerOk && videoOk && audioOk && !reencode && !nonDefaultAudio) {
     if (!videoKnown || !audioKnown) reasons.push('codec_unknown_assumed_compatible')
     if (reasons.length === 0) reasons.push('compatible')
     return { ...base, strategy: 'direct_play', reasons, explanation: explain('direct_play', reasons, null), videoAction: hasVideo ? 'direct' : 'none', audioAction: hasAudio ? 'direct' : 'none', audioTrack, targetHeight: null }
@@ -296,7 +327,7 @@ export function decidePlayback(
   const videoCopyable = !hasVideo || (videoCodec !== null && MP4_COPYABLE_VIDEO.has(videoCodec))
   const audioCopyable = !hasAudio || (audioCodec !== null && MP4_COPYABLE_AUDIO.has(audioCodec))
 
-  if (videoOk && !needsDownscale && videoCopyable) {
+  if (videoOk && !reencode && videoCopyable) {
     if (audioOk && audioCopyable) {
       return { ...base, strategy: 'remux', reasons, explanation: explain('remux', reasons, null), videoAction: hasVideo ? 'copy' : 'none', audioAction: hasAudio ? 'copy' : 'none', audioTrack, targetHeight: null }
     }

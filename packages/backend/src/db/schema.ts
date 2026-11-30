@@ -181,6 +181,8 @@ export const mediaStreams = sqliteTable('media_streams', {
   is_hearing_impaired: integer('is_hearing_impaired').notNull().default(0),
   source: text('source', { enum: ['embedded', 'sidecar'] }).notNull().default('embedded'),
   sidecar_filename: text('sidecar_filename'),
+  hdr_format: text('hdr_format', { enum: ['hdr10', 'hlg', 'dolby_vision'] }),
+  bit_depth: integer('bit_depth'),
   created_at: text('created_at').notNull(),
 }, (t) => ({
   idx_file: index('idx_media_streams_file').on(t.media_file_id, t.kind),

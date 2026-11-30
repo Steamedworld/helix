@@ -142,9 +142,9 @@ describe('Playback decision engine', () => {
     expect(decidePlayback(engAudio, DEFAULT_CLIENT_PROFILE, SERVER, { preferences: { subtitleLanguage: 'en' } }).subtitle).toBeNull()
   })
 
-  it('image-based subtitles are listed but flagged undeliverable instead of failing playback', () => {
+  it('image-based subtitles are listed but flagged undeliverable instead of failing playback (server cannot convert)', () => {
     const pgs = stream({ kind: 'subtitle', typeIndex: 0, codec: 'hdmv_pgs_subtitle', language: 'eng' })
-    const d = decidePlayback(media({ streams: [...media().streams, pgs] }), DEFAULT_CLIENT_PROFILE, SERVER, { subtitleTrack: pgs.id })
+    const d = decidePlayback(media({ streams: [...media().streams, pgs] }), DEFAULT_CLIENT_PROFILE, { canRemux: true, canTranscode: false }, { subtitleTrack: pgs.id })
     expect(d.strategy).toBe('direct_play')
     expect(d.subtitle).toBeNull()
     expect(d.subtitleNotice).toBe('subtitle_format_unsupported')

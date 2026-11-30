@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { detectClientProfile } from './clientCapabilities'
 import { qualityOptionsFor } from '../components/player/LocalEnginePlayer'
 
@@ -14,6 +14,18 @@ describe('detectClientProfile', () => {
   it('falls back to a conservative profile when the browser reports nothing', () => {
     const p = detectClientProfile(() => false)
     expect(p).toMatchObject({ containers: ['mp4'], videoCodecs: ['h264'], audioCodecs: ['aac'] })
+  })
+})
+
+describe('HDR detection', () => {
+  const orig = window.matchMedia
+  afterEach(() => { window.matchMedia = orig })
+  const media = (high: boolean) => { window.matchMedia = ((q: string) => ({ matches: high && q.includes('dynamic-range: high') })) as unknown as typeof window.matchMedia }
+  it('is false on an SDR display even with HEVC', () => { media(false); expect(detectClientProfile(() => true).hdr).toBe(false) })
+  it('is true only with an HDR display and an HDR-capable codec', () => {
+    media(true)
+    expect(detectClientProfile(() => true).hdr).toBe(true)
+    expect(detectClientProfile((m) => m.includes('avc1')).hdr).toBe(false)
   })
 })
 

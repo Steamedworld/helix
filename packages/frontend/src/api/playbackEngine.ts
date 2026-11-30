@@ -14,6 +14,8 @@ export interface TrackOption {
   isDefault: boolean
   isForced: boolean
   deliverable: boolean
+  /** Picture-based subtitle that Helix draws into the video (needs server conversion). */
+  burnIn?: boolean
   url?: string | null
 }
 
@@ -33,6 +35,9 @@ export interface LocalPlaybackDecision {
   subtitleTracks: TrackOption[]
   subtitle: { id: string; label: string; forced: boolean; url: string } | null
   subtitleNotice: 'subtitle_format_unsupported' | null
+  burnedSubtitle?: { id: string; label: string } | null
+  hdr?: 'hdr10' | 'hlg' | 'dolby_vision' | null
+  tonemap?: boolean
   quality: QualityPreference
   targetHeight: number | null
   sourceHeight: number | null

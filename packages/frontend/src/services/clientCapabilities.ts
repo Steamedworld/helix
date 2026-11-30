@@ -11,6 +11,8 @@ export interface ClientProfile {
   videoCodecs: string[]
   audioCodecs: string[]
   maxHeight?: number | null
+  /** The display and a decoder for an HDR codec are present (so HDR need not be tone-mapped). */
+  hdr?: boolean
 }
 
 const VIDEO_PROBES: Array<[string, string]> = [
@@ -56,6 +58,10 @@ function defaultTester(): Tester | null {
 let cached: ClientProfile | null = null
 
 /** Detect once per page load. Falls back to a conservative H.264/AAC/MP4 profile. */
+function displayIsHdr(): boolean {
+  try { return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(dynamic-range: high)').matches } catch { return false }
+}
+
 export function detectClientProfile(tester: Tester | null = defaultTester()): ClientProfile {
   if (cached && tester === null) return cached
   if (!tester) return { containers: ['mp4', 'webm'], videoCodecs: ['h264', 'vp9'], audioCodecs: ['aac', 'mp3', 'opus', 'vorbis'], maxHeight: null }
@@ -65,7 +71,9 @@ export function detectClientProfile(tester: Tester | null = defaultTester()): Cl
     videoCodecs: pick(VIDEO_PROBES),
     audioCodecs: pick(AUDIO_PROBES),
     maxHeight: null,
+    hdr: false,
   }
+  profile.hdr = displayIsHdr() && profile.videoCodecs.some((c) => c === 'hevc' || c === 'av1' || c === 'vp9')
   // A browser that reports nothing (e.g. jsdom) gets the conservative profile.
   if (profile.containers.length === 0) profile.containers = ['mp4']
   if (profile.videoCodecs.length === 0) profile.videoCodecs = ['h264']

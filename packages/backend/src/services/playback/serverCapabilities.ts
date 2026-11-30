@@ -39,7 +39,12 @@ export interface ServerPlaybackCapabilities {
   activeVideoEncoder: string | null
   canRemux: boolean
   canTranscode: boolean
+  /** ffmpeg has the zscale and tonemap filters (HDR → SDR). */
+  canTonemap: boolean
+  /** ffmpeg has the overlay filter (bitmap subtitle burn-in). */
+  canBurnSubtitles: boolean
   maxConcurrentTranscodes: number
+  maxTranscodesPerUser: number
 }
 
 const HW_DEFS: Array<{ kind: HwAccelKind; label: string; encoder: string }> = [
@@ -50,6 +55,8 @@ const HW_DEFS: Array<{ kind: HwAccelKind; label: string; encoder: string }> = [
 ]
 
 export const MAX_CONCURRENT_TRANSCODES = Math.max(1, Number(process.env.HELIX_MAX_TRANSCODES ?? 2))
+/** No single viewer may occupy every conversion slot. */
+export const MAX_TRANSCODES_PER_USER = Math.max(1, Math.min(MAX_CONCURRENT_TRANSCODES, Number(process.env.HELIX_MAX_TRANSCODES_PER_USER ?? 1)))
 
 function renderNodes(): string[] {
   try {
@@ -103,6 +110,16 @@ async function compiledEncoders(): Promise<Set<string>> {
   return set
 }
 
+let filterListCache: Set<string> | null = null
+async function ffmpegFilters(): Promise<Set<string>> {
+  if (filterListCache) return filterListCache
+  const set = new Set<string>()
+  const res = await runTool(FFMPEG_BIN, ['-hide_banner', '-filters'], 10000)
+  if (res.ok) for (const line of res.stdout.split('\n')) { const m = /^\s[A-Z.]{3}\s+(\S+)\s/.exec(line); if (m) set.add(m[1]) }
+  filterListCache = set
+  return set
+}
+
 function operatorForcedHw(): HwAccelKind | null {
   const v = (process.env.HELIX_HWACCEL ?? '').trim().toLowerCase()
   return (['vaapi', 'qsv', 'nvenc', 'amf'] as const).find((k) => k === v) ?? null
@@ -111,6 +128,7 @@ function operatorForcedHw(): HwAccelKind | null {
 export async function getServerPlaybackCapabilities(): Promise<ServerPlaybackCapabilities> {
   const tools = await detectTools()
   const encoders = await compiledEncoders()
+  const filters = tools.ffmpeg.available ? await ffmpegFilters() : new Set<string>()
   const hardware: HwAccelReport[] = HW_DEFS.map((d) => {
     const compiled = encoders.has(d.encoder)
     const devicePresent = devicePresentFor(d.kind)
@@ -138,34 +156,55 @@ export async function getServerPlaybackCapabilities(): Promise<ServerPlaybackCap
     activeVideoEncoder,
     canRemux: tools.ffmpeg.available,
     canTranscode: tools.ffmpeg.available && activeVideoEncoder !== null && aac,
+    canTonemap: tools.ffmpeg.available && filters.has('zscale') && filters.has('tonemap'),
+    canBurnSubtitles: tools.ffmpeg.available && filters.has('overlay'),
     maxConcurrentTranscodes: MAX_CONCURRENT_TRANSCODES,
+    maxTranscodesPerUser: MAX_TRANSCODES_PER_USER,
   }
 }
 
-/** ffmpeg encoder arguments for a video encoder at a target height. */
-export function videoEncoderArgs(encoder: string, targetHeight: number | null): { pre: string[]; post: string[] } {
+export interface EncoderOptions {
+  /** Software filters applied to decoded frames before scaling/upload (tone mapping). */
+  prefilters?: string[]
+}
+
+/**
+ * Video filter chain pieces for a target height. `filters` run on software frames first;
+ * for VA-API the hardware upload and hardware scaler come last.
+ */
+function filterChain(encoder: string, scale: number | null, prefilters: string[]): string[] {
+  if (encoder === 'h264_vaapi') {
+    return [...prefilters, 'format=nv12', 'hwupload', ...(scale ? [`scale_vaapi=w=-2:h=${scale}`] : [])]
+  }
+  return [...prefilters, ...(scale ? [`scale=-2:${scale}`] : [])]
+}
+
+/** ffmpeg encoder arguments for a video encoder at a target height. `filters` is the video filter chain. */
+export function videoEncoderArgs(encoder: string, targetHeight: number | null, opts: EncoderOptions = {}): { pre: string[]; post: string[]; filters: string[]; codec: string[] } {
   const scale = targetHeight ? targetHeight : null
+  const filters = filterChain(encoder, scale, opts.prefilters ?? [])
+  const vf = filters.length ? ['-vf', filters.join(',')] : []
   switch (encoder) {
     case 'h264_vaapi': {
       const node = renderNodes()[0] ?? '/dev/dri/renderD128'
-      return {
-        pre: ['-vaapi_device', node],
-        post: ['-vf', scale ? `format=nv12,hwupload,scale_vaapi=w=-2:h=${scale}` : 'format=nv12,hwupload', '-c:v', 'h264_vaapi', '-qp', '23'],
-      }
+      const codec = ['-c:v', 'h264_vaapi', '-qp', '23']
+      return { pre: ['-vaapi_device', node], post: [...vf, ...codec], filters, codec }
     }
-    case 'h264_qsv':
-      return { pre: [], post: [...(scale ? ['-vf', `scale=-2:${scale}`] : []), '-c:v', 'h264_qsv', '-global_quality', '23'] }
-    case 'h264_nvenc':
-      return { pre: [], post: [...(scale ? ['-vf', `scale=-2:${scale}`] : []), '-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '23'] }
-    case 'h264_amf':
-      return { pre: [], post: [...(scale ? ['-vf', `scale=-2:${scale}`] : []), '-c:v', 'h264_amf', '-quality', 'balanced'] }
-    default:
-      return {
-        pre: [],
-        post: [...(scale ? ['-vf', `scale=-2:${scale}`] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-profile:v', 'high'],
-      }
+    case 'h264_qsv': { const codec = ['-c:v', 'h264_qsv', '-global_quality', '23']; return { pre: [], post: [...vf, ...codec], filters, codec } }
+    case 'h264_nvenc': { const codec = ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '23']; return { pre: [], post: [...vf, ...codec], filters, codec } }
+    case 'h264_amf': { const codec = ['-c:v', 'h264_amf', '-quality', 'balanced']; return { pre: [], post: [...vf, ...codec], filters, codec } }
+    default: {
+      const codec = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-profile:v', 'high']
+      return { pre: [], post: [...vf, ...codec], filters, codec }
+    }
   }
 }
+
+/** HDR (PQ / HLG) → SDR BT.709 using zscale + tonemap (software; GPU encoders receive the SDR frames). */
+export const TONEMAP_FILTERS = [
+  'zscale=t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709', 'tonemap=tonemap=hable:desat=0',
+  'zscale=t=bt709:m=bt709:r=tv', 'format=yuv420p',
+]
 
 /**
  * Run a one-second synthetic test encode for the software encoder and every hardware
@@ -197,4 +236,5 @@ export async function qualifyEncoders(): Promise<ServerPlaybackCapabilities> {
 export function resetCapabilityState(): void {
   qualificationState.clear()
   encoderListCache = null
+  filterListCache = null
 }

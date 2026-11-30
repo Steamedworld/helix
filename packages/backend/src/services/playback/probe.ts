@@ -34,6 +34,8 @@ export interface ProbedStream {
   isHearingImpaired: boolean
   source: 'embedded' | 'sidecar'
   sidecarFilename: string | null
+  hdrFormat: 'hdr10' | 'hlg' | 'dolby_vision' | null
+  bitDepth: number | null
 }
 
 export interface ProbeSummary {
@@ -54,6 +56,10 @@ interface FfprobeJson {
     bit_rate?: string
     disposition?: { default?: number; forced?: number; hearing_impaired?: number; attached_pic?: number }
     tags?: { language?: string; title?: string }
+    color_transfer?: string
+    pix_fmt?: string
+    bits_per_raw_sample?: string | number
+    side_data_list?: Array<{ side_data_type?: string }>
   }>
   format?: { duration?: string; bit_rate?: string }
 }
@@ -62,6 +68,24 @@ function toInt(v: string | number | undefined): number | null {
   if (v === undefined || v === null) return null
   const n = typeof v === 'number' ? v : parseInt(v, 10)
   return Number.isFinite(n) ? n : null
+}
+
+type RawVideo = NonNullable<FfprobeJson['streams']>[number]
+
+/** HDR classification from ffprobe fields. Dolby Vision wins (its base layer may itself be HDR10/HLG). */
+export function hdrFormatOf(s: RawVideo): 'hdr10' | 'hlg' | 'dolby_vision' | null {
+  if (s.side_data_list?.some((d) => /dolby vision/i.test(d.side_data_type ?? ''))) return 'dolby_vision'
+  if (s.color_transfer === 'smpte2084') return 'hdr10'
+  if (s.color_transfer === 'arib-std-b67') return 'hlg'
+  return null
+}
+
+export function bitDepthOf(s: RawVideo): number | null {
+  const raw = toInt(s.bits_per_raw_sample)
+  if (raw && raw >= 8 && raw <= 16) return raw
+  const m = /(?:p|le|be)(\d{2})/.exec(s.pix_fmt ?? '')
+  if (m) return Number(m[1])
+  return s.pix_fmt ? 8 : null
 }
 
 /** Parse ffprobe JSON into Helix stream records. Exported for unit tests. */
@@ -90,6 +114,8 @@ export function parseFfprobeOutput(json: FfprobeJson): Omit<ProbeSummary, 'statu
       isHearingImpaired: s.disposition?.hearing_impaired === 1,
       source: 'embedded',
       sidecarFilename: null,
+      hdrFormat: kind === 'video' ? hdrFormatOf(s) : null,
+      bitDepth: kind === 'video' ? bitDepthOf(s) : null,
     })
   }
   const dur = json.format?.duration ? parseFloat(json.format.duration) : NaN
@@ -147,7 +173,7 @@ async function discoverSidecars(filePath: string, startTypeIndex: number): Promi
       streamIndex: null, kind: 'subtitle', typeIndex: typeIndex++, codec: parsed.codec,
       language: parsed.language, title: null, channels: null, width: null, height: null, bitRate: null,
       isDefault: false, isForced: parsed.forced, isHearingImpaired: parsed.hearingImpaired,
-      source: 'sidecar', sidecarFilename: name,
+      source: 'sidecar', sidecarFilename: name, hdrFormat: null, bitDepth: null,
     })
   }
   return out
@@ -203,7 +229,7 @@ export async function probeAndStoreMediaFile(db: DrizzleDB, fileId: string): Pro
           type_index: s.typeIndex, codec: s.codec, language: s.language, title: s.title, channels: s.channels,
           width: s.width, height: s.height, bit_rate: s.bitRate, is_default: s.isDefault ? 1 : 0,
           is_forced: s.isForced ? 1 : 0, is_hearing_impaired: s.isHearingImpaired ? 1 : 0, source: s.source,
-          sidecar_filename: s.sidecarFilename, created_at: now,
+          sidecar_filename: s.sidecarFilename, hdr_format: s.hdrFormat, bit_depth: s.bitDepth, created_at: now,
         }).run()
       }
       tx.update(mediaFiles).set({ probed_at: Date.now(), probe_status: summary.status, bit_rate: summary.bitRate }).where(eq(mediaFiles.id, file.id)).run()

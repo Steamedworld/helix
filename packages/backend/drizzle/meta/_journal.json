@@ -183,6 +183,13 @@
       "when": 1750291200000,
       "tag": "0025_credential_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1750377600000,
+      "tag": "0026_media_hdr",
+      "breakpoints": true
     }
   ]
 }

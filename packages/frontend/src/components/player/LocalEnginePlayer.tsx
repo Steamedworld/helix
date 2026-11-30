@@ -196,6 +196,7 @@ export function LocalEnginePlayer({ mediaItemId, title, resumePosition, askToRes
       onSelectAudio={handleSelectAudio}
       subtitleTracks={decision.subtitleTracks}
       subtitle={subtitle}
+      burnedSubtitleId={decision.burnedSubtitle?.id ?? null}
       onSelectSubtitle={handleSelectSubtitle}
       qualityOptions={qualityOptionsFor(decision.sourceHeight)}
       quality={decision.quality}

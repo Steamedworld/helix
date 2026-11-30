@@ -47,6 +47,13 @@ export function isTextSubtitleCodec(codec: string | null | undefined): boolean {
   return !!codec && TEXT_SUBTITLE_CODECS.has(codec.toLowerCase())
 }
 
+/** Bitmap subtitle codecs: cannot become WebVTT, so they can only be burned into the video. */
+export const IMAGE_SUBTITLE_CODECS = new Set(['hdmv_pgs_subtitle', 'pgssub', 'dvd_subtitle', 'dvdsub', 'dvb_subtitle', 'dvbsub', 'xsub'])
+
+export function isImageSubtitleCodec(codec: string | null | undefined): boolean {
+  return !!codec && IMAGE_SUBTITLE_CODECS.has(codec.toLowerCase())
+}
+
 /** Audio codecs that may be stream-copied into fragmented MP4 for remux delivery. */
 export const MP4_COPYABLE_AUDIO = new Set(['aac', 'mp3', 'opus', 'flac', 'ac3', 'eac3', 'alac'])
 /** Video codecs that may be stream-copied into fragmented MP4. */

@@ -15,7 +15,7 @@ import {
   DEFAULT_CLIENT_PROFILE, decidePlayback, QUALITY_HEIGHTS,
   type ClientProfile, type DecisionStream, type QualityPreference,
 } from '../services/playback/decision'
-import { ConversionBusyError, startConversion, type ConversionMode } from '../services/playback/transcodeSessions'
+import { ConversionBusyError, conversionDiagnostics, startConversion, type ConversionMode } from '../services/playback/transcodeSessions'
 import { loadSubtitleAsVtt, shiftVtt, SubtitleError } from '../services/playback/subtitles'
 import { getPreferences } from '../services/viewer/preferences'
 import { logger } from '../lib/logger'
@@ -43,6 +43,7 @@ export function parseClientProfile(raw: unknown): ClientProfile {
     videoCodecs: videoCodecs && videoCodecs.length ? videoCodecs : DEFAULT_CLIENT_PROFILE.videoCodecs,
     audioCodecs: audioCodecs && audioCodecs.length ? audioCodecs : DEFAULT_CLIENT_PROFILE.audioCodecs,
     maxHeight,
+    hdr: r.hdr === true,
   }
 }
 
@@ -98,6 +99,7 @@ function toDecisionStreams(rows: Array<typeof mediaStreams.$inferSelect>): Decis
       id: r.id, kind: r.kind, typeIndex: r.type_index, codec: r.codec, language: r.language, title: r.title,
       channels: r.channels, width: r.width, height: r.height, isDefault: r.is_default === 1,
       isForced: r.is_forced === 1, isHearingImpaired: r.is_hearing_impaired === 1, source: r.source,
+      hdrFormat: r.hdr_format ?? null,
     }))
 }
 
@@ -157,7 +159,7 @@ export async function playbackEngineRoutes(
         streams: toDecisionStreams(streams),
       },
       parseClientProfile(body.client),
-      { canRemux: server.canRemux, canTranscode: server.canTranscode },
+      { canRemux: server.canRemux, canTranscode: server.canTranscode, canTonemap: server.canTonemap },
       { audioTrack, subtitleTrack, quality, preferences: prefs }
     )
 
@@ -177,6 +179,8 @@ export async function playbackEngineRoutes(
       const params = new URLSearchParams({ token, mode })
       if (decision.audioTrack !== null) params.set('audio', String(decision.audioTrack))
       if (decision.targetHeight) params.set('height', String(decision.targetHeight))
+      if (mode === 'transcode' && decision.tonemap) params.set('tonemap', '1')
+      if (mode === 'transcode' && decision.burnSubtitle) params.set('sub', String(decision.burnSubtitle.typeIndex))
       if (startSeconds > 0) params.set('start', startSeconds.toFixed(3))
       streamUrl = `${base}/api/v1/media-files/${source.fileId}/transcode?${params.toString()}`
       seekMode = 'restart'
@@ -199,6 +203,9 @@ export async function playbackEngineRoutes(
       subtitleTracks: decision.subtitleTracks.map((t) => ({ ...t, url: t.deliverable ? subtitleUrl(t.id) : null })),
       subtitle: decision.subtitle ? { ...decision.subtitle, url: subtitleUrl(decision.subtitle.id) } : null,
       subtitleNotice: decision.subtitleNotice,
+      burnedSubtitle: decision.burnSubtitle ? { id: decision.burnSubtitle.id, label: decision.burnSubtitle.label } : null,
+      hdr: decision.hdr,
+      tonemap: decision.tonemap,
       quality: decision.quality,
       targetHeight: decision.targetHeight,
       sourceHeight: version?.resolution_height ?? null,
@@ -208,7 +215,7 @@ export async function playbackEngineRoutes(
   })
 
   // ── GET /media-files/:id/transcode ──────────────────────────────────────────
-  app.get<{ Params: { id: string }; Querystring: { token?: string; mode?: string; audio?: string; height?: string; start?: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { token?: string; mode?: string; audio?: string; height?: string; start?: string; tonemap?: string; sub?: string } }>(
     '/media-files/:id/transcode',
     async (req, reply) => {
       const auth = await authorizeFile(req, reply, db, localNodeId)
@@ -223,7 +230,10 @@ export async function playbackEngineRoutes(
       const start = q.start !== undefined ? Number(q.start) : 0
       if (!Number.isFinite(start) || start < 0 || start > 7 * 24 * 3600) return sendJsonError(reply, 400, 'Invalid start position')
 
+      const sub = q.sub !== undefined ? Number(q.sub) : null
+      if (sub !== null && (!Number.isInteger(sub) || sub < 0 || sub > 63)) return sendJsonError(reply, 400, 'Invalid subtitle track')
       const server = await getServerPlaybackCapabilities()
+      if (sub !== null && !server.canBurnSubtitles) return sendJsonError(reply, 503, 'Subtitle burn-in is not available on this Home')
       if (!server.canRemux || (mode !== 'remux' && !server.canTranscode)) {
         return sendJsonError(reply, 503, 'Media conversion is not available on this Home')
       }
@@ -231,12 +241,13 @@ export async function playbackEngineRoutes(
       try {
         proc = startConversion(`${auth.user.id}:${auth.file.id}`, {
           inputPath: auth.file.path, mode, audioTrack: audio, targetHeight: height, startSeconds: start,
+          tonemap: q.tonemap === '1' && server.canTonemap, burnSubtitle: sub,
           videoEncoder: server.activeVideoEncoder ?? 'libx264',
         })
       } catch (e) {
         if (e instanceof ConversionBusyError) {
           reply.header('Retry-After', '5')
-          return sendJsonError(reply, 503, 'Helix is busy converting other media. Try again in a moment.')
+          return sendJsonError(reply, 503, e.scope === 'user' ? 'You already have a conversion running. Stop it first, or try again in a moment.' : 'Helix is busy converting other media. Try again in a moment.')
         }
         logger.warn({ fileId: auth.file.id }, '[playback] Failed to start conversion')
         return sendJsonError(reply, 500, 'Playback conversion could not start')
@@ -282,7 +293,7 @@ export async function playbackEngineRoutes(
 
   // ── Admin: server capability report and qualification ──────────────────────
   app.get('/admin/playback/capabilities', { preHandler: requireAdmin }, async () => {
-    return ok(await getServerPlaybackCapabilities())
+    return ok({ ...(await getServerPlaybackCapabilities()), load: conversionDiagnostics() })
   })
 
   app.post('/admin/playback/capabilities/qualify', { preHandler: requireAdmin }, async () => {

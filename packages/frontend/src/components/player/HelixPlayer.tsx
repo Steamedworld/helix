@@ -46,6 +46,8 @@ export interface HelixPlayerProps {
   onSelectAudio?: (typeIndex: number) => void
   subtitleTracks?: TrackOption[]
   subtitle?: { id: string; url: string; label: string } | null
+  /** A picture-based subtitle drawn into the video by Helix (shown as selected, not as a text track). */
+  burnedSubtitleId?: string | null
   onSelectSubtitle?: (id: string | 'off') => void
   qualityOptions?: QualityPreference[]
   quality?: QualityPreference
@@ -94,7 +96,7 @@ export function HelixPlayer(props: HelixPlayerProps) {
     src, timelineOffset = 0, seekMode = 'native', durationHint = null, resumeAt = 0, resumeChoice = null,
     onStartOver, onRestartAt, onRecover, onFatalError, onProgress, onPlayStateChange, onEnded,
     audioTracks = [], selectedAudio = null, onSelectAudio,
-    subtitleTracks = [], subtitle = null, onSelectSubtitle,
+    subtitleTracks = [], subtitle = null, burnedSubtitleId = null, onSelectSubtitle,
     qualityOptions = [], quality = 'original', onSelectQuality,
     explanation, notice, errorMessage, footer, title, crossOrigin, positionRef,
   } = props
@@ -359,7 +361,7 @@ export function HelixPlayer(props: HelixPlayerProps) {
     if (!onSelectSubtitle) return
     if (subtitle) onSelectSubtitle('off')
     else {
-      const first = subtitleTracks.find((t) => t.deliverable)
+      const first = subtitleTracks.find((t) => t.deliverable || t.burnIn)
       if (first) onSelectSubtitle(first.id)
     }
   }, [onSelectSubtitle, subtitle, subtitleTracks])
@@ -545,12 +547,12 @@ export function HelixPlayer(props: HelixPlayerProps) {
               onChange={(e) => setVol(Number(e.target.value))} aria-label="Volume"
             />
             {subtitleTracks.length > 0 && onSelectSubtitle && (
-              <MenuButton label="Subtitles" short="CC" active={!!subtitle} open={menu === 'subtitles'} onToggle={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}>
-                <MenuItem checked={!subtitle} onSelect={() => { onSelectSubtitle('off'); setMenu(null) }}>Off</MenuItem>
+              <MenuButton label="Subtitles" short="CC" active={!!subtitle || !!burnedSubtitleId} open={menu === 'subtitles'} onToggle={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}>
+                <MenuItem checked={!subtitle && !burnedSubtitleId} onSelect={() => { onSelectSubtitle('off'); setMenu(null) }}>Off</MenuItem>
                 {subtitleTracks.map((t) => (
-                  <MenuItem key={t.id} checked={subtitle?.id === t.id} disabled={!t.deliverable}
+                  <MenuItem key={t.id} checked={subtitle?.id === t.id || burnedSubtitleId === t.id} disabled={!t.deliverable && !t.burnIn}
                     onSelect={() => { onSelectSubtitle(t.id); setMenu(null) }}
-                    hint={t.deliverable ? undefined : 'Not supported in the browser'}>
+                    hint={t.deliverable ? undefined : t.burnIn ? 'Drawn into the video' : 'Not supported in the browser'}>
                     {t.label}
                   </MenuItem>
                 ))}
