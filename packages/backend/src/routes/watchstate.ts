@@ -46,6 +46,27 @@ export async function watchStateRoutes(
   const dataDir = opts.dataDir ?? './data'
   const requireAuth = makeRequireAuth(db)
 
+  // GET /watchstate/:media_item_id — the caller's own watch state for one item.
+  // Always scoped to the authenticated user; never another household member's row.
+  app.get<{ Params: { media_item_id: string } }>('/:media_item_id', { preHandler: requireAuth }, async (req, reply) => {
+    const user = req.user!
+    const [item] = await db
+      .select({ library_id: mediaItems.library_id })
+      .from(mediaItems)
+      .where(eq(mediaItems.id, req.params.media_item_id))
+      .limit(1)
+    if (!item || !await canViewLibrary(user, item.library_id, db)) {
+      reply.status(404)
+      return err('Media item not found')
+    }
+    const [row] = await db
+      .select()
+      .from(watchStates)
+      .where(and(eq(watchStates.user_id, user.id), eq(watchStates.media_item_id, req.params.media_item_id)))
+      .limit(1)
+    return ok(row ?? null)
+  })
+
   // PUT /watchstate/:media_item_id
   app.put<{
     Params: { media_item_id: string }

@@ -3,11 +3,14 @@ import { listProviders } from '../api/metadata'
 import { getServerConfig } from '../api/config'
 import type { ProviderInfo } from '../api/metadata'
 import type { ServerConfig } from '../api/config'
+import { useAuth } from '../context/AuthContext'
+import { PlaybackCapabilitiesPanel } from '../components/settings/PlaybackCapabilitiesPanel'
 
 export function Settings() {
   const [providers, setProviders] = useState<ProviderInfo[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [serverConfig, setServerConfig] = useState<ServerConfig | null>(null)
+  const { user } = useAuth()
 
   useEffect(() => {
     listProviders().then((res) => {
@@ -148,6 +151,8 @@ export function Settings() {
           provide relay or NAT traversal. Local-only mode works without <code>BASE_URL</code> set.
         </div>
       </section>
+
+      {user?.role === 'admin' && <PlaybackCapabilitiesPanel />}
 
       {/* Metadata providers */}
       <section>

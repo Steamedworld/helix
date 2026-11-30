@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getMediaItem } from '../api/media'
-import { upsertWatchState } from '../api/watchstate'
-import {
-  getPlaybackSource,
-  createPlaybackSession,
-  updatePlaybackSession,
-} from '../api/playback'
+import { upsertWatchState, getWatchState } from '../api/watchstate'
+import { getPlaybackSource } from '../api/playback'
+import { HelixPlayer } from '../components/player/HelixPlayer'
+import { LocalEnginePlayer } from '../components/player/LocalEnginePlayer'
 import { searchMetadata, matchMetadata, refreshMetadata } from '../api/metadata'
 import { getNextEpisode } from '../api/tv'
 import { usePlaybackRefresh } from '../hooks/usePlaybackRefresh'
@@ -21,10 +19,6 @@ import type { PlayableEpisode } from '../api/tv'
 import type { WatchState } from '@helix/shared'
 import type { RemoteProgressResponse } from '../api/nodes'
 
-// Save progress at most every N milliseconds
-const SAVE_DEBOUNCE_MS = 5000
-// Mark completed when this fraction of the video has been watched
-const COMPLETION_THRESHOLD = 0.9
 
 function formatBytes(bytes: number | null) {
   if (bytes === null) return '—'
@@ -194,87 +188,14 @@ function DirectPlayer({
   onProxyError,
   onSwitchToFallback,
 }: PlayerProps) {
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const sessionIdRef = useRef<string | null>(null)
-  const lastSavedRef = useRef<number>(0)
-  const durationRef = useRef<number | null>(null)
-  // Track the stream URL we last applied so we only swap when it actually changes
-  const appliedStreamUrlRef = useRef<string | null>(null)
-
-  // For local sources, create a playback session. Remote direct sessions are hub-only
-  // (watch state is tracked here on the hub; we do not sync back to the remote node).
-  useEffect(() => {
-    if (isLocalSource(source)) {
-      createPlaybackSession({
-        media_item_id: mediaItemId,
-        media_version_id: source.versionId,
-        media_file_id: source.fileId,
-      }).then((res) => {
-        if (res.ok) sessionIdRef.current = res.data.id
-      })
-    }
-    // Note: for remote_direct, no playback session is created because we don't have
-    // a local mediaFile record. Watch state is still tracked via upsertWatchState below.
-
-    // Cleanup: mark session stopped on unmount
-    return () => {
-      if (sessionIdRef.current) {
-        updatePlaybackSession(sessionIdRef.current, { state: 'stopped' })
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaItemId, isLocalSource(source) ? source.fileId : '', isLocalSource(source) ? source.versionId : ''])
-
-  // Seek to saved position once video is ready
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video || initialPosition <= 0) return
-
-    const onLoadedMetadata = () => {
-      video.currentTime = initialPosition
-    }
-    video.addEventListener('loadedmetadata', onLoadedMetadata)
-    return () => video.removeEventListener('loadedmetadata', onLoadedMetadata)
-  }, [initialPosition])
-
-  // Swap stream URL when a refreshed source arrives — preserves playback position.
-  // Does nothing when the URL has not changed (avoids unnecessary interruptions).
-  useEffect(() => {
-    const video = videoRef.current
-    const newUrl = source.streamUrl
-    if (!video || newUrl === appliedStreamUrlRef.current) return
-
-    // First application (mount): the <video src=...> attribute handles it; just record it.
-    if (appliedStreamUrlRef.current === null) {
-      appliedStreamUrlRef.current = newUrl
-      return
-    }
-
-    // Subsequent change: this is a refreshed URL.
-    const savedTime = video.currentTime
-    const wasPaused = video.paused
-
-    appliedStreamUrlRef.current = newUrl
-    video.src = newUrl
-
-    const onReady = () => {
-      video.currentTime = savedTime
-      if (!wasPaused) {
-        video.play().catch(() => { /* user-gesture restriction — acceptable */ })
-      }
-      video.removeEventListener('canplay', onReady)
-      video.removeEventListener('loadedmetadata', onReady)
-    }
-    video.addEventListener('canplay', onReady)
-    video.addEventListener('loadedmetadata', onReady)
-  }, [source.streamUrl])
-
-  const saveProgress = useCallback(
-    async (position: number, completed: boolean) => {
-      const duration = durationRef.current ?? undefined
+  // Trusted Home (remote) playback. The stream URL may be refreshed by the parent;
+  // HelixPlayer keeps the viewer's position across URL swaps. Remote sessions are
+  // hub-only: watch state is tracked here and never written to the source Home.
+  const handleProgress = useCallback(
+    async (position: number, duration: number | null, completed: boolean) => {
       const res = await upsertWatchState(mediaItemId, {
         position_seconds: position,
-        duration_seconds: duration,
+        duration_seconds: duration ?? undefined,
         completed,
       })
       if (res.ok) onProgressSaved(res.data)
@@ -282,92 +203,18 @@ function DirectPlayer({
     [mediaItemId, onProgressSaved]
   )
 
-  const handleTimeUpdate = useCallback(() => {
-    const video = videoRef.current
-    if (!video) return
-
-    durationRef.current = video.duration || null
-    const now = Date.now()
-    if (now - lastSavedRef.current < SAVE_DEBOUNCE_MS) return
-    lastSavedRef.current = now
-
-    const position = video.currentTime
-    const duration = video.duration
-    const completed = duration > 0 && position / duration >= COMPLETION_THRESHOLD
-
-    saveProgress(position, completed)
-  }, [saveProgress])
-
-  const handlePlay = useCallback(() => {
-    if (sessionIdRef.current) {
-      updatePlaybackSession(sessionIdRef.current, { state: 'playing' })
-    }
-  }, [])
-
-  const handlePause = useCallback(() => {
-    const video = videoRef.current
-    if (!video) return
-
-    if (sessionIdRef.current) {
-      updatePlaybackSession(sessionIdRef.current, { state: 'paused' })
-    }
-    // Save position on pause
-    const duration = video.duration || null
-    durationRef.current = duration
-    const completed = duration !== null && video.currentTime / duration >= COMPLETION_THRESHOLD
-    saveProgress(video.currentTime, completed)
-  }, [saveProgress])
-
   const handleEnded = useCallback(async () => {
-    const video = videoRef.current
-    if (!video) return
-
-    if (sessionIdRef.current) {
-      updatePlaybackSession(sessionIdRef.current, { state: 'stopped' })
-    }
-    // Mark episode/movie as completed
-    await saveProgress(video.currentTime, true)
-
-    // Only fetch next episode for episode items
     if (mediaItemKind === 'episode' && onEpisodeEnded) {
       const res = await getNextEpisode(mediaItemId)
-      if (res.ok) {
-        onEpisodeEnded(res.data.episode, false)
-      } else {
-        // 404 = no next episode (show finished)
-        onEpisodeEnded(null, true)
-      }
+      if (res.ok) onEpisodeEnded(res.data.episode, false)
+      else onEpisodeEnded(null, true)
     }
-  }, [saveProgress, mediaItemId, mediaItemKind, onEpisodeEnded])
+  }, [mediaItemId, mediaItemKind, onEpisodeEnded])
 
-  const handleError = useCallback(() => {
-    if (sessionIdRef.current) {
-      updatePlaybackSession(sessionIdRef.current, { state: 'error' })
-    }
-    // If this is a proxy stream failure, notify the parent
-    if (isRemoteDirectSource(source) && source.proxyStreamUrl && onProxyError) {
-      onProxyError()
-    }
-  }, [source, onProxyError])
+  const remote = isRemoteDirectSource(source) ? source : null
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <video
-        ref={videoRef}
-        src={source.streamUrl}
-        controls
-        style={{
-          width: '100%',
-          borderRadius: 'var(--r-3)',
-          background: '#000',
-          display: 'block',
-        }}
-        onTimeUpdate={handleTimeUpdate}
-        onPlay={handlePlay}
-        onPause={handlePause}
-        onEnded={handleEnded}
-        onError={handleError}
-      />
+  const footer = (
+    <>
       <div
         style={{
           display: 'flex',
@@ -375,41 +222,22 @@ function DirectPlayer({
           gap: 12,
           fontSize: 12,
           color: 'var(--ink-3)',
-          padding: '0 4px',
+          padding: '8px 4px 0',
         }}
       >
-        {isRemoteDirectSource(source) ? (
+        {remote ? (
           <>
             <span style={{ color: 'var(--accent)', fontWeight: 500 }}>
-              {source.proxyStreamUrl
-                ? 'Playing through this Home'
-                : `Direct playback from ${source.nodeName}`}
+              {remote.proxyStreamUrl ? 'Playing through this Home' : `Direct playback from ${remote.nodeName}`}
             </span>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '2px 8px',
-                background: 'rgba(100,120,200,0.10)',
-                border: '1px solid rgba(100,120,200,0.25)',
-                borderRadius: 10,
-                fontSize: 11,
-                color: 'var(--ink-3)',
-              }}
-            >
-              <span style={{ opacity: 0.6, fontSize: 9 }}>⬡</span>
-              {source.nodeName}
+            <span className="chip chip-cool" style={{ fontSize: 11 }}>
+              <span style={{ opacity: 0.6, fontSize: 9 }}>⬡</span> {remote.nodeName}
             </span>
-            {source.proxyStreamUrl && (
-              <span style={{ fontSize: 11, color: 'var(--ink-3)', opacity: 0.7 }}>
-                This Home is relaying playback privately
-              </span>
+            {remote.proxyStreamUrl && (
+              <span style={{ fontSize: 11, color: 'var(--ink-3)', opacity: 0.7 }}>This Home is relaying playback privately</span>
             )}
-            {source.container && <span>{source.container.toUpperCase()}</span>}
-            <span style={{ opacity: 0.5, fontSize: 11 }}>
-              Expires {new Date(source.expiresAt).toLocaleTimeString()}
-            </span>
+            {remote.container && <span>{remote.container.toUpperCase()}</span>}
+            <span style={{ opacity: 0.5, fontSize: 11 }}>Expires {new Date(remote.expiresAt).toLocaleTimeString()}</span>
           </>
         ) : isLocalSource(source) ? (
           <>
@@ -424,22 +252,13 @@ function DirectPlayer({
           </>
         ) : null}
       </div>
-      {/* Informational warning for remote streams pointing to loopback */}
-      {isRemoteDirectSource(source) && source.warning && !source.proxyStreamUrl && (
-        <div
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-4)',
-            padding: '4px 4px 0',
-            opacity: 0.8,
-            lineHeight: 1.5,
-          }}
-        >
-          {source.warning}
+      {remote && remote.warning && !remote.proxyStreamUrl && (
+        <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 4px 0', opacity: 0.8, lineHeight: 1.5 }}>
+          {remote.warning}
         </div>
       )}
       {/* Fallback button — only shown after proxy error, user-initiated, never auto-applied */}
-      {isRemoteDirectSource(source) && source.directStreamUrl && onSwitchToFallback && (
+      {remote && remote.directStreamUrl && onSwitchToFallback && (
         <div
           style={{
             marginTop: 6,
@@ -452,46 +271,37 @@ function DirectPlayer({
             gap: 4,
           }}
         >
-          <span style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 500 }}>
-            Try direct playback from Trusted Home
-          </span>
-          <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>
-            Your browser may be able to reach that Home directly.
-          </span>
-          <button
-            onClick={onSwitchToFallback}
-            className="btn btn-sm btn-ghost"
-            style={{ alignSelf: 'flex-start', fontSize: 12, marginTop: 4 }}
-          >
+          <span style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 500 }}>Try direct playback from Trusted Home</span>
+          <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>Your browser may be able to reach that Home directly.</span>
+          <button onClick={onSwitchToFallback} className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start', fontSize: 12, marginTop: 4 }}>
             Switch to direct playback
           </button>
         </div>
       )}
       {/* Refresh error — only shown when expiry metadata is present (new server) */}
       {refreshError && source.refreshAfter && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            fontSize: 12,
-            color: 'var(--ink-3)',
-            padding: '4px 4px 0',
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--ink-3)', padding: '4px 4px 0' }}>
           <span>{refreshError}</span>
           {onManualRetry && (
-            <button
-              onClick={onManualRetry}
-              className="btn btn-sm btn-ghost"
-              style={{ fontSize: 11, padding: '2px 8px' }}
-            >
+            <button onClick={onManualRetry} className="btn btn-sm btn-ghost" style={{ fontSize: 11, padding: '2px 8px' }}>
               Retry
             </button>
           )}
         </div>
       )}
-    </div>
+    </>
+  )
+
+  return (
+    <HelixPlayer
+      src={source.streamUrl}
+      resumeChoice={initialPosition > 5 ? initialPosition : null}
+      onProgress={handleProgress}
+      onEnded={handleEnded}
+      onRecover={remote && remote.proxyStreamUrl && onProxyError ? () => onProxyError() : undefined}
+      explanation={remote ? (remote.proxyStreamUrl ? 'Streaming from a Trusted Home, relayed privately through this Home.' : `Streaming directly from ${remote.nodeName}.`) : null}
+      footer={footer}
+    />
   )
 }
 
@@ -660,11 +470,24 @@ export function MediaDetail() {
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [matchingId, setMatchingId] = useState<string | null>(null)
 
+  // The viewer's own saved progress. The player is mounted only after this resolves
+  // so resume always uses the real saved position (and never overwrites it with 0).
+  const [watchLoaded, setWatchLoaded] = useState(false)
+  // A remote resume position the viewer chose. It is applied when playback starts and
+  // persisted only through normal progress saves — choosing it writes nothing.
+  const [resumeOverride, setResumeOverride] = useState<number | null>(null)
+
   useEffect(() => {
     if (!id) return
     getMediaItem(id).then((res) => {
       if (res.ok) setItem(res.data)
       setLoading(false)
+    })
+    setWatchLoaded(false)
+    setResumeOverride(null)
+    getWatchState(id).then((res) => {
+      setWatchState(res.ok ? res.data : null)
+      setWatchLoaded(true)
     })
   }, [id])
 
@@ -822,19 +645,13 @@ export function MediaDetail() {
     setShowFinished(false)
   }
 
-  // User-initiated: apply remote progress position (never auto-applied)
-  async function handleUseRemotePosition() {
+  // User-initiated: resume from the remote position (never auto-applied). Nothing is
+  // written here; the position is recorded only once playback actually runs there.
+  function handleUseRemotePosition() {
     if (!id || !remoteProgress?.available) return
     if (typeof remoteProgress.positionSeconds !== 'number') return
-    const res = await upsertWatchState(id, {
-      position_seconds: remoteProgress.positionSeconds,
-      duration_seconds: remoteProgress.durationSeconds,
-      completed: remoteProgress.watched ?? false,
-    })
-    if (res.ok) {
-      setWatchState(res.data)
-      setRemoteProgress(null) // dismiss suggestion after applying
-    }
+    setResumeOverride(remoteProgress.positionSeconds)
+    setRemoteProgress(null) // dismiss suggestion after choosing
   }
 
   async function handleRefreshMetadata() {
@@ -894,7 +711,9 @@ export function MediaDetail() {
       : 0
     : null
 
-  const savedPosition = watchState && !watchState.completed ? watchState.position_seconds : 0
+  const savedPosition = resumeOverride ?? (watchState && !watchState.completed ? watchState.position_seconds : 0)
+  // Frozen at mount so progress saves during playback do not remount the player.
+  const playerKey = `${item.id}:${resumeOverride ?? 'saved'}`
 
   const backdropUrl = item.backdropUrl ?? null
   const posterUrl = item.posterUrl ?? null
@@ -1254,11 +1073,26 @@ export function MediaDetail() {
 
       {/* Player area */}
       <section style={{ position: 'relative', marginBottom: 28 }}>
-        {sourceLoading ? (
+        {sourceLoading || !watchLoaded ? (
           <PlayerLoading />
+        ) : playbackSource && playbackSource.code === 'local_playable' && !usingFallback ? (
+          <LocalEnginePlayer
+            key={playerKey}
+            mediaItemId={item.id}
+            title={item.title}
+            resumePosition={savedPosition}
+            onProgressSaved={setWatchState}
+            onEnded={item.kind === 'episode' ? async () => {
+              const res = await getNextEpisode(item.id)
+              if (res.ok) handleEpisodeEnded(res.data.episode, false)
+              else handleEpisodeEnded(null, true)
+            } : undefined}
+            fallbackStreamUrl={playbackSource.streamUrl}
+          />
         ) : playbackSource ? (
           <>
             <DirectPlayer
+              key={playerKey}
               source={usingFallback && fallbackSource ? fallbackSource : playbackSource}
               mediaItemId={item.id}
               mediaItemKind={item.kind}

@@ -73,6 +73,12 @@ Old opaque rows written under the previous key are never reversible and simply a
 | `TRUSTED_HOME_PROGRESS_OUTBOX_RETENTION_DAYS` | `30` | How long to retain **terminal** progress outbox rows (synced/abandoned) before pruning (clamped 1–3650). Pending/in-progress/retrying jobs are never pruned. |
 | `TRUSTED_HOME_REMOTE_PROGRESS_RETENTION_DAYS` | `365` | How long to retain remote watch progress rows (by `updated_at`) before pruning (clamped 1–3650) |
 | `TOMBSTONE_RETENTION_DAYS` | `90` | How long to retain deletion records for incremental sync safety |
+| `HELIX_FFMPEG_PATH` / `HELIX_FFPROBE_PATH` | `ffmpeg` / `ffprobe` on PATH | Binaries used for media analysis, remux and conversion |
+| `HELIX_DISABLE_FFMPEG` | `false` | `true` disables analysis and conversion entirely (direct play only) |
+| `HELIX_MAX_TRANSCODES` | `2` | Simultaneous remux/conversion streams; further requests get 503 + `Retry-After` |
+| `HELIX_HWACCEL` | unset | Operator override forcing a hardware encoder (`vaapi`, `qsv`, `nvenc`, `amf`). Only set after verifying it on the host; otherwise Helix uses a hardware encoder only after an in-process test encode passes, and falls back to `libx264` |
+| `HELIX_PROBE_ON_SCAN` | `true` | Analyse new files' streams after each scan; `false` defers analysis to first playback |
+| `HELIX_PROBE_TIMEOUT_MS` | `20000` | ffprobe timeout per file |
 | `PORT` | `3001` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
 

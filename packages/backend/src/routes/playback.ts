@@ -5,6 +5,7 @@ import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import type { PlaybackState } from '@helix/shared'
 import { makeRequireAuth } from '../middleware/auth'
+import { canPlayLibrary } from '../lib/permissions'
 
 export async function playbackRoutes(
   app: FastifyInstance,
@@ -29,21 +30,27 @@ export async function playbackRoutes(
       return err('media_item_id, media_version_id, and media_file_id are required')
     }
 
-    // Verify referenced entities exist
-    const [mediaItem] = await db.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.id, media_item_id))
+    // Verify referenced entities exist and belong together
+    const [mediaItem] = await db.select({ id: mediaItems.id, library_id: mediaItems.library_id }).from(mediaItems).where(eq(mediaItems.id, media_item_id))
     if (!mediaItem) {
       reply.status(404)
       return err('Media item not found')
     }
 
-    const [mediaVersion] = await db.select({ id: mediaVersions.id }).from(mediaVersions).where(eq(mediaVersions.id, media_version_id))
-    if (!mediaVersion) {
+    // Sessions may only be opened for media the caller is allowed to play.
+    if (!await canPlayLibrary(req.user!, mediaItem.library_id, db)) {
+      reply.status(403)
+      return err('Playback not permitted for this library')
+    }
+
+    const [mediaVersion] = await db.select({ id: mediaVersions.id, media_item_id: mediaVersions.media_item_id }).from(mediaVersions).where(eq(mediaVersions.id, media_version_id))
+    if (!mediaVersion || mediaVersion.media_item_id !== media_item_id) {
       reply.status(404)
       return err('Media version not found')
     }
 
-    const [mediaFile] = await db.select({ id: mediaFiles.id }).from(mediaFiles).where(eq(mediaFiles.id, media_file_id))
-    if (!mediaFile) {
+    const [mediaFile] = await db.select({ id: mediaFiles.id, media_version_id: mediaFiles.media_version_id }).from(mediaFiles).where(eq(mediaFiles.id, media_file_id))
+    if (!mediaFile || mediaFile.media_version_id !== media_version_id) {
       reply.status(404)
       return err('Media file not found')
     }
@@ -94,7 +101,9 @@ export async function playbackRoutes(
       .from(playbackSessions)
       .where(eq(playbackSessions.id, req.params.id))
 
-    if (!existing) {
+    // Ownership: a session can only be updated by the user who opened it. A foreign
+    // session id is indistinguishable from a missing one (no existence oracle).
+    if (!existing || existing.user_id !== req.user!.id) {
       reply.status(404)
       return err('Playback session not found')
     }

@@ -31,7 +31,7 @@ Helix is intentionally scoped. It does not and will not:
 
 ## Features
 
-- **Direct play** — streams any video your browser supports straight from the file; no transcoding server required
+- **Playback decision engine** — direct-plays whatever your browser supports, otherwise repackages (remux) or converts audio/video on the Home with ffmpeg; audio-track, subtitle (embedded text + sidecar .srt/.vtt) and quality selection; see [docs/wave-ii/PHASE2.md](docs/wave-ii/PHASE2.md)
 - **File scanner** — walks library directories, parses titles/years from filenames, detects local artwork
 - **TMDB enrichment** — movie and TV show metadata, posters, and backdrops via The Movie Database (optional, graceful if not configured)
 - **TV hierarchy** — full Show → Season → Episode model with season tabs, episode rows, and continue-watching
@@ -331,7 +331,7 @@ When a remote node supports playback (i.e. `supportsRemotePlayback: true`, `supp
 **Browser and direct-play assumptions:**
 - The signed stream URL is an HTTP byte-range endpoint — all modern browsers support it natively via `<video src=...>`.
 - CORS is not required because `<video src=...>` is not a CORS-restricted fetch; the browser requests video bytes directly.
-- Only browser-native codecs are playable (H.264/AAC in MP4/MKV, WebM/VP9, etc.). No transcoding is performed.
+- Trusted Home (remote) streams are direct only: only browser-native codecs play. Local media goes through the playback decision engine, which can remux or convert.
 
 **Security model:**
 - The federation token is decrypted in-process on the hub; it never reaches the browser.
@@ -380,7 +380,7 @@ Proxy playback sessions are durable for long watching sessions:
 - **Direct fallback (user-initiated)** — when the proxy fails and the source Home's address appears to be publicly reachable (not a private/loopback IP), the player offers a "Try direct playback" button. The user must explicitly click it — auto-fallback is intentionally not implemented. If the source Home is on a private network (10.x, 192.168.x, 172.16-31.x), no fallback URL is offered.
 
 **Limitations:**
-- No transcoding — the format must be natively supported by your browser.
+- No remote conversion — a Trusted Home stream must be natively supported by your browser (local media can be converted).
 - In proxy mode, bandwidth passes through both Homes' connections.
 - The source Home must be reachable by your local Helix server's network (not necessarily from your browser).
 - If the source Home is offline, playback is unavailable regardless of mode.
@@ -763,7 +763,7 @@ The DB schema is federation-aware: every `media_file` carries a `node_id`. Remot
 
 ## Known limitations
 
-- **No transcoding** — only formats the browser natively supports play. H.264/AAC in MP4 or MKV works in most browsers; H.265 and AV1 depend on browser support.
+- **Software conversion only by default** — local media the browser cannot play is remuxed or converted with ffmpeg (if installed). Hardware encoders are reported but used only after an on-host test encode passes; GPU acceleration has not been physically qualified.
 - **No HTTPS built in** — designed for LAN deployment. Put it behind nginx or Caddy for external access.
 - **No mobile or TV apps** — the React frontend is responsive but there are no native apps.
 - **No bulk manual enrichment shortcut** — TMDB enrichment runs automatically in the background queue; use `POST /api/v1/enrichment-queue/enqueue` or the admin UI to trigger a manual pass.
@@ -793,7 +793,7 @@ The DB schema is federation-aware: every `media_file` carries a `node_id`. Remot
 - [ ] Episode still image download and caching
 - [ ] MusicBrainz provider for music libraries
 - [ ] TVDB provider for alternate TV metadata
-- [ ] Subtitle support (OpenSubtitles / local .srt/.ass)
+- [x] Local subtitle support (embedded text tracks, sidecar .srt/.vtt); online subtitle search not implemented
 - [ ] Multi-node federation (catalog sync, remote playback signing)
 - [ ] User request management (non-admin users request missing content)
 - [ ] Lidarr integration for music

@@ -24,3 +24,8 @@ export function getContinueWatching(limit = 20) {
     `/api/v1/watchstate/continue-watching?limit=${limit}`
   )
 }
+
+/** The current viewer's own watch state for one item (null when never started). */
+export function getWatchState(mediaItemId: string) {
+  return apiFetch<WatchState | null>(`/api/v1/watchstate/${mediaItemId}`)
+}

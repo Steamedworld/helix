@@ -22,141 +22,131 @@
       "when": 1748304000000,
       "tag": "0002_tv_hierarchy",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 3,
       "version": "5",
       "when": 1748390400000,
       "tag": "0003_auth",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 4,
       "version": "5",
       "when": 1748476800000,
       "tag": "0004_integrations",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 5,
       "version": "5",
       "when": 1748563200000,
       "tag": "0005_webhook_fields",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 6,
       "version": "5",
       "when": 1748649600000,
       "tag": "0006_enrichment_queue",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 7,
       "version": "5",
       "when": 1748822400000,
       "tag": "0007_library_permissions",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 8,
       "version": "5",
       "when": 1748908800000,
       "tag": "0008_federation",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 9,
       "version": "5",
       "when": 1748995200000,
       "tag": "0009_node_capabilities",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 10,
       "version": "5",
       "when": 1748995300000,
       "tag": "0010_trusted_home_invites",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 11,
       "version": "5",
       "when": 1748995400000,
       "tag": "0011_invite_used_by",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 12,
       "version": "5",
       "when": 1748995500000,
       "tag": "0012_catalog_tombstones",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 13,
       "version": "5",
       "when": 1748995600000,
       "tag": "0013_last_sync_diagnostics",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 14,
       "version": "5",
       "when": 1748995700000,
       "tag": "0014_sync_failure_visibility",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 15,
       "version": "5",
       "when": 1748995800000,
       "tag": "0015_playback_continuity",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 16,
       "version": "5",
       "when": 1748995900000,
       "tag": "0016_federated_watch_progress",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 17,
       "version": "5",
       "when": 1749600000000,
       "tag": "0017_progress_outbox",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 18,
       "version": "5",
       "when": 1749686400000,
       "tag": "0018_audit_events",
       "breakpoints": true
-    }
-    ,
+    },
     {
       "idx": 19,
       "version": "5",
       "when": 1749772800000,
       "tag": "0019_per_user_viewer_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1749859200000,
+      "tag": "0020_playback_engine",
       "breakpoints": true
     }
   ]

@@ -133,6 +133,45 @@ export const mediaFiles = sqliteTable('media_files', {
   missing_at: integer('missing_at'),
   discovered_at: text('discovered_at').notNull(),
   updated_at: text('updated_at').notNull(),
+  // Probe bookkeeping (Phase 2). NULL probed_at ⇒ never probed.
+  probed_at: integer('probed_at'),
+  probe_status: text('probe_status'),
+  bit_rate: integer('bit_rate'),
+})
+
+/**
+ * Stream inventory for a media file: ffprobe-reported embedded streams plus sidecar
+ * subtitle files. sidecar_filename is a bare filename resolved against the media
+ * file's own directory — never an arbitrary path.
+ */
+export const mediaStreams = sqliteTable('media_streams', {
+  id: text('id').primaryKey(),
+  media_file_id: text('media_file_id').notNull().references(() => mediaFiles.id, { onDelete: 'cascade' }),
+  stream_index: integer('stream_index'),
+  kind: text('kind', { enum: ['video', 'audio', 'subtitle'] }).notNull(),
+  type_index: integer('type_index').notNull(),
+  codec: text('codec'),
+  language: text('language'),
+  title: text('title'),
+  channels: integer('channels'),
+  width: integer('width'),
+  height: integer('height'),
+  bit_rate: integer('bit_rate'),
+  is_default: integer('is_default').notNull().default(0),
+  is_forced: integer('is_forced').notNull().default(0),
+  is_hearing_impaired: integer('is_hearing_impaired').notNull().default(0),
+  source: text('source', { enum: ['embedded', 'sidecar'] }).notNull().default('embedded'),
+  sidecar_filename: text('sidecar_filename'),
+  created_at: text('created_at').notNull(),
+}, (t) => ({
+  idx_file: index('idx_media_streams_file').on(t.media_file_id, t.kind),
+}))
+
+/** Per-user viewer preferences (validated JSON). */
+export const userPreferences = sqliteTable('user_preferences', {
+  user_id: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  prefs_json: text('prefs_json').notNull(),
+  updated_at: text('updated_at').notNull(),
 })
 
 export const watchStates = sqliteTable('watch_states', {

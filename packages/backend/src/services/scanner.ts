@@ -5,6 +5,7 @@ import { mediaItems, mediaVersions, mediaFiles, libraries } from '../db/schema'
 import { eq, and } from 'drizzle-orm'
 import type { Library, MediaItemKind } from '@helix/shared'
 import { logger } from '../lib/logger'
+import { probeAndStoreMediaFile } from './playback/probe'
 
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4', '.m4v', '.avi', '.mov', '.webm'])
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.aac', '.ogg', '.wav', '.m4a'])
@@ -557,6 +558,7 @@ export async function scanLibrary(
   }
 
   const foundPaths = new Set(files)
+  const addedFileIds: string[] = []
 
   // Mark stale / recover files
   await markStaleFiles(library.id, foundPaths, db)
@@ -653,8 +655,10 @@ export async function scanLibrary(
       }
 
       // Create media file attached to episode
+      const episodeFileId = crypto.randomUUID()
+      addedFileIds.push(episodeFileId)
       await db.insert(mediaFiles).values({
-        id: crypto.randomUUID(),
+        id: episodeFileId,
         node_id: localNodeId,
         library_id: library.id,
         media_item_id: episodeId,
@@ -797,8 +801,10 @@ export async function scanLibrary(
     }
 
     // Create media file
+    const movieFileId = crypto.randomUUID()
+    addedFileIds.push(movieFileId)
     await db.insert(mediaFiles).values({
-      id: crypto.randomUUID(),
+      id: movieFileId,
       node_id: localNodeId,
       library_id: library.id,
       media_item_id: mediaItemId,
@@ -814,6 +820,15 @@ export async function scanLibrary(
     })
 
     counts.added++
+  }
+
+  // Stream analysis for newly discovered files (best-effort; never fails the scan).
+  // Disabled with HELIX_PROBE_ON_SCAN=false; unprobed files are analysed lazily on
+  // first playback instead.
+  if (process.env.HELIX_PROBE_ON_SCAN !== 'false') {
+    for (const fileId of addedFileIds) {
+      await probeAndStoreMediaFile(db, fileId)
+    }
   }
 
   logger.info({ libraryId: library.id, ...counts }, 'Scan complete')
