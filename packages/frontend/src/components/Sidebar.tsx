@@ -11,6 +11,8 @@ import {
   IconKey,
   IconGlobe,
   IconLogout,
+  IconSearch,
+  IconHeart,
 } from './Icons'
 import type React from 'react'
 
@@ -22,8 +24,10 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   { label: 'Dashboard', href: '/', icon: IconHome },
+  { label: 'Search', href: '/search', icon: IconSearch },
   { label: 'Movies', href: '/libraries?kind=movies', icon: IconFilm },
   { label: 'TV Shows', href: '/shows', icon: IconTv },
+  { label: 'Collections', href: '/collections', icon: IconHeart },
   { label: 'Libraries', href: '/libraries', icon: IconList },
   { label: 'Settings', href: '/settings', icon: IconSettings },
 ]

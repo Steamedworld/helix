@@ -7,27 +7,9 @@ import type { MediaItemKind } from '@helix/shared'
 import { getPlaybackSource } from '../services/federation/sourceSelection'
 import { makeRequireAuth, COOKIE_NAME } from '../middleware/auth'
 import { canViewLibrary, canPlayLibrary, getViewableLibraryIds } from '../lib/permissions'
-import { signArtworkToken } from '../lib/signedTokens'
+import { artworkUrl } from '../lib/artworkUrl'
 import { deriveSessionBinding } from '../services/federation/playbackRefreshToken'
 
-function artworkUrl(
-  mediaItemId: string,
-  kind: 'poster' | 'backdrop',
-  pathValue: string | null | undefined,
-  baseUrl: string | null | undefined,
-  userId?: string
-): string | null {
-  if (!pathValue) return null
-  const base = baseUrl ?? ''
-  if (pathValue.startsWith('remote-artwork://')) {
-    const nodeId = pathValue.slice('remote-artwork://'.length)
-    return `${base}/api/v1/nodes/${nodeId}/media/${mediaItemId}/artwork/${kind}`
-  }
-  const path = `${base}/api/v1/media/${mediaItemId}/artwork/${kind}`
-  if (!userId) return path
-  const token = signArtworkToken(mediaItemId, kind, userId)
-  return `${path}?token=${token}`
-}
 
 export async function mediaRoutes(
   app: FastifyInstance,

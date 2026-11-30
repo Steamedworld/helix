@@ -3,6 +3,11 @@ import { eq, and } from 'drizzle-orm'
 import { libraries, mediaItems, mediaVersions, mediaFiles, libraryPermissions, users } from '../db/schema'
 import { ok, err } from '../lib/response'
 import { scanLibrary } from '../services/scanner'
+import {
+  beginScan, endScan, getScanProgress, getLastScan, requestScanCancel,
+  ScanAlreadyRunningError, ScanCancelledError,
+} from '../services/library/scanProgress'
+import { ensureSearchIndex } from '../services/library/searchIndex'
 import type { DrizzleDB } from '../db/client'
 import type { LibraryKind } from '@helix/shared'
 import { count } from 'drizzle-orm'
@@ -141,6 +146,22 @@ export async function libraryRoutes(
       return err('Library not found')
     }
 
+    if (lib.node_id !== localNodeId) {
+      reply.status(409)
+      return err('Only libraries on this Home can be scanned')
+    }
+
+    let progress
+    try {
+      progress = beginScan(lib.id)
+    } catch (e) {
+      if (e instanceof ScanAlreadyRunningError) {
+        reply.status(409)
+        return err('A scan is already running for this library')
+      }
+      throw e
+    }
+
     const now = new Date().toISOString()
     await db
       .update(libraries)
@@ -148,8 +169,10 @@ export async function libraryRoutes(
       .where(eq(libraries.id, lib.id))
 
     const libraryForScan = { ...lib, scan_status: 'scanning' as const }
-    scanLibrary(libraryForScan, localNodeId, db)
+    const scanProgress = progress
+    scanLibrary(libraryForScan, localNodeId, db, scanProgress)
       .then(async () => {
+        endScan(scanProgress, 'completed')
         const done = new Date().toISOString()
         await db
           .update(libraries)
@@ -157,11 +180,15 @@ export async function libraryRoutes(
           .where(eq(libraries.id, lib.id))
         enrichmentQueue.enqueueLibraryItems(db, lib.id).catch(() => {})
       })
-      .catch(async () => {
+      .catch(async (e) => {
+        const cancelled = e instanceof ScanCancelledError
+        endScan(scanProgress, cancelled ? 'cancelled' : 'failed', cancelled ? undefined : 'scan_failed')
+        // Work done before a cancel is kept; make sure search reflects it.
+        ensureSearchIndex(db)
         const done = new Date().toISOString()
         await db
           .update(libraries)
-          .set({ scan_status: 'error', updated_at: done })
+          .set({ scan_status: cancelled ? 'idle' : 'error', updated_at: done })
           .where(eq(libraries.id, lib.id))
       })
 
@@ -185,7 +212,31 @@ export async function libraryRoutes(
       .from(mediaItems)
       .where(eq(mediaItems.library_id, lib.id))
 
-    return ok({ scan_status: lib.scan_status, item_count })
+    const running = getScanProgress(lib.id)
+    const last = getLastScan(lib.id)
+    return ok({
+      scan_status: lib.scan_status,
+      item_count,
+      progress: running
+        ? {
+            phase: running.phase, startedAt: running.startedAt, totalFiles: running.totalFiles,
+            processedFiles: running.processedFiles, added: running.added, updated: running.updated,
+            skipped: running.skipped, missing: running.missing, cancelRequested: running.cancelRequested,
+          }
+        : null,
+      lastScan: last
+        ? { outcome: last.outcome, startedAt: last.startedAt, finishedAt: last.finishedAt, added: last.added, updated: last.updated, skipped: last.skipped, missing: last.missing }
+        : null,
+    })
+  })
+
+  // POST /libraries/:id/scan/cancel — stop a running scan at the next file boundary
+  app.post<{ Params: { id: string } }>('/:id/scan/cancel', { preHandler: requireAdmin }, async (req, reply) => {
+    if (!requestScanCancel(req.params.id)) {
+      reply.status(409)
+      return err('No scan is running for this library')
+    }
+    return ok({ cancelling: true })
   })
 
   // ─── Library permission management (admin only) ─────────────────────────────

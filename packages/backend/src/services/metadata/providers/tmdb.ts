@@ -58,6 +58,29 @@ interface TmdbMovieDetails {
   genres: Array<{ id: number; name: string }>
   releases?: TmdbReleaseDates
   release_dates?: TmdbReleaseDates
+  credits?: TmdbCredits
+}
+
+interface TmdbCredits {
+  cast?: Array<{ name: string; character?: string | null; order?: number }>
+  crew?: Array<{ name: string; job?: string; department?: string }>
+}
+
+type ProviderPerson = { name: string; role: 'cast' | 'director' | 'writer' | 'creator'; character?: string | null }
+
+/** Principal cast (top 15 by billing) plus directors and writers. */
+export function creditsToPeople(credits: TmdbCredits | undefined, createdBy?: Array<{ name: string }>): ProviderPerson[] {
+  if (!credits && !createdBy) return []
+  const out: ProviderPerson[] = []
+  for (const c of createdBy ?? []) if (c?.name) out.push({ name: c.name, role: 'creator' })
+  for (const c of credits?.crew ?? []) {
+    if (!c?.name) continue
+    if (c.job === 'Director') out.push({ name: c.name, role: 'director' })
+    else if (c.department === 'Writing' && (c.job === 'Screenplay' || c.job === 'Writer' || c.job === 'Story' || c.job === 'Novel')) out.push({ name: c.name, role: 'writer' })
+  }
+  const cast = [...(credits?.cast ?? [])].filter((c) => c?.name).sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).slice(0, 15)
+  for (const c of cast) out.push({ name: c.name, role: 'cast', character: c.character ?? null })
+  return out
 }
 
 interface TmdbImageEntry {
@@ -115,6 +138,8 @@ interface TmdbTvDetails {
   genres: Array<{ id: number; name: string }>
   status: string
   content_ratings?: TmdbContentRatings
+  credits?: TmdbCredits
+  created_by?: Array<{ name: string }>
 }
 
 interface TmdbSeasonDetails {
@@ -309,7 +334,7 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   async getMovieDetails(tmdbId: string): Promise<EnrichedMovieMetadata | null> {
-    const params = new URLSearchParams({ append_to_response: 'release_dates' })
+    const params = new URLSearchParams({ append_to_response: 'release_dates,credits' })
 
     let data: TmdbMovieDetails
     try {
@@ -335,6 +360,7 @@ export class TmdbProvider implements MetadataProvider {
       posterUrl: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : undefined,
       backdropUrl: data.backdrop_path ? `${TMDB_IMAGE_ORIGINAL}${data.backdrop_path}` : undefined,
       genres: data.genres?.map((g) => g.name) ?? [],
+      people: data.credits ? creditsToPeople(data.credits) : undefined,
     }
   }
 
@@ -388,7 +414,7 @@ export class TmdbProvider implements MetadataProvider {
   }
 
   async getShowDetails(externalShowId: string): Promise<EnrichedShowMetadata | null> {
-    const params = new URLSearchParams({ append_to_response: 'content_ratings' })
+    const params = new URLSearchParams({ append_to_response: 'content_ratings,credits' })
 
     let data: TmdbTvDetails
     try {
@@ -412,6 +438,7 @@ export class TmdbProvider implements MetadataProvider {
       posterUrl: data.poster_path ? `${TMDB_IMAGE_BASE}${data.poster_path}` : undefined,
       backdropUrl: data.backdrop_path ? `${TMDB_IMAGE_ORIGINAL}${data.backdrop_path}` : undefined,
       genres: data.genres?.map((g) => g.name) ?? [],
+      people: data.credits || data.created_by ? creditsToPeople(data.credits, data.created_by) : undefined,
       status: data.status || undefined,
     }
   }

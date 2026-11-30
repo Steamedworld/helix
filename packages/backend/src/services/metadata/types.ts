@@ -26,6 +26,8 @@ export interface EnrichedMovieMetadata {
   posterUrl?: string  // remote
   backdropUrl?: string // remote
   genres?: string[]
+  /** Principal cast and key crew (directors, writers). */
+  people?: Array<{ name: string; role: 'cast' | 'director' | 'writer' | 'creator'; character?: string | null }>
 }
 
 // ─── TV enriched types ───────────────────────────────────────────────────────
@@ -41,6 +43,7 @@ export interface EnrichedShowMetadata {
   posterUrl?: string           // remote URL
   backdropUrl?: string         // remote URL
   genres?: string[]
+  people?: Array<{ name: string; role: 'cast' | 'director' | 'writer' | 'creator'; character?: string | null }>
   status?: string              // Returning Series, Ended, Canceled, etc.
 }
 

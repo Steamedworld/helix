@@ -4,6 +4,7 @@ import { eq, or, inArray } from 'drizzle-orm'
 import { metadataRegistry } from './registry'
 import { scoreCandidate, MATCH_THRESHOLD } from './scoring'
 import { cacheArtwork } from './artworkCache'
+import { applyProviderMetadata } from '../library/metadataStore'
 import { config } from '../../config'
 import { logger } from '../../lib/logger'
 import type { MetadataCandidate, EnrichedMovieMetadata, MetadataProvider } from './types'
@@ -138,9 +139,10 @@ async function enrichMovie(
     ? { external_tmdb_id: bestCandidate.externalId }
     : {}
 
-  await db
-    .update(mediaItems)
-    .set({
+  await applyProviderMetadata(
+    db,
+    itemId,
+    {
       title: details.title ?? item.title,
       original_title: details.originalTitle ?? null,
       overview: details.overview ?? null,
@@ -148,13 +150,16 @@ async function enrichMovie(
       year: releaseYear ?? item.year,
       content_rating: details.contentRating ?? null,
       runtime_seconds: details.runtimeMinutes ? details.runtimeMinutes * 60 : null,
+    },
+    {
       metadata_status: 'matched',
       metadata_source: bestCandidate.providerId,
       metadata_updated_at: nowMs,
       ...externalIdUpdate,
       updated_at: now,
-    })
-    .where(eq(mediaItems.id, itemId))
+    },
+    { genres: details.genres, people: details.people },
+  )
 
   if (details.posterUrl) {
     await cacheArtwork(db, itemId, 'poster', details.posterUrl, config.metadataCacheDir)
@@ -250,22 +255,26 @@ export async function enrichShow(
     ? { external_tmdb_id: bestCandidate.externalId }
     : {}
 
-  await db
-    .update(mediaItems)
-    .set({
+  await applyProviderMetadata(
+    db,
+    showItemId,
+    {
       title: showDetails.title ?? item.title,
       original_title: showDetails.originalTitle ?? null,
       overview: showDetails.overview ?? null,
       release_date: showDetails.firstAirDate ?? null,
       year: airYear ?? item.year,
       content_rating: showDetails.contentRating ?? null,
+    },
+    {
       metadata_status: 'matched',
       metadata_source: bestCandidate.providerId,
       metadata_updated_at: nowMs,
       ...externalIdUpdate,
       updated_at: now,
-    })
-    .where(eq(mediaItems.id, showItemId))
+    },
+    { genres: showDetails.genres, people: showDetails.people },
+  )
 
   // Cache show artwork
   if (showDetails.posterUrl) {
@@ -611,22 +620,26 @@ export async function applyMatch(
 
     const externalIdUpdate = providerId === 'tmdb' ? { external_tmdb_id: externalId } : {}
 
-    await db
-      .update(mediaItems)
-      .set({
+    await applyProviderMetadata(
+      db,
+      itemId,
+      {
         title: showDetails.title ?? item.title,
         original_title: showDetails.originalTitle ?? null,
         overview: showDetails.overview ?? null,
         release_date: showDetails.firstAirDate ?? null,
         year: airYear ?? item.year,
         content_rating: showDetails.contentRating ?? null,
+      },
+      {
         metadata_status: 'matched',
         metadata_source: providerId,
         metadata_updated_at: nowMs,
         ...externalIdUpdate,
         updated_at: now,
-      })
-      .where(eq(mediaItems.id, itemId))
+      },
+      { genres: showDetails.genres, people: showDetails.people },
+    )
 
     if (showDetails.posterUrl) {
       await cacheArtwork(db, itemId, 'poster', showDetails.posterUrl, config.metadataCacheDir)
@@ -673,9 +686,10 @@ export async function applyMatch(
     ? { external_tmdb_id: externalId }
     : {}
 
-  await db
-    .update(mediaItems)
-    .set({
+  await applyProviderMetadata(
+    db,
+    itemId,
+    {
       title: details.title ?? item.title,
       original_title: details.originalTitle ?? null,
       overview: details.overview ?? null,
@@ -683,13 +697,16 @@ export async function applyMatch(
       year: releaseYear ?? item.year,
       content_rating: details.contentRating ?? null,
       runtime_seconds: details.runtimeMinutes ? details.runtimeMinutes * 60 : null,
+    },
+    {
       metadata_status: 'matched',
       metadata_source: providerId,
       metadata_updated_at: nowMs,
       ...externalIdUpdate,
       updated_at: now,
-    })
-    .where(eq(mediaItems.id, itemId))
+    },
+    { genres: details.genres, people: details.people },
+  )
 
   if (details.posterUrl) {
     await cacheArtwork(db, itemId, 'poster', details.posterUrl, config.metadataCacheDir)

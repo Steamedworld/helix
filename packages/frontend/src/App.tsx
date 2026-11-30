@@ -12,6 +12,9 @@ import { Integrations } from './pages/Integrations'
 import { Nodes } from './pages/Nodes'
 import { Setup } from './pages/Setup'
 import { Login } from './pages/Login'
+import { Search } from './pages/Search'
+import { Collections } from './pages/Collections'
+import { CollectionDetail } from './pages/CollectionDetail'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
 const router = createBrowserRouter([
@@ -26,6 +29,9 @@ const router = createBrowserRouter([
       { path: 'media/:id', element: <MediaDetail /> },
       { path: 'shows', element: <Shows /> },
       { path: 'shows/:id', element: <ShowDetail /> },
+      { path: 'search', element: <Search /> },
+      { path: 'collections', element: <Collections /> },
+      { path: 'collections/:id', element: <CollectionDetail /> },
       { path: 'settings', element: <Settings /> },
       { path: 'integrations', element: <Integrations /> },
       { path: 'nodes', element: <Nodes /> },

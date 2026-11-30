@@ -2,10 +2,12 @@ import { promises as fs } from 'fs'
 import { join, extname, basename, dirname } from 'path'
 import type { DrizzleDB } from '../db/client'
 import { mediaItems, mediaVersions, mediaFiles, libraries } from '../db/schema'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, isNull } from 'drizzle-orm'
 import type { Library, MediaItemKind } from '@helix/shared'
 import { logger } from '../lib/logger'
 import { probeAndStoreMediaFile } from './playback/probe'
+import { reindexMediaItems } from './library/searchIndex'
+import { throwIfCancelled, type ScanProgress } from './library/scanProgress'
 
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4', '.m4v', '.avi', '.mov', '.webm'])
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.aac', '.ogg', '.wav', '.m4a'])
@@ -83,6 +85,29 @@ function trimStopWords(tokens: string[]): string[] {
     out.push(t)
   }
   return out
+}
+
+const EDITION_PATTERNS: Array<[RegExp, string]> = [
+  [/director'?s[ ._-]?cut/i, "Director's Cut"],
+  [/final[ ._-]?cut/i, 'Final Cut'],
+  [/extended([ ._-]?(edition|cut))?/i, 'Extended'],
+  [/theatrical([ ._-]?(edition|cut))?/i, 'Theatrical'],
+  [/unrated/i, 'Unrated'],
+  [/remastered/i, 'Remastered'],
+  [/ultimate[ ._-]?(edition|cut)/i, 'Ultimate'],
+  [/imax/i, 'IMAX'],
+]
+
+/**
+ * Edition label from a filename: an explicit `{edition-Name}` tag wins, otherwise a
+ * known edition keyword. Editions become version labels of one item, never new items.
+ */
+export function parseEdition(filename: string): string | null {
+  const tag = filename.match(/\{edition-([^}]{1,60})\}/i)
+  if (tag) return tag[1].trim()
+  const stem = filename.replace(/\.[^.]+$/, '')
+  for (const [re, label] of EDITION_PATTERNS) if (re.test(stem)) return label
+  return null
 }
 
 export function parseFilename(filename: string): ParsedFilename {
@@ -303,7 +328,8 @@ async function markStaleFiles(
   libraryId: string,
   foundPaths: Set<string>,
   db: DrizzleDB
-): Promise<void> {
+): Promise<number> {
+  let newlyMissing = 0
   // Get all media_files for this library
   const existingFiles = await db
     .select({
@@ -324,6 +350,7 @@ async function markStaleFiles(
         .update(mediaFiles)
         .set({ missing_at: now, updated_at: new Date().toISOString() })
         .where(eq(mediaFiles.id, file.id))
+      newlyMissing++
       logger.info({ path: file.path }, 'Marked file as missing')
     } else if (existsOnDisk && file.missing_at !== null) {
       // File reappeared — clear missing_at
@@ -334,6 +361,7 @@ async function markStaleFiles(
       logger.info({ path: file.path }, 'File reappeared, cleared missing_at')
     }
   }
+  return newlyMissing
 }
 
 // ─── TV Hierarchy Helpers ──────────────────────────────────────────────────────
@@ -543,9 +571,12 @@ async function findOrCreateEpisode(
 export async function scanLibrary(
   library: Library,
   localNodeId: string,
-  db: DrizzleDB
+  db: DrizzleDB,
+  progress?: ScanProgress
 ): Promise<{ added: number; updated: number; skipped: number }> {
   const counts = { added: 0, updated: 0, skipped: 0 }
+  const touchedItemIds = new Set<string>()
+  const changedFileIds: string[] = []
 
   logger.info({ libraryId: library.id, path: library.root_path }, 'Starting scan')
 
@@ -559,22 +590,57 @@ export async function scanLibrary(
 
   const foundPaths = new Set(files)
   const addedFileIds: string[] = []
+  throwIfCancelled(progress)
 
-  // Mark stale / recover files
-  await markStaleFiles(library.id, foundPaths, db)
+  // Mark stale / recover files (never deletes rows or media)
+  const missing = await markStaleFiles(library.id, foundPaths, db)
+  if (progress) {
+    progress.missing = missing
+    progress.totalFiles = files.length
+    progress.phase = 'indexing'
+  }
 
   // Track directories we've already done artwork detection for
   const artworkCache = new Map<string, ArtworkPaths>()
 
+  const sync = () => {
+    if (!progress) return
+    progress.added = counts.added
+    progress.updated = counts.updated
+    progress.skipped = counts.skipped
+  }
+
   for (const filePath of files) {
+    throwIfCancelled(progress)
+    if (progress) progress.processedFiles++
+    sync()
     // Check if file already exists in DB
     const existing = await db
-      .select({ id: mediaFiles.id })
+      .select({ id: mediaFiles.id, size_bytes: mediaFiles.size_bytes, mtime_ms: mediaFiles.mtime_ms, media_item_id: mediaFiles.media_item_id })
       .from(mediaFiles)
       .where(eq(mediaFiles.path, filePath))
       .limit(1)
 
     if (existing.length > 0) {
+      // Change detection: size or modification time differs → refresh and re-analyse.
+      const row = existing[0]
+      let stat: { size: number; mtimeMs: number } | null = null
+      try { stat = await fs.stat(filePath) } catch { /* vanished mid-scan */ }
+      if (stat) {
+        const mtime = Math.floor(stat.mtimeMs)
+        if (row.mtime_ms === null) {
+          // Indexed before change tracking existed: record a baseline only.
+          await db.update(mediaFiles).set({ mtime_ms: mtime }).where(eq(mediaFiles.id, row.id))
+        } else if (row.mtime_ms !== mtime || (row.size_bytes !== null && row.size_bytes !== stat.size)) {
+          await db.update(mediaFiles)
+            .set({ size_bytes: stat.size, mtime_ms: mtime, probed_at: null, probe_status: null, updated_at: new Date().toISOString() })
+            .where(eq(mediaFiles.id, row.id))
+          changedFileIds.push(row.id)
+          touchedItemIds.add(row.media_item_id)
+          counts.updated++
+          continue
+        }
+      }
       counts.skipped++
       continue
     }
@@ -582,6 +648,7 @@ export async function scanLibrary(
     const filename = basename(filePath)
     const ext = extname(filename).toLowerCase()
     const parsed = parseFilename(filename)
+    const edition = parseEdition(filename)
     const {
       title,
       year,
@@ -647,9 +714,11 @@ export async function scanLibrary(
 
       // Get file stats
       let sizeBytes: number | null = null
+      let mtimeMs: number | null = null
       try {
         const stat = await fs.stat(filePath)
         sizeBytes = stat.size
+        mtimeMs = Math.floor(stat.mtimeMs)
       } catch {
         // ignore
       }
@@ -667,12 +736,16 @@ export async function scanLibrary(
         filename,
         extension: ext,
         size_bytes: sizeBytes,
+        mtime_ms: mtimeMs,
         file_hash: null,
         missing_at: null,
         discovered_at: now,
         updated_at: now,
       })
 
+      touchedItemIds.add(episodeId)
+      touchedItemIds.add(showId)
+      touchedItemIds.add(seasonId)
       counts.added++
       continue
     }
@@ -688,17 +761,23 @@ export async function scanLibrary(
     }
     const artwork = artworkCache.get(fileDir)!
 
-    // Try to find an existing media item with the same title (+ year if present) in this library
+    // Find an existing item with the same title in this library. Different years are
+    // different films (Dune 1984 vs Dune 2021). An item without a year still absorbs
+    // a file with one (and vice versa) when it is the only candidate with that title.
     let mediaItemId: string
-    const titleConditions = [
-      eq(mediaItems.title, title),
-      eq(mediaItems.library_id, library.id),
-    ]
-    const existingItem = await db
-      .select({ id: mediaItems.id })
+    const sameTitle = await db
+      .select({ id: mediaItems.id, year: mediaItems.year })
       .from(mediaItems)
-      .where(and(...titleConditions))
-      .limit(1)
+      .where(and(eq(mediaItems.title, title), eq(mediaItems.library_id, library.id), eq(mediaItems.kind, kind), isNull(mediaItems.parent_id)))
+    let existingItem: Array<{ id: string }> = []
+    if (year) {
+      const exact = sameTitle.filter((r) => r.year === year)
+      const undated = sameTitle.filter((r) => r.year === null)
+      existingItem = exact.length ? exact.slice(0, 1) : (sameTitle.length === 1 && undated.length === 1 ? undated : [])
+    } else {
+      const undated = sameTitle.filter((r) => r.year === null)
+      existingItem = undated.length ? undated.slice(0, 1) : (sameTitle.length === 1 ? sameTitle : [])
+    }
 
     if (existingItem.length > 0) {
       mediaItemId = existingItem[0].id
@@ -779,7 +858,7 @@ export async function scanLibrary(
     await db.insert(mediaVersions).values({
       id: mediaVersionId,
       media_item_id: mediaItemId,
-      label: null,
+      label: edition,
       quality_label: qualityLabel,
       resolution_width: resolutionWidth,
       resolution_height: resolutionHeight,
@@ -793,9 +872,11 @@ export async function scanLibrary(
 
     // Get file stats
     let sizeBytes: number | null = null
+    let mtimeMs: number | null = null
     try {
       const stat = await fs.stat(filePath)
       sizeBytes = stat.size
+      mtimeMs = Math.floor(stat.mtimeMs)
     } catch {
       // ignore
     }
@@ -813,23 +894,31 @@ export async function scanLibrary(
       filename,
       extension: ext,
       size_bytes: sizeBytes,
+      mtime_ms: mtimeMs,
       file_hash: null,
       missing_at: null,
       discovered_at: now,
       updated_at: now,
     })
 
+    touchedItemIds.add(mediaItemId)
     counts.added++
   }
+  sync()
 
-  // Stream analysis for newly discovered files (best-effort; never fails the scan).
+  // Stream analysis for newly discovered and changed files (best-effort; never fails the scan).
   // Disabled with HELIX_PROBE_ON_SCAN=false; unprobed files are analysed lazily on
   // first playback instead.
   if (process.env.HELIX_PROBE_ON_SCAN !== 'false') {
-    for (const fileId of addedFileIds) {
+    if (progress) progress.phase = 'analysing'
+    for (const fileId of [...addedFileIds, ...changedFileIds]) {
+      throwIfCancelled(progress)
       await probeAndStoreMediaFile(db, fileId)
     }
   }
+
+  if (progress) progress.phase = 'finalising'
+  reindexMediaItems(db, [...touchedItemIds])
 
   logger.info({ libraryId: library.id, ...counts }, 'Scan complete')
   return counts

@@ -32,7 +32,10 @@ Helix is intentionally scoped. It does not and will not:
 ## Features
 
 - **Playback decision engine** — direct-plays whatever your browser supports, otherwise repackages (remux) or converts audio/video on the Home with ffmpeg; audio-track, subtitle (embedded text + sidecar .srt/.vtt) and quality selection; see [docs/wave-ii/PHASE2.md](docs/wave-ii/PHASE2.md)
-- **File scanner** — walks library directories, parses titles/years from filenames, detects local artwork
+- **File scanner** — walks library directories, parses titles/years/editions from filenames, detects local artwork, re-analyses changed files, reports progress and can be cancelled; missing files are marked, never deleted
+- **Search and browse** — full-text search across titles, overviews, genres and cast/crew (SQLite FTS5, diacritic-insensitive, prefix matching) with genre/decade/type/unwatched filters; a provider extension point allows adding local semantic search
+- **Collections** — hand-picked or smart (rule-based) collections, private to a member or shared with the household; always filtered by each viewer's library permissions
+- **Metadata locks** — admins can edit titles, overviews, genres and credits; edited fields are locked against provider overwrites
 - **TMDB enrichment** — movie and TV show metadata, posters, and backdrops via The Movie Database (optional, graceful if not configured)
 - **TV hierarchy** — full Show → Season → Episode model with season tabs, episode rows, and continue-watching
 - **Watch progress** — position and completion tracked per user per item; "Continue Watching" row on the dashboard

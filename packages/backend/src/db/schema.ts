@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, uniqueIndex, index } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, real, uniqueIndex, index, primaryKey } from 'drizzle-orm/sqlite-core'
 
 export const nodes = sqliteTable('nodes', {
   id: text('id').primaryKey(),
@@ -100,6 +100,8 @@ export const mediaItems = sqliteTable('media_items', {
   external_tmdb_id: text('external_tmdb_id'),
   external_tvdb_id: text('external_tvdb_id'),
   external_musicbrainz_id: text('external_musicbrainz_id'),
+  // JSON array of field names an operator edited by hand; providers never overwrite them.
+  locked_fields: text('locked_fields'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
 })
@@ -137,6 +139,8 @@ export const mediaFiles = sqliteTable('media_files', {
   probed_at: integer('probed_at'),
   probe_status: text('probe_status'),
   bit_rate: integer('bit_rate'),
+  // Change detection (Phase 3): last observed modification time.
+  mtime_ms: integer('mtime_ms'),
 })
 
 /**
@@ -165,6 +169,54 @@ export const mediaStreams = sqliteTable('media_streams', {
   created_at: text('created_at').notNull(),
 }, (t) => ({
   idx_file: index('idx_media_streams_file').on(t.media_file_id, t.kind),
+}))
+
+/** Genres per item (provider or manual). */
+export const mediaGenres = sqliteTable('media_genres', {
+  media_item_id: text('media_item_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+  genre: text('genre').notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.media_item_id, t.genre] }),
+  idx_genre: index('idx_media_genres_genre').on(t.genre),
+}))
+
+/** Cast and crew credits per item. */
+export const mediaPeople = sqliteTable('media_people', {
+  id: text('id').primaryKey(),
+  media_item_id: text('media_item_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  role: text('role', { enum: ['cast', 'director', 'writer', 'creator'] }).notNull(),
+  character: text('character'),
+  sort_order: integer('sort_order').notNull().default(0),
+}, (t) => ({
+  idx_item: index('idx_media_people_item').on(t.media_item_id, t.sort_order),
+  idx_name: index('idx_media_people_name').on(t.name),
+}))
+
+/**
+ * Collections. owner_user_id NULL with visibility 'household' = admin-curated,
+ * visible to every user (items still filtered by that user's library permissions).
+ * kind 'smart' stores validated rules_json and is evaluated per viewer.
+ */
+export const collections = sqliteTable('collections', {
+  id: text('id').primaryKey(),
+  owner_user_id: text('owner_user_id').references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  kind: text('kind', { enum: ['manual', 'smart'] }).notNull().default('manual'),
+  rules_json: text('rules_json'),
+  visibility: text('visibility', { enum: ['private', 'household'] }).notNull().default('private'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull(),
+})
+
+export const collectionItems = sqliteTable('collection_items', {
+  collection_id: text('collection_id').notNull().references(() => collections.id, { onDelete: 'cascade' }),
+  media_item_id: text('media_item_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  added_at: text('added_at').notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.collection_id, t.media_item_id] }),
 }))
 
 /** Per-user viewer preferences (validated JSON). */

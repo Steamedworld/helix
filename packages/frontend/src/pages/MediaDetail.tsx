@@ -18,6 +18,7 @@ import type { MetadataCandidate } from '../api/metadata'
 import type { PlayableEpisode } from '../api/tv'
 import type { WatchState } from '@helix/shared'
 import type { RemoteProgressResponse } from '../api/nodes'
+import { ItemLibraryPanel } from '../components/library/ItemLibraryPanel'
 
 
 function formatBytes(bytes: number | null) {
@@ -803,6 +804,8 @@ export function MediaDetail() {
           {item.content_rating && <Chip label={item.content_rating} />}
         </div>
       )}
+
+      <ItemLibraryPanel mediaItemId={item.id} />
 
       {/* Metadata status + actions */}
       {item.metadata_status === 'needs_review' && (

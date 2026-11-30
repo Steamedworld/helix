@@ -11,6 +11,7 @@ import type {
   UpNextResponse,
 } from '../api/tv'
 import type { MetadataCandidate } from '../api/metadata'
+import { ItemLibraryPanel } from '../components/library/ItemLibraryPanel'
 
 function formatDuration(seconds: number | null): string {
   if (!seconds) return ''
@@ -302,6 +303,9 @@ export function ShowDetail() {
               {show.overview}
             </p>
           )}
+          <div style={{ marginTop: 14 }}>
+            <ItemLibraryPanel mediaItemId={show.id} />
+          </div>
 
           {/* Integration links */}
           {show.integrationLinks && show.integrationLinks.length > 0 && (

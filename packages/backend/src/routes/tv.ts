@@ -11,7 +11,7 @@ import {
 } from '../services/episodeOrder'
 import { makeRequireAuth } from '../middleware/auth'
 import { canViewLibrary, getViewableLibraryIds } from '../lib/permissions'
-import { signArtworkToken } from '../lib/signedTokens'
+import { artworkUrl } from '../lib/artworkUrl'
 
 // ─── Response Types ────────────────────────────────────────────────────────────
 
@@ -85,24 +85,6 @@ export interface EpisodeDetail extends EpisodeListItem {
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
-function artworkUrl(
-  mediaItemId: string,
-  kind: 'poster' | 'backdrop',
-  pathValue: string | null | undefined,
-  baseUrl: string | null | undefined,
-  userId?: string
-): string | null {
-  if (!pathValue) return null
-  const base = baseUrl ?? ''
-  if (pathValue.startsWith('remote-artwork://')) {
-    const nodeId = pathValue.slice('remote-artwork://'.length)
-    return `${base}/api/v1/nodes/${nodeId}/media/${mediaItemId}/artwork/${kind}`
-  }
-  const path = `${base}/api/v1/media/${mediaItemId}/artwork/${kind}`
-  if (!userId) return path
-  const token = signArtworkToken(mediaItemId, kind, userId)
-  return `${path}?token=${token}`
-}
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 

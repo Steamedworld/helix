@@ -1,6 +1,8 @@
 import Fastify from 'fastify'
 import { playbackEngineRoutes } from './routes/playbackEngine'
 import { preferenceRoutes } from './routes/preferences'
+import { libraryExperienceRoutes } from './routes/library'
+import { ensureSearchIndex } from './services/library/searchIndex'
 import { stopAllConversions } from './services/playback/transcodeSessions'
 import cors from '@fastify/cors'
 import cookie from '@fastify/cookie'
@@ -147,6 +149,13 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1',
     db,
   } as Parameters<typeof preferenceRoutes>[1] & { prefix: string })
+  // Living library: search/browse, genres, collections, credits, metadata edits
+  app.register(libraryExperienceRoutes, {
+    prefix: '/api/v1',
+    db,
+    localNodeId,
+    baseUrl: baseUrl ?? null,
+  } as Parameters<typeof libraryExperienceRoutes>[1] & { prefix: string })
 
   // Metadata — collection-level: /api/v1/metadata/...
   app.register(metadataCollectionRoutes, {
@@ -241,6 +250,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
   })
 
   app.addHook('onReady', async () => {
+    ensureSearchIndex(db)
     enrichmentQueue.start(db)
     trustedHomeSyncScheduler.start()
     tombstonePruner.start()
