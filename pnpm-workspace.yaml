@@ -1,6 +1,13 @@
 packages:
   - 'packages/*'
+
+# Dependency build-script authorization (pnpm >= 10.26 reads this map; it replaces the
+# deprecated package.json "pnpm.onlyBuiltDependencies" list). Only packages listed as
+# true may run install scripts; anything not listed is ignored. Keep this list minimal.
+#   better-sqlite3 — native SQLite binding (prebuild-install / node-gyp). Required.
+#   esbuild        — platform binary used by Vite and tsx. Required.
+#   es5-ext        — postinstall prints a message only; not needed to build or run.
 allowBuilds:
-  better-sqlite3: set this to true or false
-  es5-ext: set this to true or false
-  esbuild: set this to true or false
+  better-sqlite3: true
+  esbuild: true
+  es5-ext: false

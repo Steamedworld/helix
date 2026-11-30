@@ -1314,7 +1314,11 @@ export async function federationRoutes(
         .where(
           and(
             eq(remoteWatchProgress.source_node_id, callerNode.id),
-            eq(remoteWatchProgress.media_item_id, mediaItemId)
+            eq(remoteWatchProgress.media_item_id, mediaItemId),
+            // Node-aggregate reads only ever see node-aggregate rows. Per-user rows are
+            // reachable solely through a matching user-mode identity — otherwise one
+            // household member's individual position could surface as the aggregate.
+            eq(remoteWatchProgress.viewer_identity_kind, 'node')
           )
         )
 

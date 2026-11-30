@@ -58,14 +58,14 @@ export default [
     },
   },
   {
-    // React hooks correctness for the frontend. First pass keeps both rules as
-    // warnings to avoid forcing unrelated product refactors (e.g. a conditional
-    // hook in Integrations.tsx and missing-dep arrays). Promote rules-of-hooks
-    // to 'error' in a follow-up once those existing findings are resolved.
+    // React hooks correctness for the frontend. rules-of-hooks is an error: a
+    // conditional hook is a real runtime defect (hook order changes between renders).
+    // exhaustive-deps stays a warning — it is advisory and some effects intentionally
+    // key on a narrower identity (each such site carries an explanatory disable).
     files: ['packages/frontend/src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
-      'react-hooks/rules-of-hooks': 'warn',
+      'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
     },
   },

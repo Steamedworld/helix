@@ -654,11 +654,10 @@ function EnrichmentQueueWidget() {
 
 export function Integrations() {
   const { user } = useAuth()
-  const [integrationList, setIntegrationList] = useState<Integration[]>([])
-  const [loading, setLoading] = useState(true)
-  const [showAddForm, setShowAddForm] = useState(false)
 
-  // Non-admin: should not be accessible
+  // Non-admin: should not be accessible. The admin gate lives in this wrapper so the
+  // admin page's hooks always run unconditionally (rules-of-hooks), and non-admins
+  // never trigger the admin-only integrations fetch.
   if (user?.role !== 'admin') {
     return (
       <div style={{ color: 'var(--bad)', fontSize: 14 }}>
@@ -666,6 +665,14 @@ export function Integrations() {
       </div>
     )
   }
+
+  return <IntegrationsAdmin />
+}
+
+function IntegrationsAdmin() {
+  const [integrationList, setIntegrationList] = useState<Integration[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showAddForm, setShowAddForm] = useState(false)
 
   useEffect(() => {
     listIntegrations().then((res) => {

@@ -410,7 +410,7 @@ export interface RemoteProgressResponse {
   durationSeconds?: number
   watched?: boolean
   updatedAt?: string
-  error?: 'source_unavailable'
+  error?: 'source_unavailable' | 'identity_unavailable'
 }
 
 export function getRemoteProgress(nodeId: string, mediaId: string) {

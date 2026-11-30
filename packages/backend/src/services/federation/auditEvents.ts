@@ -20,6 +20,7 @@ export type AuditReasonCode =
   | 'push_accepted'
   | 'push_synced'
   | 'push_abandoned_max_attempts'
+  | 'push_abandoned_terminal'
   | 'push_abandoned_config_disabled'
   | 'push_abandoned_auth_failed'
   | 'push_failed'

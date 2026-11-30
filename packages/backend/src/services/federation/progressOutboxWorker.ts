@@ -1,4 +1,4 @@
-import { eq, and, inArray, lte, lt } from 'drizzle-orm'
+import { eq, and, inArray, lte, lt, ne } from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
 import { federatedProgressOutbox, nodes, watchStates, libraries, mediaItems } from '../../db/schema'
 import type { DrizzleDB } from '../../db/client'
@@ -34,6 +34,56 @@ function backoffMs(attemptCount: number): number {
   return Math.round(jitter)
 }
 
+// ─── Interrupted-job recovery ─────────────────────────────────────────────────
+//
+// A job is marked 'in_progress' immediately before transmission. If the process
+// is terminated mid-attempt the row would otherwise stay 'in_progress' forever,
+// because the worker only selects 'pending'/'failed' rows. Recovery returns such
+// rows to 'pending' so they are retried. Re-sending is safe: the source upserts
+// by (viewer, media) and only accepts strictly newer updatedAt values.
+//
+// staleAfterMs = 0 recovers every in_progress row (used at worker start, when no
+// attempt can legitimately be in flight). Periodic ticks use a conservative
+// threshold so an attempt still in flight is never recovered underneath itself.
+
+export const IN_PROGRESS_STALE_MS = 10 * 60 * 1000
+
+export async function recoverInterruptedProgressJobs(
+  db: DrizzleDB,
+  staleAfterMs: number = 0
+): Promise<number> {
+  const nowTs = new Date().toISOString()
+  const cutoff = new Date(Date.now() - staleAfterMs).toISOString()
+  const recovered = await db
+    .update(federatedProgressOutbox)
+    .set({ status: 'pending', next_attempt_at: nowTs, last_error_code: 'interrupted', updated_at: nowTs })
+    .where(
+      and(
+        eq(federatedProgressOutbox.status, 'in_progress'),
+        staleAfterMs > 0 ? lte(federatedProgressOutbox.updated_at, cutoff) : undefined
+      )
+    )
+    .returning({ id: federatedProgressOutbox.id })
+  if (recovered.length > 0) {
+    logger.info({ count: recovered.length }, '[progressOutbox] Recovered interrupted jobs')
+  }
+  return recovered.length
+}
+
+// ─── Retry classification ─────────────────────────────────────────────────────
+//
+// HTTP responses that cannot succeed on retry (malformed/invalid payload, unknown
+// media, payload too large) are terminal: the job is abandoned immediately rather
+// than consuming its remaining attempts. Auth (401/403), throttling (408/429),
+// 5xx and transport failures stay retryable — they are commonly transient
+// (token rotation, restarts, network blips). A newer progress write re-enqueues.
+
+const TERMINAL_HTTP_STATUSES = new Set([400, 404, 410, 413, 422])
+
+export function isTerminalPushStatus(status: number | undefined): boolean {
+  return typeof status === 'number' && TERMINAL_HTTP_STATUSES.has(status)
+}
+
 // ─── Worker interface ─────────────────────────────────────────────────────────
 
 export interface ProgressOutboxWorker {
@@ -52,6 +102,13 @@ export function createProgressOutboxWorker(
   let tickPromise: Promise<void> | null = null
 
   async function runTick(): Promise<void> {
+    // Recover attempts that have been in flight implausibly long (hung process state).
+    try {
+      await recoverInterruptedProgressJobs(db, IN_PROGRESS_STALE_MS)
+    } catch {
+      // Best-effort — never block the tick
+    }
+
     const now = new Date().toISOString()
 
     // Query up to 20 jobs ready for processing
@@ -140,8 +197,12 @@ export function createProgressOutboxWorker(
     start(): void {
       if (active) return
       active = true
-      // Fire immediately on start, then schedule recurring ticks
-      tickPromise = runTick().then(() => {
+      // On start no attempt can be in flight in this process: recover every row a
+      // previous process left 'in_progress', then fire immediately and schedule ticks.
+      tickPromise = recoverInterruptedProgressJobs(db, 0)
+        .catch(() => 0)
+        .then(() => runTick())
+        .then(() => {
         tickPromise = null
         scheduleNext()
       }).catch(() => {
@@ -236,15 +297,20 @@ async function processJob(
   // Build URL from DB-stored base_url only — no user-supplied input
   const upstreamUrl = `${node.base_url}/api/v1/federation/media/${job.media_id}/watch-progress`
 
-  // Per-user viewer identity (user_v1) — forward the stored opaque hash only when present.
-  // The hash is carried in the PUT body (server-to-server). Never logged or audited.
+  // Per-user viewer identity (user_v1) — forward the stored opaque hash only when present
+  // AND the per-user identity opt-in is still enabled for this peer at transmission time.
+  // If the operator disabled per-user identity after the job was enqueued, the hash is
+  // withheld and the job is sent in node_v1 (aggregate) mode — exactly what a write made
+  // under the current settings would send. The hash is carried in the PUT body
+  // (server-to-server). Never logged or audited.
+  const sendUserIdentity = Boolean(job.viewer_identity_hash) && Boolean(node.allow_progress_user_identity)
   const body = JSON.stringify({
     positionSeconds: job.position_seconds,
     durationSeconds: job.duration_seconds ?? undefined,
     watched: job.watched === 1,
     updatedAt: job.local_updated_at,
     clientEventId: job.client_event_id,
-    ...(job.viewer_identity_hash
+    ...(sendUserIdentity
       ? { viewerIdentity: { kind: 'user', version: 'v1', hash: job.viewer_identity_hash } }
       : {}),
   })
@@ -272,7 +338,11 @@ async function processJob(
 
   if (res.ok) {
     const finishedAt = new Date().toISOString()
-    await db
+    // Concurrency guard: a newer progress write may have updated this row's payload
+    // while the attempt was in flight (enqueue leaves in_progress rows' status alone).
+    // Only mark synced if the payload we sent is still the stored payload; otherwise
+    // re-queue immediately so the newer position is transmitted.
+    const marked = await db
       .update(federatedProgressOutbox)
       .set({
         status: 'synced',
@@ -281,14 +351,41 @@ async function processJob(
         last_error_code: null,
         updated_at: finishedAt,
       })
-      .where(eq(federatedProgressOutbox.id, job.id))
+      .where(
+        and(
+          eq(federatedProgressOutbox.id, job.id),
+          eq(federatedProgressOutbox.local_updated_at, job.local_updated_at)
+        )
+      )
+      .returning({ id: federatedProgressOutbox.id })
+    if (marked.length === 0) {
+      await db
+        .update(federatedProgressOutbox)
+        .set({
+          status: 'pending',
+          attempt_count: 0,
+          last_attempt_at: finishedAt,
+          last_error_code: null,
+          next_attempt_at: finishedAt,
+          updated_at: finishedAt,
+        })
+        .where(
+          and(
+            eq(federatedProgressOutbox.id, job.id),
+            ne(federatedProgressOutbox.local_updated_at, job.local_updated_at)
+          )
+        )
+      logger.info({ nodeId: job.node_id, mediaId: job.media_id }, '[progressOutbox] Newer progress arrived during push — re-queued')
+      return
+    }
     // Update the local watch_states row to 'synced' (best-effort)
     await updateLocalWatchStatePushStatus(db, job, 'synced', null)
     recordAuditEvent(db, { action: 'progress_push_synced', result: 'success', reasonCode: 'push_synced', nodeId: job.node_id })
     logger.info({ nodeId: job.node_id, mediaId: job.media_id }, '[progressOutbox] Push synced')
   } else {
     const classified = classifySyncError({ status: res.status })
-    await markJobResult(db, job, newAttemptCount, classified.code)
+    // Terminal responses abandon immediately (no further attempts can succeed).
+    await markJobResult(db, job, newAttemptCount, classified.code, isTerminalPushStatus(res.status))
     await updateLocalWatchStatePushStatus(db, job, 'failed', classified.code)
   }
 }
@@ -299,10 +396,11 @@ async function markJobResult(
   db: DrizzleDB,
   job: typeof federatedProgressOutbox.$inferSelect,
   newAttemptCount: number,
-  errorCode: string
+  errorCode: string,
+  terminal: boolean = false
 ): Promise<void> {
   const nowTs = new Date().toISOString()
-  if (newAttemptCount >= job.max_attempts) {
+  if (terminal || newAttemptCount >= job.max_attempts) {
     await db
       .update(federatedProgressOutbox)
       .set({
@@ -313,7 +411,7 @@ async function markJobResult(
         updated_at: nowTs,
       })
       .where(eq(federatedProgressOutbox.id, job.id))
-    recordAuditEvent(db, { action: 'progress_push_abandoned', result: 'error', reasonCode: 'push_abandoned_max_attempts', nodeId: job.node_id, context: { errorCode } })
+    recordAuditEvent(db, { action: 'progress_push_abandoned', result: 'error', reasonCode: terminal ? 'push_abandoned_terminal' : 'push_abandoned_max_attempts', nodeId: job.node_id, context: { errorCode } })
   } else {
     await db
       .update(federatedProgressOutbox)

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getLibrary, triggerScan, getScanStatus } from '../api/libraries'
 import { listLibraryPermissions, setLibraryPermission, revokeLibraryPermission, listUsers } from '../api/permissions'
@@ -47,7 +47,7 @@ export function LibraryDetail() {
     }
   }
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     if (!id) return
     const [libRes, mediaRes] = await Promise.all([
       getLibrary(id),
@@ -64,9 +64,9 @@ export function LibraryDetail() {
       setItemCount(mediaRes.data.length)
     }
     setLoading(false)
-  }
+  }, [id])
 
-  async function loadPermissions() {
+  const loadPermissions = useCallback(async () => {
     if (!id || !isAdmin) return
     const [permsRes, usersRes] = await Promise.all([
       listLibraryPermissions(id),
@@ -74,13 +74,15 @@ export function LibraryDetail() {
     ])
     if (permsRes.ok) setPermissions(permsRes.data)
     if (usersRes.ok) setAllUsers(usersRes.data)
-  }
+  }, [id, isAdmin])
 
+  // Reload when the library (or the viewer's admin status) changes. The poll is
+  // stopped on cleanup so a scan poll never leaks across library navigation.
   useEffect(() => {
     loadData()
     loadPermissions()
     return () => stopPoll()
-  }, [id])
+  }, [loadData, loadPermissions])
 
   async function handleScan() {
     if (!id) return

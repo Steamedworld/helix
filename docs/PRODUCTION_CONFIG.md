@@ -132,9 +132,22 @@ All diagnostic fields are aggregate or state-label only. They never contain raw 
 
 `pnpm lint` runs ESLint 9 (flat config in `eslint.config.mjs`) over `packages/*/src`. The first-pass ruleset is intentionally modest — a bug-catching baseline (`@eslint/js` recommended plus `no-constant-condition`) with TypeScript parsing, and React-hooks rules for the frontend. Type-level concerns (unused vars, undefined symbols) are owned by `pnpm typecheck`, not the linter, to avoid duplicate churn.
 
-Lint passes (exit 0) with a small number of **known warnings** that are intentionally not yet promoted to errors to avoid unrelated product churn in this pass:
+Lint passes with zero errors and zero warnings. `react-hooks/rules-of-hooks` is an **error** (a conditional hook changes hook order between renders — a real runtime defect). `react-hooks/exhaustive-deps` stays a warning because it is advisory; the few effects that intentionally key on a narrower identity carry an explanatory disable comment.
 
-- `react-hooks/rules-of-hooks` — a conditional `useEffect` in `Integrations.tsx` (admin-gate early return before the hook).
-- `react-hooks/exhaustive-deps` — a missing-dependency array in `LibraryDetail.tsx`.
+`pnpm typecheck`, `pnpm test`, and `pnpm build` remain the primary correctness gates.
 
-A follow-up "lint hardening" task can fix those findings and promote `react-hooks/rules-of-hooks` to `error`. `pnpm typecheck`, `pnpm test`, and `pnpm build` remain the primary correctness gates.
+## Dependency installation
+
+Helix pins `pnpm@10.28.0` (`packageManager` in the root `package.json`). Install script authorization is declared in `pnpm-workspace.yaml` under `allowBuilds` (pnpm ≥ 10.26), which replaces the deprecated `package.json#pnpm.onlyBuiltDependencies`:
+
+| Package | Allowed | Why |
+|---|---|---|
+| `better-sqlite3` | yes | Native SQLite binding (prebuilt binary or node-gyp build). Required at runtime. |
+| `esbuild` | yes | Platform binary used by Vite and tsx. Required to build/run dev tooling. |
+| `es5-ext` | no | Its postinstall only prints a message. |
+
+Every other dependency's install scripts are ignored. Do not add entries unless a package genuinely needs a build step. A clean, reproducible install is:
+
+```bash
+pnpm install --frozen-lockfile
+```

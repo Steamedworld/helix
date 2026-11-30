@@ -1380,7 +1380,11 @@ export async function nodeRoutes(
           currentHash = deriveViewerIdentityHash(resolveViewerIdentitySecret(), localNodeId, user.id)
           identityScope = 'user'
         } catch {
-          // Secret unavailable — degrade to node-mode read rather than failing.
+          // Secret unavailable while per-user identity is enabled. Do NOT fall back to a
+          // node-aggregate read: the aggregate is household-wide progress and returning it
+          // here would present another member's position as this profile's own. Degrade to
+          // "no remote progress" (never an error — playback must not break).
+          return ok({ available: false as const, error: 'identity_unavailable' as const })
         }
       }
 
