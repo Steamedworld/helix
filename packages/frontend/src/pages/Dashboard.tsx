@@ -1,37 +1,40 @@
 import { useEffect, useState } from 'react'
-import { listMedia } from '../api/media'
+import { Link } from 'react-router-dom'
 import { listLibraries } from '../api/libraries'
-import { getContinueWatching } from '../api/watchstate'
+import { getHomeFeed, type HomeRow } from '../api/personal'
 import { useAuth } from '../context/AuthContext'
-import type { MediaItem, Library } from '@helix/shared'
-import { MediaCard } from '../components/MediaCard'
-import { PosterGrid } from '../components/PosterGrid'
+import type { Library } from '@helix/shared'
 import { EmptyState } from '../components/EmptyState'
+import { HomeRail } from '../components/library/HomeRail'
 
+function greeting(now = new Date()): string {
+  const h = now.getHours()
+  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+}
+
+/**
+ * Personal Home. Rows come from the member's own activity, the catalog they can see
+ * and household collections; the server decides which rows exist.
+ */
 export function Dashboard() {
   const { user } = useAuth()
-  const [recentItems, setRecentItems] = useState<MediaItem[]>([])
-  const [continueItems, setContinueItems] = useState<MediaItem[]>([])
-  const [libraries, setLibraries] = useState<Library[]>([])
-  const [loading, setLoading] = useState(true)
+  const [libraries, setLibraries] = useState<Library[] | null>(null)
+  const [rows, setRows] = useState<HomeRow[] | null>(null)
+  const [error, setError] = useState(false)
 
   useEffect(() => {
-    Promise.all([
-      listLibraries(),
-      listMedia({ limit: 12 }),
-      getContinueWatching(10),
-    ]).then(([libRes, mediaRes, continueRes]) => {
-      if (libRes.ok) setLibraries(libRes.data)
-      if (mediaRes.ok) setRecentItems(mediaRes.data)
-      if (continueRes.ok) setContinueItems(continueRes.data)
-      setLoading(false)
+    let live = true
+    Promise.all([listLibraries(), getHomeFeed()]).then(([libRes, homeRes]) => {
+      if (!live) return
+      setLibraries(libRes.ok ? libRes.data : [])
+      if (homeRes.ok) setRows(homeRes.data.rows)
+      else { setRows([]); setError(true) }
     })
+    return () => { live = false }
   }, [])
 
-  if (loading) {
-    return (
-      <div style={{ color: 'var(--ink-3)', padding: '24px 0' }}>Loading…</div>
-    )
+  if (libraries === null || rows === null) {
+    return <div style={{ color: 'var(--ink-3)', padding: '24px 0' }} role="status">Loading your Home…</div>
   }
 
   if (libraries.length === 0) {
@@ -54,49 +57,20 @@ export function Dashboard() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-      {/* Page header */}
-      <div style={{ marginBottom: 40 }}>
-        <p className="mono" style={{ fontSize: 11, color: 'var(--ink-3)', letterSpacing: '.14em', marginBottom: 8 }}>
-          DASHBOARD
-        </p>
-        <h1 className="display" style={{ fontSize: 56, lineHeight: 1, letterSpacing: '-0.02em' }}>
-          Your <em style={{ fontStyle: 'italic', color: 'var(--accent)' }}>library</em>
+    <div className="page-stack home">
+      <div>
+        <p className="mono eyebrow">HOME</p>
+        <h1 className="display page-title">
+          {greeting()}{user?.display_name ? <>, <em style={{ fontStyle: 'italic', color: 'var(--accent)' }}>{user.display_name}</em></> : null}
         </h1>
-        <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>
-          {libraries.length} {libraries.length === 1 ? 'library' : 'libraries'} · {recentItems.length} titles
-        </p>
       </div>
-
-      {/* Continue Watching */}
-      {continueItems.length > 0 && (
-        <section style={{ marginBottom: 48 }}>
-          <div className="section-head">
-            <h2 className="display">Continue <em>watching</em></h2>
-            <span className="meta mono" style={{ fontSize: 11, color: 'var(--ink-4)', marginLeft: 'auto' }}>
-              {continueItems.length} items
-            </span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
-            {continueItems.slice(0, 4).map((item) => (
-              <MediaCard key={item.id} item={item} variant="wide" />
-            ))}
-          </div>
-        </section>
+      {error && <p className="muted" role="alert">Some of your Home couldn’t load. Your library is still available from Search.</p>}
+      {rows.length === 0 && !error && (
+        <div className="surface empty-hint">
+          Nothing here yet. <Link to="/search">Browse the library</Link> and start something — your Home fills in as you watch.
+        </div>
       )}
-
-      {/* Recently Added */}
-      {recentItems.length > 0 && (
-        <section>
-          <div className="section-head">
-            <h2 className="display">Recently <em>added</em></h2>
-            <span className="meta mono" style={{ fontSize: 11, color: 'var(--ink-4)', marginLeft: 'auto' }}>
-              last 7 days
-            </span>
-          </div>
-          <PosterGrid items={recentItems} />
-        </section>
-      )}
+      {rows.map((row) => <HomeRail key={row.id} row={row} />)}
     </div>
   )
 }

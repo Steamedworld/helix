@@ -35,6 +35,8 @@ Helix is intentionally scoped. It does not and will not:
 - **File scanner** — walks library directories, parses titles/years/editions from filenames, detects local artwork, re-analyses changed files, reports progress and can be cancelled; missing files are marked, never deleted
 - **Search and browse** — full-text search across titles, overviews, genres and cast/crew (SQLite FTS5, diacritic-insensitive, prefix matching) with genre/decade/type/unwatched filters; a provider extension point allows adding local semantic search
 - **Collections** — hand-picked or smart (rule-based) collections, private to a member or shared with the household; always filtered by each viewer's library permissions
+- **Personal Home** — continue watching, next up, watchlist, "Because you watched…" and "Picked for you" rows built only from each member's own activity (local, deterministic, explained), recently added and household collections; rows and suggestions can be switched off per member
+- **Watchlist and history** — private to each member (admins included); removing a history entry clears only that member's local position
 - **Metadata locks** — admins can edit titles, overviews, genres and credits; edited fields are locked against provider overwrites
 - **TMDB enrichment** — movie and TV show metadata, posters, and backdrops via The Movie Database (optional, graceful if not configured)
 - **TV hierarchy** — full Show → Season → Episode model with season tabs, episode rows, and continue-watching

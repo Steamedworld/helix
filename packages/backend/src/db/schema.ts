@@ -219,6 +219,16 @@ export const collectionItems = sqliteTable('collection_items', {
   pk: primaryKey({ columns: [t.collection_id, t.media_item_id] }),
 }))
 
+/** Per-member watchlist (personal; never exposed to other members). */
+export const watchlist = sqliteTable('watchlist', {
+  user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  media_item_id: text('media_item_id').notNull().references(() => mediaItems.id, { onDelete: 'cascade' }),
+  added_at: text('added_at').notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.user_id, t.media_item_id] }),
+  idx_user_added: index('idx_watchlist_user_added').on(t.user_id, t.added_at),
+}))
+
 /** Per-user viewer preferences (validated JSON). */
 export const userPreferences = sqliteTable('user_preferences', {
   user_id: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),

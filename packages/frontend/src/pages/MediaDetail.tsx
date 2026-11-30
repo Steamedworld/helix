@@ -19,6 +19,7 @@ import type { PlayableEpisode } from '../api/tv'
 import type { WatchState } from '@helix/shared'
 import type { RemoteProgressResponse } from '../api/nodes'
 import { ItemLibraryPanel } from '../components/library/ItemLibraryPanel'
+import { getViewerPreferences } from '../api/playbackEngine'
 
 
 function formatBytes(bytes: number | null) {
@@ -50,15 +51,17 @@ interface UpNextPanelProps {
   showFinished: boolean
   onPlayNext: () => void
   onDismiss: () => void
+  /** Viewer preference: count down and play the next episode automatically. */
+  autoplay?: boolean
 }
 
-function UpNextPanel({ nextEpisode, showFinished, onPlayNext, onDismiss }: UpNextPanelProps) {
+function UpNextPanel({ nextEpisode, showFinished, onPlayNext, onDismiss, autoplay = true }: UpNextPanelProps) {
   const [countdown, setCountdown] = useState(10)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Start countdown if we have a next episode
   useEffect(() => {
-    if (!nextEpisode) return
+    if (!nextEpisode || !autoplay) return
     countdownRef.current = setInterval(() => {
       setCountdown((n) => {
         if (n <= 1) {
@@ -72,7 +75,7 @@ function UpNextPanel({ nextEpisode, showFinished, onPlayNext, onDismiss }: UpNex
     return () => {
       if (countdownRef.current) clearInterval(countdownRef.current)
     }
-  }, [nextEpisode, onPlayNext])
+  }, [nextEpisode, onPlayNext, autoplay])
 
   return (
     <div
@@ -135,7 +138,7 @@ function UpNextPanel({ nextEpisode, showFinished, onPlayNext, onDismiss }: UpNex
               }}
               className="btn btn-primary"
             >
-              Play Next ({countdown}s)
+              {autoplay ? `Play Next (${countdown}s)` : 'Play Next'}
             </button>
             <button
               onClick={() => {
@@ -460,6 +463,12 @@ export function MediaDetail() {
 
   // Up Next panel (episodes only)
   const [upNextEpisode, setUpNextEpisode] = useState<PlayableEpisode | null>(null)
+  const [autoplayNext, setAutoplayNext] = useState(true)
+  useEffect(() => {
+    getViewerPreferences().then((r) => {
+      if (r.ok) setAutoplayNext((r.data as { autoplayNext?: boolean }).autoplayNext !== false)
+    })
+  }, [])
   const [showFinished, setShowFinished] = useState(false)
   const [showUpNextPanel, setShowUpNextPanel] = useState(false)
 
@@ -1141,6 +1150,7 @@ export function MediaDetail() {
             showFinished={showFinished}
             onPlayNext={handlePlayNext}
             onDismiss={handleDismissUpNext}
+            autoplay={autoplayNext}
           />
         )}
       </section>

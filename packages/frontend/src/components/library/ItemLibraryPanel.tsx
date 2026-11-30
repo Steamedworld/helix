@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getCredits, collectionsForItem, addToCollection, removeFromCollection, createCollection, type Credits } from '../../api/library'
+import { WatchlistButton } from './WatchlistButton'
 
 /**
  * Genres, credits and collection membership for one item. Self-contained so the
@@ -25,6 +26,7 @@ export function ItemLibraryPanel({ mediaItemId }: { mediaItemId: string }) {
         {credits?.genres.map((g) => (
           <Link key={g} to={`/search?genre=${encodeURIComponent(g)}`} className="chip">{g}</Link>
         ))}
+        <WatchlistButton mediaItemId={mediaItemId} />
         <AddToCollection mediaItemId={mediaItemId} />
       </div>
       {(directors.length > 0 || writers.length > 0 || cast.length > 0) && (

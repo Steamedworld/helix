@@ -2,6 +2,7 @@ import Fastify from 'fastify'
 import { playbackEngineRoutes } from './routes/playbackEngine'
 import { preferenceRoutes } from './routes/preferences'
 import { libraryExperienceRoutes } from './routes/library'
+import { personalRoutes } from './routes/personal'
 import { ensureSearchIndex } from './services/library/searchIndex'
 import { stopAllConversions } from './services/playback/transcodeSessions'
 import cors from '@fastify/cors'
@@ -156,6 +157,13 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     localNodeId,
     baseUrl: baseUrl ?? null,
   } as Parameters<typeof libraryExperienceRoutes>[1] & { prefix: string })
+  // Personal experience: Home feed, watchlist, history, recommendations
+  app.register(personalRoutes, {
+    prefix: '/api/v1',
+    db,
+    localNodeId,
+    baseUrl: baseUrl ?? null,
+  } as Parameters<typeof personalRoutes>[1] & { prefix: string })
 
   // Metadata — collection-level: /api/v1/metadata/...
   app.register(metadataCollectionRoutes, {

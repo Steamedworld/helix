@@ -110,7 +110,7 @@ export async function applyProviderMetadata(
     if (f in columns && !locked.has(f)) set[f] = columns[f as ColumnField]
   }
   if ('title' in set && !locked.has('sort_title') && typeof set.title === 'string') set.sort_title = sortTitleFor(set.title)
-  await db.update(mediaItems).set(set).where(eq(mediaItems.id, itemId))
+  if (Object.keys(set).length > 0) await db.update(mediaItems).set(set).where(eq(mediaItems.id, itemId))
   if (extras.genres && !locked.has('genres')) await replaceGenres(db, itemId, extras.genres)
   if (extras.people && !locked.has('people')) await replacePeople(db, itemId, extras.people)
   reindexMediaItem(db, itemId)

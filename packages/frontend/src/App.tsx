@@ -15,6 +15,8 @@ import { Login } from './pages/Login'
 import { Search } from './pages/Search'
 import { Collections } from './pages/Collections'
 import { CollectionDetail } from './pages/CollectionDetail'
+import { Watchlist } from './pages/Watchlist'
+import { History } from './pages/History'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
 const router = createBrowserRouter([
@@ -32,6 +34,8 @@ const router = createBrowserRouter([
       { path: 'search', element: <Search /> },
       { path: 'collections', element: <Collections /> },
       { path: 'collections/:id', element: <CollectionDetail /> },
+      { path: 'watchlist', element: <Watchlist /> },
+      { path: 'history', element: <History /> },
       { path: 'settings', element: <Settings /> },
       { path: 'integrations', element: <Integrations /> },
       { path: 'nodes', element: <Nodes /> },
