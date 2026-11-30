@@ -286,3 +286,21 @@ describe('throttling', () => {
     expect(last).toBe(429)
   })
 })
+
+describe('library listing does not disclose server paths to ordinary members', () => {
+  it('root_path is blank for members and present for admins', async () => {
+    const { libraries, nodes } = await import('../src/db/schema')
+    const [node] = await db.select().from(nodes).limit(1)
+    const id = crypto.randomUUID(); const now = new Date().toISOString()
+    await db.insert(libraries).values({ id, node_id: node.id, name: 'PathProbe', kind: 'movies', root_path: '/srv/very/secret/path', scan_status: 'idle', created_at: now, updated_at: now })
+    const { libraryPermissions } = await import('../src/db/schema')
+    await db.insert(libraryPermissions).values({ id: crypto.randomUUID(), library_id: id, user_id: alice.id, can_view: true, can_play: true, created_at: now, updated_at: now })
+    const t = tokensOf(await login('alice', 'password456', { name: 'p', platform: 'other' }).catch(() => login('alice')))
+    const asUser = await app.inject({ method: 'GET', url: '/api/v1/libraries', headers: bearer(t.accessToken) })
+    expect(asUser.body).not.toContain('/srv/very/secret/path'); expect(asUser.body).toContain('PathProbe')
+    const one = await app.inject({ method: 'GET', url: `/api/v1/libraries/${id}`, headers: bearer(t.accessToken) })
+    expect(one.body).not.toContain('/srv/very/secret/path')
+    const asAdmin = await app.inject({ method: 'GET', url: '/api/v1/libraries', headers: { cookie: adminCookie } })
+    expect(asAdmin.body).toContain('/srv/very/secret/path')
+  })
+})

@@ -1,0 +1,3 @@
+-keep class app.helix.** { *; }
+-keepattributes *Annotation*, InnerClasses
+-dontwarn org.slf4j.**

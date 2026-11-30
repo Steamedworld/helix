@@ -16,6 +16,11 @@ import { enrichmentQueue } from '../services/enrichmentQueue'
 import { canViewLibrary, filterLibrariesForUser } from '../lib/permissions'
 import { recordTombstone, recordTombstones } from '../services/federation/tombstones'
 
+/** Ordinary viewers never learn where media lives on the server's disk. */
+function redactLibrary<T extends { root_path: string }>(lib: T, role: 'admin' | 'user'): T {
+  return role === 'admin' ? lib : { ...lib, root_path: '' }
+}
+
 export async function libraryRoutes(
   app: FastifyInstance,
   opts: { db: DrizzleDB; localNodeId: string }
@@ -28,7 +33,7 @@ export async function libraryRoutes(
   app.get('/', { preHandler: requireAuth }, async (req) => {
     const user = req.user!
     const rows = await filterLibrariesForUser(user, db)
-    return ok(rows)
+    return ok(rows.map((l) => redactLibrary(l, user.role)))
   })
 
   // POST /libraries
@@ -69,7 +74,7 @@ export async function libraryRoutes(
       reply.status(404)
       return err('Library not found')
     }
-    return ok(lib)
+    return ok(redactLibrary(lib, user.role))
   })
 
   // PUT /libraries/:id

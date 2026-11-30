@@ -13,7 +13,10 @@ import { createDb } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
 import { bootstrap } from '../src/bootstrap'
 import { buildServer } from '../src/server'
-import { users } from '../src/db/schema'
+import { users, libraries } from '../src/db/schema'
+import { eq } from 'drizzle-orm'
+import { scanLibrary } from '../src/services/scanner'
+import { createLocalLibrary, grant, makeMp4, makeMultiTrackMkv } from '../tests/helpers/fixtures'
 import { hashPassword } from '../src/services/auth/password'
 
 function freePort(): Promise<number> {
@@ -37,9 +40,21 @@ async function main() {
   for (const name of ['qalice', 'qbob']) {
     await db.insert(users).values({ id: crypto.randomUUID(), display_name: name, role: 'user', username: name, password_hash: await hashPassword(password), disabled: 0, created_at: now, updated_at: now })
   }
+  // Real (synthetic) media: two movies and a two-episode show, so clients exercise browse/search/play for real.
+  const movies = await createLocalLibrary(db, nodeId, 'Movies', join(dir, 'media', 'movies'), 'movies')
+  makeMp4(join(dir, 'media', 'movies', 'Qualification Movie (2020)', 'Qualification Movie (2020).mp4'), 8)
+  makeMultiTrackMkv(join(dir, 'media', 'movies', 'Tracks Movie (2021)', 'Tracks Movie (2021).mkv'), 8)
+  const tv = await createLocalLibrary(db, nodeId, 'Shows', join(dir, 'media', 'tv'), 'tv')
+  for (const e of [1, 2]) makeMp4(join(dir, 'media', 'tv', 'Qual Show (2019)', 'Season 01', `Qual Show - S01E0${e}.mp4`), 6)
+  for (const id of [movies, tv]) {
+    const [l] = await db.select().from(libraries).where(eq(libraries.id, id))
+    await scanLibrary(l as never, nodeId, db)
+  }
+  const rows = await db.select().from(users)
+  for (const u of rows.filter((r) => r.role !== 'admin')) for (const id of [movies, tv]) await grant(db, id, u.id)
   await app.listen({ port, host: '127.0.0.1' })
   console.log(JSON.stringify({ url, admin, user: 'qalice', other: 'qbob', password }))
   const stop = async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); process.exit(0) }
-  process.on('SIGTERM', stop); process.on('SIGINT', stop); process.stdin.on('close', stop); process.stdin.resume()
+  process.on('SIGTERM', stop); process.on('SIGINT', stop)
 }
 main().catch((e) => { console.error(String(e?.message ?? e)); process.exit(1) })

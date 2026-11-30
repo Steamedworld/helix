@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Helix" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0F0D0B</item>
+        <item name="android:statusBarColor">#FF0F0D0B</item>
+        <item name="android:navigationBarColor">#FF0F0D0B</item>
+    </style>
+</resources>

@@ -67,6 +67,9 @@ class HelixHttp(
     suspend fun <T> post(path: String, body: String?, deserializer: DeserializationStrategy<T>, authenticated: Boolean = true): T =
         send("POST", path, body ?: "{}", deserializer, emptyMap(), authenticated)
 
+    suspend fun <T> put(path: String, body: String, deserializer: DeserializationStrategy<T>): T =
+        send("PUT", path, body, deserializer, emptyMap(), true)
+
     suspend fun <T> delete(path: String, deserializer: DeserializationStrategy<T>): T =
         send("DELETE", path, null, deserializer, emptyMap(), true)
 
