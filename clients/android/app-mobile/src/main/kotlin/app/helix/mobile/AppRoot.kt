@@ -11,6 +11,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.helix.android.*
+import app.helix.design.AdaptiveLayout
+import app.helix.design.NavStyle
 
 /** Destinations. IDs travel in routes; credentials never do. */
 object Routes {
@@ -42,12 +44,13 @@ private fun MainNav(vm: AppViewModel, ready: AppState.Ready, activity: MainActiv
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showBars = route in tabs.map { it.route }
+    val layout = AdaptiveLayout.spec(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
     // A different household member gets fresh screens: nothing from the previous member is kept.
     key(ready.user.id) {
         Scaffold(
             containerColor = HelixPalette.Bg0,
             bottomBar = {
-                if (showBars) NavigationBar(containerColor = HelixPalette.Bg1) {
+                if (showBars && layout.nav == NavStyle.BottomBar) NavigationBar(containerColor = HelixPalette.Bg1) {
                     tabs.forEach { t ->
                         NavigationBarItem(selected = route == t.route, onClick = { nav.navigate(t.route) { popUpTo(Routes.Home) { saveState = true }; launchSingleTop = true; restoreState = true } },
                             icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.label) },
@@ -56,9 +59,17 @@ private fun MainNav(vm: AppViewModel, ready: AppState.Ready, activity: MainActiv
                 }
             },
         ) { pad ->
-            NavHost(nav, Routes.Home, Modifier.padding(pad).consumeWindowInsets(pad)) {
+            Row(Modifier.padding(pad).consumeWindowInsets(pad)) {
+            if (showBars && layout.nav == NavStyle.Rail) NavigationRail(containerColor = HelixPalette.Bg1) {
+                tabs.forEach { t ->
+                    NavigationRailItem(selected = route == t.route, onClick = { nav.navigate(t.route) { popUpTo(Routes.Home) { saveState = true }; launchSingleTop = true; restoreState = true } },
+                        icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.label) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = HelixPalette.AccentInk, indicatorColor = HelixPalette.Accent, selectedTextColor = HelixPalette.Accent))
+                }
+            }
+            NavHost(nav, Routes.Home, Modifier.weight(1f)) {
                 composable(Routes.Home) { HomeScreen(nav, onSessionEnded = { vm.signOut() }) }
-                composable(Routes.Library) { BrowseScreen(nav, onSessionEnded = { vm.signOut() }) }
+                composable(Routes.Library) { BrowseScreen(nav, layout, onSessionEnded = { vm.signOut() }) }
                 composable(Routes.Search) { SearchScreen(nav) }
                 composable(Routes.You) { YouScreen(nav, vm, ready) }
                 composable(Routes.Details) { e -> DetailsScreen(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("kind")!!, onSessionEnded = { vm.signOut() }) }
@@ -66,6 +77,7 @@ private fun MainNav(vm: AppViewModel, ready: AppState.Ready, activity: MainActiv
                     val resume = e.arguments!!.getString("resume")!!.toDouble().takeIf { it >= 0 }
                     PlayerScreen(nav, e.arguments!!.getString("id")!!, resume, activity)
                 }
+            }
             }
         }
     }

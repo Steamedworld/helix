@@ -1,5 +1,6 @@
 package app.helix.mobile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -42,10 +43,15 @@ private val SORTS = listOf("title" to "A–Z", "added" to "Recently added", "yea
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowseScreen(nav: NavHostController, onSessionEnded: () -> Unit) {
+fun BrowseScreen(nav: NavHostController, layout: app.helix.design.LayoutSpec, onSessionEnded: () -> Unit) {
     val vm: BrowseViewModel = viewModel()
     val state by vm.state.collectAsState()
     val media = remember { { u: String? -> Helix.container.api()?.media(u) } }
+    // Master-detail on wide windows. The selection survives rotation and resize (rememberSaveable).
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val selKind = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("movie") }
+    Row(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f)) {
     LoadContent(state, vm::retry, onSessionEnded) { s ->
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Text("Library", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(HelixSpacing.S4.dp))
@@ -60,12 +66,20 @@ fun BrowseScreen(nav: NavHostController, onSessionEnded: () -> Unit) {
                 SORTS.forEach { (k, label) -> item { FilterChip(s.sort == k, { vm.selectSort(k) }, { Text("Sort: $label") }) } }
             }
             if (s.items.isEmpty()) MessageView("No matches", "Try a different filter.")
-            else LazyVerticalGrid(GridCells.Adaptive(116.dp), contentPadding = PaddingValues(HelixSpacing.S4.dp),
+            else LazyVerticalGrid(GridCells.Adaptive(layout.gridMinDp.dp), contentPadding = PaddingValues(HelixSpacing.S4.dp),
                 horizontalArrangement = Arrangement.spacedBy(HelixSpacing.S3.dp), verticalArrangement = Arrangement.spacedBy(HelixSpacing.S4.dp), modifier = Modifier.fillMaxSize()) {
-                items(s.items, key = { it.id }) { it2 -> PosterCard(it2, media, { nav.openItem(it2) }, width = 116.dp) }
+                items(s.items, key = { it.id }) { it2 -> PosterCard(it2, media, { if (layout.masterDetail) { selected = it2.id; selKind.value = it2.kind } else nav.openItem(it2) }, width = layout.gridMinDp.dp) }
                 if (s.items.size < s.total) item(span = { GridItemSpan(maxLineSpan) }) { LaunchedEffect(s.items.size) { vm.loadMore() }; Box(Modifier.fillMaxWidth().padding(8.dp)) { LinearProgressIndicator(Modifier.fillMaxWidth()) } }
             }
         }
+    }
+    }
+    val sel = selected
+    if (layout.masterDetail && sel != null) {
+        Box(Modifier.width((layout.detailPaneDp ?: 420).dp).fillMaxHeight().background(HelixPalette.Bg1)) {
+            DetailsScreen(nav, sel, selKind.value, onSessionEnded, embedded = true, onClose = { selected = null })
+        }
+    }
     }
 }
 
