@@ -24,6 +24,7 @@ import { tvRoutes, seasonRoutes, episodeRoutes } from './routes/tv'
 import { authRoutes } from './routes/auth'
 import { nativeAuthRoutes } from './routes/nativeAuth'
 import { downloadRoutes } from './routes/downloads'
+import { castRoutes } from './routes/cast'
 import { userRoutes } from './routes/users'
 import { integrationRoutes } from './routes/integrations'
 import { webhookRoutes } from './routes/webhooks'
@@ -123,6 +124,14 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     db,
     localNodeId,
   } as Parameters<typeof downloadRoutes>[1] & { prefix: string })
+
+  // Local-first casting between a member's own devices
+  app.register(castRoutes, {
+    prefix: '/api/v1/cast',
+    db,
+    localNodeId,
+    baseUrl,
+  } as Parameters<typeof castRoutes>[1] & { prefix: string })
 
   // User management routes (admin only)
   app.register(userRoutes, {

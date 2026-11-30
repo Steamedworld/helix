@@ -63,12 +63,12 @@ function verify(token: string): TokenPayload | null {
   }
 }
 
-export function signStreamToken(fileId: string, userId: string, binding?: StreamBinding): string {
+export function signStreamToken(fileId: string, userId: string, binding?: StreamBinding, ttlSeconds: number = DEFAULT_TTL_SECONDS): string {
   return sign({
     purpose: 'stream',
     fid: fileId,
     uid: userId,
-    exp: Math.floor(Date.now() / 1000) + DEFAULT_TTL_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + Math.min(ttlSeconds, DEFAULT_TTL_SECONDS),
     ...(binding ? { bk: binding.kind, bid: binding.id } : {}),
   })
 }

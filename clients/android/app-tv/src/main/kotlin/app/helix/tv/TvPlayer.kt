@@ -40,7 +40,7 @@ fun remoteActionFor(controlsVisible: Boolean, key: Key): RemoteAction = when (ke
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun TvPlayer(nav: NavHostController, id: String, resume: Double?) {
+fun TvPlayer(nav: NavHostController, id: String, resume: Double?, castHandoffId: String? = null) {
     val app = LocalContext.current.applicationContext as android.app.Application
     val vm: PlayerViewModel = viewModel(key = "tv-player-$id", factory = viewModelFactory { initializer { PlayerViewModel(app, id, resume) } })
     val state by vm.state.collectAsState(); val pos by vm.positionMs.collectAsState()
@@ -51,6 +51,7 @@ fun TvPlayer(nav: NavHostController, id: String, resume: Double?) {
     var bump by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { vm.begin(); runCatching { focus.requestFocus() } }
+    if (castHandoffId != null) CastBridge(vm, castHandoffId) { nav.popBackStack() }
     LaunchedEffect(bump, controls, state) { if (controls && (state as? PlaybackState.Active)?.playing == true) { delay(4000); controls = false } }
     val leave: () -> Unit = { scope.launch { vm.finish(); nav.popBackStack() } }
     BackHandler { if (menu) menu = false else leave() }

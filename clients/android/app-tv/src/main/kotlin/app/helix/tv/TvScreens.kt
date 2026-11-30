@@ -114,6 +114,15 @@ fun TvAccount(nav: NavHostController, app: AppViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(HelixSpacing.S3.dp)) {
                 TvButton("Switch member", { app.addMember() }); TvButton("Sign out", { app.signOut() }); TvButton("Disconnect from this Home", { app.forgetHome() })
             }
+            run {
+                val prefs = remember { Helix.container.castPrefs() }
+                var on by remember { mutableStateOf(prefs.enabled) }; var auto by remember { mutableStateOf(prefs.autoAccept) }
+                Text("Play from my other devices", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(HelixSpacing.S3.dp)) {
+                    TvButton(if (on) "On: this TV can receive playback" else "Off: tap to let my phone play here", { on = !on; prefs.enabled = on; if (!on) { auto = false; prefs.autoAccept = false } })
+                    if (on) TvButton(if (auto) "Starts automatically" else "Ask me first", { auto = !auto; prefs.autoAccept = auto })
+                }
+            }
             Text("Signed-in devices", style = MaterialTheme.typography.titleLarge)
             when (val d = devices) {
                 Load.Loading -> LinearProgressIndicator()

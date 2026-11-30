@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
 import app.helix.android.*
 import app.helix.data.*
 import app.helix.design.HelixA11y
@@ -58,6 +59,7 @@ private fun DetailsBody(nav: NavHostController, vm: DetailsViewModel, d: Details
         if (note != null) item { Text(note, color = HelixPalette.Warn, style = MaterialTheme.typography.bodyMedium) }
         if (d.card != null) item { PlayActions(nav, vm, d, id) }
         if (d.card != null && d.show == null) item { DownloadControl(id, title) }
+        if (d.card != null && d.show == null) item { CastControl(id, d.watch?.takeIf { !it.completed }?.position_seconds ?: 0.0) }
         item { OutlinedButton({ vm.toggleWatchlist() }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) {
             Icon(if (d.onWatchlist) Icons.Filled.Check else Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (d.onWatchlist) "On your watchlist" else "Add to watchlist") } }
         if (!overview.isNullOrBlank()) item { Text(overview, style = MaterialTheme.typography.bodyLarge, color = HelixPalette.Ink2) }
@@ -167,3 +169,38 @@ internal fun statusText(r: app.helix.offline.DownloadRecord): String = when (r.s
     }
 }
 internal fun Long.mb(): String = if (this >= 1_073_741_824L) "%.1f GB".format(this / 1_073_741_824.0) else "%d MB".format(this / 1_048_576)
+
+/** "Play on TV": lists the member's own opted-in TVs. Nothing plays until the TV accepts (or its owner chose auto-play there). */
+@Composable
+private fun CastControl(id: String, positionSeconds: Double) {
+    val http = Helix.container.manager()?.http ?: return
+    val scope = rememberCoroutineScope()
+    val controller = remember(http) { app.helix.cast.CastController(app.helix.cast.HttpCastApi(http)) }
+    var receivers by remember { mutableStateOf<List<app.helix.cast.Receiver>?>(null) }
+    var handoff by remember { mutableStateOf<app.helix.cast.Handoff?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(handoff?.id) {
+        val h = handoff ?: return@LaunchedEffect
+        while (true) { kotlinx.coroutines.delay(2_000); val cur = runCatching { controller.status(h) }.getOrNull() ?: break; handoff = cur
+            if (cur.state in setOf("ended", "declined", "cancelled", "expired", "returned", "error")) { note = when (cur.state) { "declined" -> "The TV declined."; "expired" -> "The TV didn't answer."; "ended" -> "Finished on the TV."; else -> null }; handoff = null; break } }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(HelixSpacing.S2.dp)) {
+        val h = handoff
+        if (h == null) {
+            OutlinedButton({ scope.launch { receivers = runCatching { controller.receivers() }.getOrDefault(emptyList()); note = null } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Tv, null); Spacer(Modifier.width(8.dp)); Text("Play on TV") }
+            receivers?.let { list ->
+                if (list.isEmpty()) Text("No TV is ready. On your TV, open Account and turn on \"Play from my other devices\".", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
+                list.forEach { r -> TextButton({ scope.launch { runCatching { controller.handOff(r, id, positionSeconds) }.onSuccess { handoff = it; receivers = null; note = "Waiting for ${r.name}…" }.onFailure { note = "Couldn't reach ${r.name}." } } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text(r.name) } }
+            }
+        } else {
+            Text(when (h.state) { "pending" -> note ?: "Waiting for the TV…"; "paused" -> "Paused on TV"; else -> "Playing on TV" } + (h.positionSeconds?.let { " · ${formatTime((it * 1000).toLong())}" } ?: ""), color = HelixPalette.Ink2)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (h.state == "paused") OutlinedButton({ scope.launch { runCatching { controller.play(h) } } }) { Text("Play") } else OutlinedButton({ scope.launch { runCatching { controller.pause(h) } } }) { Text("Pause") }
+                OutlinedButton({ scope.launch { runCatching { controller.seek(h, ((h.positionSeconds ?: 0.0) - 10).coerceAtLeast(0.0)) } } }) { Text("−10s") }
+                OutlinedButton({ scope.launch { runCatching { controller.seek(h, (h.positionSeconds ?: 0.0) + 30) } } }) { Text("+30s") }
+                Button({ scope.launch { runCatching { controller.returnToThisDevice(h) }; handoff = null; note = "Stopped on the TV." } }) { Text("Stop") }
+            }
+        }
+        note?.let { if (handoff == null) Text(it, color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall) }
+    }
+}

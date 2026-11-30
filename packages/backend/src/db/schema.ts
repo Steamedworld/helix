@@ -95,6 +95,11 @@ export const deviceSessions = sqliteTable('device_sessions', {
   last_refreshed_at: integer('last_refreshed_at'),
   revoked_at: integer('revoked_at'),
   revoked_reason: text('revoked_reason'),
+  /** Wave V Cast: this device has opted in to being a playback target for the same member's other devices. */
+  cast_receiver: integer('cast_receiver').notNull().default(0),
+  cast_seen_at: integer('cast_seen_at'),
+  /** Explicit owner choice on the receiver itself: start handed-off playback without an on-screen confirmation. */
+  cast_auto_accept: integer('cast_auto_accept').notNull().default(0),
 }, (t) => ({
   prevRefreshIdx: index('device_sessions_prev_refresh_idx').on(t.prev_refresh_hash),
   userIdx: index('device_sessions_user_idx').on(t.user_id),
@@ -582,4 +587,28 @@ export const downloadLeases = sqliteTable('download_leases', {
 }, (t) => ({
   idx_device: index('download_leases_device_idx').on(t.device_session_id),
   idx_user: index('download_leases_user_idx').on(t.user_id),
+}))
+
+/** Wave V Cast: a handoff of one title (and place) from a controller device to a receiver device of the same member. */
+export const castHandoffs = sqliteTable('cast_handoffs', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  controller_session_id: text('controller_session_id').notNull().references(() => deviceSessions.id, { onDelete: 'cascade' }),
+  receiver_session_id: text('receiver_session_id').notNull().references(() => deviceSessions.id, { onDelete: 'cascade' }),
+  media_item_id: text('media_item_id').notNull(),
+  state: text('state').notNull(),
+  start_seconds: real('start_seconds').notNull(),
+  audio_language: text('audio_language'),
+  subtitle_language: text('subtitle_language'),
+  position_seconds: real('position_seconds'),
+  duration_seconds: real('duration_seconds'),
+  command_seq: integer('command_seq').notNull().default(0),
+  command_type: text('command_type'),
+  command_value: real('command_value'),
+  created_at: integer('created_at').notNull(),
+  expires_at: integer('expires_at').notNull(),
+  updated_at: integer('updated_at').notNull(),
+}, (t) => ({
+  idx_receiver: index('cast_handoffs_receiver_idx').on(t.receiver_session_id),
+  idx_controller: index('cast_handoffs_controller_idx').on(t.controller_session_id),
 }))

@@ -14,9 +14,9 @@ import app.helix.android.*
 
 object TvRoutes {
     const val Home = "home"; const val Library = "library"; const val Search = "search"; const val Account = "account"
-    const val Details = "details/{id}/{kind}"; const val Player = "player/{id}?resume={resume}"
+    const val Details = "details/{id}/{kind}"; const val Player = "player/{id}?resume={resume}&cast={cast}"
     fun details(id: String, kind: String) = "details/$id/$kind"
-    fun player(id: String, resume: Double? = null) = "player/$id?resume=${resume ?: -1.0}"
+    fun player(id: String, resume: Double? = null, cast: String? = null) = "player/$id?resume=${resume ?: -1.0}&cast=${cast ?: ""}"
 }
 
 @Composable
@@ -37,14 +37,15 @@ fun TvRoot() {
 private fun TvMain(app: AppViewModel) {
     val nav = rememberNavController()
     val ended = { app.signOut(); Unit }
+    CastHost(nav)
     NavHost(nav, TvRoutes.Home) {
         composable(TvRoutes.Home) { TvHome(nav, ended) }
         composable(TvRoutes.Library) { TvLibrary(nav, ended) }
         composable(TvRoutes.Search) { TvSearch(nav) }
         composable(TvRoutes.Account) { TvAccount(nav, app) }
         composable(TvRoutes.Details) { e -> TvDetails(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("kind")!!, ended) }
-        composable(TvRoutes.Player, arguments = listOf(androidx.navigation.navArgument("resume") { defaultValue = "-1.0" })) { e ->
-            TvPlayer(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("resume")!!.toDouble().takeIf { it >= 0 })
+        composable(TvRoutes.Player, arguments = listOf(androidx.navigation.navArgument("resume") { defaultValue = "-1.0" }, androidx.navigation.navArgument("cast") { defaultValue = "" })) { e ->
+            TvPlayer(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("resume")!!.toDouble().takeIf { it >= 0 }, e.arguments!!.getString("cast")?.takeIf { it.isNotBlank() })
         }
     }
 }

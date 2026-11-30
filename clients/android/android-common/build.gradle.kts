@@ -15,6 +15,7 @@ android {
 dependencies {
     api(project(":core-playback"))
     api(project(":core-offline"))
+    api(project(":core-cast"))
     api(project(":core-design"))
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     api(composeBom)

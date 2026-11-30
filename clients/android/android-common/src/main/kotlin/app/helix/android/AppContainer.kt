@@ -43,6 +43,17 @@ class AppContainer(
 
     fun api(): HelixApi? = manager()?.let { HelixApi(it.http) }
 
+    /** Per-TV casting choices (default: off). Stored on this device only. */
+    inner class CastPrefs {
+        var enabled: Boolean
+            get() = prefs.getBoolean("cast_receiver", false)
+            set(v) { prefs.edit().putBoolean("cast_receiver", v).apply() }
+        var autoAccept: Boolean
+            get() = prefs.getBoolean("cast_auto_accept", false)
+            set(v) { prefs.edit().putBoolean("cast_auto_accept", v).apply() }
+    }
+    fun castPrefs() = CastPrefs()
+
     val offline: OfflineHub by lazy { OfflineHub(context, this) }
 
     fun deviceInfo() = DeviceInfo("${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }, platform.wire)
