@@ -9,6 +9,7 @@ import { searchLibrary, listGenres, listSearchProviders, BROWSE_KINDS, SORTS, ty
 import { buildItemCards } from '../services/library/itemCards'
 import { unifyIds } from '../services/library/unify'
 import { resolveSources } from '../services/library/sources'
+import { planFailover } from '../services/library/failover'
 import {
   listCollections, getCollectionFor, createCollection, updateCollection, deleteCollection,
   addCollectionItem, removeCollectionItem, reorderCollection, collectionItemIds, collectionsContaining,
@@ -62,9 +63,10 @@ function serializeCollection(c: Collection, user: AuthUser, itemCount?: number) 
 
 export async function libraryExperienceRoutes(
   app: FastifyInstance,
-  opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null }
+  opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null; dataDir?: string }
 ) {
   const { db, localNodeId } = opts
+  const dataDir = opts.dataDir ?? './data'
   const baseUrl = opts.baseUrl ?? null
   const requireAuth = makeRequireAuth(db)
   const requireAdmin = makeRequireAdmin(db)
@@ -107,11 +109,31 @@ export async function libraryExperienceRoutes(
   })
 
   // GET /media/:id/sources — every copy of this title the viewer may play, and the one Helix would use
-  app.get<{ Params: { id: string } }>('/media/:id/sources', { preHandler: requireAuth }, async (req, reply) => {
-    const result = await resolveSources(db, req.user!, req.params.id, localNodeId)
+  // ?live=1 asks the candidate Homes right now (bounded, cached); without it nothing touches the network.
+  app.get<{ Params: { id: string }; Querystring: { live?: string } }>('/media/:id/sources', { preHandler: requireAuth }, async (req, reply) => {
+    const result = await resolveSources(db, req.user!, req.params.id, localNodeId, req.query.live === '1' ? { live: { dataDir } } : undefined)
     if (!result) { reply.status(404); return err('Media item not found') }
     return ok(result)
   })
+
+  // POST /media/:id/failover — a copy stopped playing: where can this viewer continue, safely?
+  // Writes nothing (progress is saved only by playback that actually happens). Body: positionSeconds,
+  // failedItemIds?, intent?, audioLanguage?, subtitleLanguage?
+  app.post<{ Params: { id: string }; Body: { positionSeconds?: unknown; failedItemIds?: unknown; intent?: unknown; audioLanguage?: unknown; subtitleLanguage?: unknown } }>(
+    '/media/:id/failover', { preHandler: requireAuth }, async (req, reply) => {
+      const b = req.body ?? {}
+      const position = typeof b.positionSeconds === 'number' && Number.isFinite(b.positionSeconds) ? b.positionSeconds : NaN
+      if (Number.isNaN(position) || position < 0) { reply.status(400); return err('positionSeconds must be a non-negative number') }
+      const plan = await planFailover(db, req.user!, req.params.id, localNodeId, dataDir, {
+        positionSeconds: position,
+        failedItemIds: Array.isArray(b.failedItemIds) ? b.failedItemIds.filter((x): x is string => typeof x === 'string') : [],
+        intent: b.intent === 'recovery_check' ? 'recovery_check' : 'interrupted',
+        audioLanguage: typeof b.audioLanguage === 'string' ? b.audioLanguage : null,
+        subtitleLanguage: typeof b.subtitleLanguage === 'string' ? b.subtitleLanguage : null,
+      })
+      if (!plan) { reply.status(404); return err('Media item not found') }
+      return ok(plan)
+    })
 
   // GET /genres — genres present in the viewer's libraries
   app.get('/genres', { preHandler: requireAuth }, async (req) => {

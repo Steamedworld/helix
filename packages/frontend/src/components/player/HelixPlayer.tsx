@@ -35,6 +35,8 @@ export interface HelixPlayerProps {
   onRestartAt?: (absoluteSeconds: number) => void
   /** Recoverable failure: parent should re-establish the source near `absoluteSeconds`. */
   onRecover?: (absoluteSeconds: number) => void
+  /** Playback failed for good (automatic reconnects used up). The host may offer another copy. */
+  onFatalError?: (absoluteSeconds: number) => void
   onProgress?: (absoluteSeconds: number, durationSeconds: number | null, completed: boolean, reason: ProgressReason) => void
   onPlayStateChange?: (state: 'playing' | 'paused' | 'stopped' | 'error') => void
   onEnded?: () => void
@@ -90,7 +92,7 @@ type MenuKind = 'audio' | 'subtitles' | 'quality' | 'info' | null
 export function HelixPlayer(props: HelixPlayerProps) {
   const {
     src, timelineOffset = 0, seekMode = 'native', durationHint = null, resumeAt = 0, resumeChoice = null,
-    onStartOver, onRestartAt, onRecover, onProgress, onPlayStateChange, onEnded,
+    onStartOver, onRestartAt, onRecover, onFatalError, onProgress, onPlayStateChange, onEnded,
     audioTracks = [], selectedAudio = null, onSelectAudio,
     subtitleTracks = [], subtitle = null, onSelectSubtitle,
     qualityOptions = [], quality = 'original', onSelectQuality,
@@ -260,7 +262,8 @@ export function HelixPlayer(props: HelixPlayerProps) {
     setReconnecting(false)
     setError(mediaErrorMessage(code))
     onPlayStateChange?.('error')
-  }, [onRecover, onPlayStateChange])
+    onFatalError?.(lastAbsRef.current)
+  }, [onRecover, onFatalError, onPlayStateChange])
 
   // ── Commands ──────────────────────────────────────────────────────────────
   const play = useCallback(() => {

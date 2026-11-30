@@ -464,6 +464,24 @@ export async function federationRoutes(
     })
   })
 
+  // GET /federation/media/:id/availability — can THIS caller play THIS item right now?
+  // One bounded answer used by viewers for live source health. It reveals nothing beyond what
+  // playback-intent would: an unshared, unknown or missing item all answer `available: false`.
+  app.get<{ Params: { id: string } }>(
+    '/media/:id/availability',
+    { preHandler: requireFederationToken },
+    async (req) => {
+      const auth = authOf(req)
+      const files = await db.select().from(mediaFiles)
+        .where(and(eq(mediaFiles.media_item_id, req.params.id), eq(mediaFiles.node_id, localNodeId)))
+      const usable = files.find((f) =>
+        f.missing_at === null && !f.path.startsWith('remote://') && existsSync(f.path) &&
+        canAccessLibrary(db, localNodeId, auth, f.library_id, 'play'))
+      if (files.length > 0 && !usable) auditSharingDenied(db, auth, 'availability')
+      return ok({ available: !!usable, strategy: 'direct' as const })
+    }
+  )
+
   // GET /federation/catalog — export catalog
   // Supports optional ?since=<ISO8601> for incremental sync.
   // Without ?since: returns full catalog.

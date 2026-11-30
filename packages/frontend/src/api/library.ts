@@ -50,6 +50,31 @@ export function getSources(mediaItemId: string) {
   return apiFetch<SourcesResult>(`/api/v1/media/${encodeURIComponent(mediaItemId)}/sources`)
 }
 
+export interface FailoverAlternative {
+  mediaItemId: string
+  home: string
+  local: boolean
+  health: string
+  equivalence: 'verified' | 'probable' | 'mismatch' | 'self'
+  resolutionHeight: number | null
+  resumeAt: number
+  resumeVerified: boolean
+}
+export interface FailoverPlan {
+  action: 'auto' | 'offer' | 'none'
+  reason: string
+  alternatives: FailoverAlternative[]
+  excludedDifferentCut: number
+  autoSwitchesRemaining: number
+}
+
+/** Ask where playback can safely continue. Writes nothing. */
+export function planFailover(mediaItemId: string, body: { positionSeconds: number; failedItemIds?: string[]; intent?: 'interrupted' | 'recovery_check' }) {
+  return apiFetch<FailoverPlan>(`/api/v1/media/${encodeURIComponent(mediaItemId)}/failover`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+}
+
 export interface SearchParams {
   q?: string
   kind?: BrowseKind[]

@@ -130,6 +130,7 @@ It prints the operator release checklist and runs safe gates, exiting non-zero i
 - **docs_no_leak_scan** — static scan of `docs/*.md` for accidental secrets, bearer tokens, credentialed URLs, hash-like hex runs, or absolute user paths.
 - **typecheck / lint / build / backend_tests / frontend_tests** — the workspace gates (full mode only).
 - **source_sharing_real_http** — three independent servers: pairing shares nothing, every federation surface enforces the source's per-library policy, revocation propagates through sync and search (full mode only).
+- **multi_home_playback** — five independent servers: live source health, equivalence (different cuts excluded), bounded automatic failover, circuit breaker, recovery offered back, no progress overwrite (full mode only).
 - **credential_lifecycle_real_http** — rotation (interrupted, replayed, concurrent, unauthorised), source revocation, deferred viewer disconnect, in-flight stream cut-off (full mode only).
 - **captured_log_leakage** — captures Fastify, service and console log output across the security-sensitive flows and asserts no secret appears (full mode only).
 - **invite_pairing_real_http** — pairs two independent Helix servers over real HTTP using only the invitation flow, then exercises authentication, library isolation, playback proxy, progress sync, outage and revocation, plus the adversarial invitation regressions (full mode only).

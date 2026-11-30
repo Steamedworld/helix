@@ -20,6 +20,7 @@ import type { WatchState } from '@helix/shared'
 import type { RemoteProgressResponse } from '../api/nodes'
 import { ItemLibraryPanel } from '../components/library/ItemLibraryPanel'
 import { SourcesNotice } from '../components/library/SourcesNotice'
+import { FailoverPrompt } from '../components/library/FailoverPrompt'
 import { getViewerPreferences } from '../api/playbackEngine'
 
 
@@ -193,6 +194,7 @@ function DirectPlayer({
   onProxyError,
   onSwitchToFallback,
 }: PlayerProps) {
+  const [fatalAt, setFatalAt] = useState<number | null>(null)
   // Trusted Home (remote) playback. The stream URL may be refreshed by the parent;
   // HelixPlayer keeps the viewer's position across URL swaps. Remote sessions are
   // hub-only: watch state is tracked here and never written to the source Home.
@@ -298,15 +300,19 @@ function DirectPlayer({
   )
 
   return (
+    <>
     <HelixPlayer
       src={source.streamUrl}
       resumeChoice={initialPosition > 5 ? initialPosition : null}
       onProgress={handleProgress}
       onEnded={handleEnded}
       onRecover={remote && remote.proxyStreamUrl && onProxyError ? () => onProxyError() : undefined}
+      onFatalError={(pos) => setFatalAt(pos)}
       explanation={remote ? (remote.proxyStreamUrl ? 'Streaming from a Trusted Home, relayed privately through this Home.' : `Streaming directly from ${remote.nodeName}.`) : null}
       footer={footer}
     />
+    {fatalAt !== null && <FailoverPrompt mediaItemId={mediaItemId} positionSeconds={fatalAt} />}
+    </>
   )
 }
 

@@ -177,6 +177,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     db,
     localNodeId,
     baseUrl: baseUrl ?? null,
+    dataDir: resolvedDataDir,
   } as Parameters<typeof libraryExperienceRoutes>[1] & { prefix: string })
   // Personal experience: Home feed, watchlist, history, recommendations
   app.register(personalRoutes, {

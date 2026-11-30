@@ -138,12 +138,16 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('credential_lifecycle_real_http', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/credentialLifecycle.test.ts',
     ]))
+    // Multi-Home playback failover (Wave III): five real instances, source health, equivalence, bounded switching.
+    gates.push(runCommandGate('multi_home_playback', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/multiHomePlayback.test.ts',
+    ]))
     // Captured-log leakage: real Fastify/service/console output scanned for canary and real secrets.
     gates.push(runCommandGate('captured_log_leakage', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/logLeakage.test.ts',
     ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'captured_log_leakage']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'captured_log_leakage']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

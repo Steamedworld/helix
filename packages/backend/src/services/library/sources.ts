@@ -3,6 +3,8 @@ import type { DrizzleDB } from '../../db/client'
 import type { AuthUser } from '../../middleware/auth'
 import { canPlayLibrary, getViewableLibraryIds } from '../../lib/permissions'
 import { equivalentCopies, type UnifyRow } from './unify'
+import { compareCopies } from './equivalence'
+import { probeRemoteItem, MAX_PROBES_PER_CALL, type SourceHealth } from '../federation/sourceHealth'
 
 /**
  * Conservative source selection across Homes.
@@ -26,6 +28,13 @@ export interface SourceCopy {
   state: CopyState
   quality: string | null
   resolutionHeight: number | null
+  /**
+   * 'self' is the item asked about. A copy whose runtime or edition contradicts it ('mismatch') is
+   * listed so the viewer can see it exists, but is never chosen as a stand-in.
+   */
+  equivalence: 'self' | 'verified' | 'probable' | 'mismatch'
+  /** Present only for a live check (`?live=1`): what the source itself answered just now. */
+  health?: SourceHealth
 }
 
 export interface SourcesResult {
@@ -61,7 +70,10 @@ function stateOf(db: DrizzleDB, copy: UnifyRow, localNodeId: string): { state: C
   return { state, quality: best?.quality ?? null, height: best?.height ?? null }
 }
 
-export async function resolveSources(db: DrizzleDB, user: AuthUser, mediaItemId: string, localNodeId: string): Promise<SourcesResult | null> {
+export async function resolveSources(
+  db: DrizzleDB, user: AuthUser, mediaItemId: string, localNodeId: string,
+  opts?: { live?: { dataDir: string } },
+): Promise<SourcesResult | null> {
   const viewable = await getViewableLibraryIds(user, db)
   const copies = equivalentCopies(db, mediaItemId, viewable)
   if (copies.length === 0) return null
@@ -77,12 +89,25 @@ export async function resolveSources(db: DrizzleDB, user: AuthUser, mediaItemId:
       state: s.state,
       quality: s.quality,
       resolutionHeight: s.height,
+      equivalence: c.id === mediaItemId ? 'self' : compareCopies(db, mediaItemId, c.id).level,
     })
   }
 
   const byQuality = (a: SourceCopy, b: SourceCopy) => (b.resolutionHeight ?? 0) - (a.resolutionHeight ?? 0) || a.mediaItemId.localeCompare(b.mediaItemId)
-  const localReady = out.filter((c) => c.local && c.state === 'ready').sort(byQuality)
-  const remoteReady = out.filter((c) => !c.local && c.state === 'ready').sort(byQuality)
+  // Never substitute a different cut or edition just because the titles match.
+  const eligible = out.filter((c) => c.equivalence !== 'mismatch')
+  const localReady = eligible.filter((c) => c.local && c.state === 'ready').sort(byQuality)
+  let remoteReady = eligible.filter((c) => !c.local && c.state === 'ready').sort(byQuality)
+
+  // Live check (opt-in, bounded): ask each candidate's Home right now instead of trusting the last sync.
+  if (opts?.live && localReady.length === 0) {
+    const toProbe = remoteReady.slice(0, MAX_PROBES_PER_CALL)
+    await Promise.all(toProbe.map(async (c) => {
+      const node = copies.find((x) => x.id === c.mediaItemId)!.node_id
+      c.health = (await probeRemoteItem(db, opts.live!.dataDir, node, c.mediaItemId)).health
+    }))
+    remoteReady = remoteReady.filter((c) => c.health === undefined || c.health === 'healthy' || c.health === 'unchecked')
+  }
   const pick = localReady[0] ?? remoteReady[0] ?? null
   let reason: string
   if (pick?.local) reason = 'Playing from this Home.'
@@ -91,6 +116,8 @@ export async function resolveSources(db: DrizzleDB, user: AuthUser, mediaItemId:
     : `Streams from ${pick.home} through this Home.`
   else if (out.length === 0) reason = 'You don’t have permission to play this title.'
   else if (out.some((c) => c.state === 'unverified')) reason = 'The Home that has this title hasn’t been checked yet. Try again shortly.'
+  else if (opts?.live && out.some((c) => c.health === 'unreachable' || c.health === 'cooling_down')) reason = 'The Home that has this title could not be reached just now.'
+  else if (opts?.live && out.some((c) => c.health === 'unauthorized' || c.health === 'unavailable')) reason = 'The Home that has this title no longer shares it with you, or no longer has it.'
   else if (out.some((c) => c.state === 'offline')) reason = 'The Home that has this title is offline right now.'
   else if (out.some((c) => c.state === 'unsupported')) reason = 'The Home that has this title doesn’t allow remote playback.'
   else reason = 'No copy of this title is available right now.'
