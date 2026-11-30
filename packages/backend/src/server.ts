@@ -23,6 +23,7 @@ import { metadataCollectionRoutes, metadataItemRoutes } from './routes/metadata'
 import { tvRoutes, seasonRoutes, episodeRoutes } from './routes/tv'
 import { authRoutes } from './routes/auth'
 import { nativeAuthRoutes } from './routes/nativeAuth'
+import { downloadRoutes } from './routes/downloads'
 import { userRoutes } from './routes/users'
 import { integrationRoutes } from './routes/integrations'
 import { webhookRoutes } from './routes/webhooks'
@@ -115,6 +116,13 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1/auth',
     db,
   } as Parameters<typeof nativeAuthRoutes>[1] & { prefix: string })
+
+  // Offline download leases (native devices only)
+  app.register(downloadRoutes, {
+    prefix: '/api/v1/downloads',
+    db,
+    localNodeId,
+  } as Parameters<typeof downloadRoutes>[1] & { prefix: string })
 
   // User management routes (admin only)
   app.register(userRoutes, {

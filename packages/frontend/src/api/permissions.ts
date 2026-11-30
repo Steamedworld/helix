@@ -6,6 +6,7 @@ export interface LibraryPermission {
   user_id: string
   can_view: boolean
   can_play: boolean
+  can_download?: boolean
   created_at: string
   updated_at: string
   username: string
@@ -28,7 +29,7 @@ export function listLibraryPermissions(libraryId: string) {
 export function setLibraryPermission(
   libraryId: string,
   userId: string,
-  body: { can_view: boolean; can_play: boolean }
+  body: { can_view: boolean; can_play: boolean; can_download?: boolean }
 ) {
   return apiFetch<{ id: string }>(`/api/v1/libraries/${libraryId}/permissions/${userId}`, {
     method: 'PUT',

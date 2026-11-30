@@ -17,7 +17,7 @@ import app.helix.design.NavStyle
 /** Destinations. IDs travel in routes; credentials never do. */
 object Routes {
     const val Home = "home"; const val Library = "library"; const val Search = "search"; const val You = "you"
-    const val Details = "details/{id}/{kind}"; const val Player = "player/{id}?resume={resume}"
+    const val Downloads = "downloads"; const val Details = "details/{id}/{kind}"; const val Player = "player/{id}?resume={resume}"
     fun details(id: String, kind: String) = "details/$id/$kind"
     fun player(id: String, resume: Double? = null) = "player/$id?resume=${resume ?: -1.0}"
 }
@@ -72,6 +72,7 @@ private fun MainNav(vm: AppViewModel, ready: AppState.Ready, activity: MainActiv
                 composable(Routes.Library) { BrowseScreen(nav, layout, onSessionEnded = { vm.signOut() }) }
                 composable(Routes.Search) { SearchScreen(nav) }
                 composable(Routes.You) { YouScreen(nav, vm, ready) }
+                composable(Routes.Downloads) { DownloadsScreen(nav) }
                 composable(Routes.Details) { e -> DetailsScreen(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("kind")!!, onSessionEnded = { vm.signOut() }) }
                 composable(Routes.Player, arguments = listOf(androidx.navigation.navArgument("resume") { defaultValue = "-1.0" })) { e ->
                     val resume = e.arguments!!.getString("resume")!!.toDouble().takeIf { it >= 0 }

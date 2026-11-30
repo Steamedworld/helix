@@ -261,6 +261,7 @@ export async function libraryRoutes(
         user_id: libraryPermissions.user_id,
         can_view: libraryPermissions.can_view,
         can_play: libraryPermissions.can_play,
+        can_download: libraryPermissions.can_download,
         created_at: libraryPermissions.created_at,
         updated_at: libraryPermissions.updated_at,
         username: users.username,
@@ -276,10 +277,12 @@ export async function libraryRoutes(
   // PUT /libraries/:id/permissions/:userId — set or update permissions for a user
   app.put<{
     Params: { id: string; userId: string }
-    Body: { can_view?: boolean; can_play?: boolean }
+    Body: { can_view?: boolean; can_play?: boolean; can_download?: boolean }
   }>('/:id/permissions/:userId', { preHandler: requireAdmin }, async (req, reply) => {
     const { id: libraryId, userId } = req.params
     const { can_view = true, can_play = true } = req.body ?? {}
+    // Offline copies are never implied by playback: omitted = keep the current value (new grants: off).
+    const wantDownload = typeof req.body?.can_download === 'boolean' ? req.body.can_download : undefined
 
     const [lib] = await db.select().from(libraries).where(eq(libraries.id, libraryId))
     if (!lib) {
@@ -309,7 +312,7 @@ export async function libraryRoutes(
     if (existing) {
       await db
         .update(libraryPermissions)
-        .set({ can_view, can_play, updated_at: now })
+        .set({ can_view, can_play, ...(wantDownload === undefined ? {} : { can_download: wantDownload }), updated_at: now })
         .where(eq(libraryPermissions.id, existing.id))
     } else {
       await db.insert(libraryPermissions).values({
@@ -318,6 +321,7 @@ export async function libraryRoutes(
         user_id: userId,
         can_view,
         can_play,
+        can_download: wantDownload ?? false,
         created_at: now,
         updated_at: now,
       })

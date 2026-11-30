@@ -211,6 +211,13 @@
       "when": 1750636800000,
       "tag": "0029_watch_state_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1750723200000,
+      "tag": "0030_offline_downloads",
+      "breakpoints": true
     }
   ]
 }

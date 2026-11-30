@@ -1,0 +1,63 @@
+package app.helix.mobile
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import app.helix.android.*
+import app.helix.design.HelixA11y
+import app.helix.design.HelixSpacing
+import app.helix.offline.Choice
+import app.helix.offline.DownloadStatus
+
+/** The member's offline library: available titles, active/paused/failed downloads, storage use, removal. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadsScreen(nav: NavHostController) {
+    val hub = Helix.container.offline
+    val items by hub.items.collectAsState(); val conflicts by hub.conflicts.collectAsState()
+    val ready = items.filter { it.status == DownloadStatus.COMPLETED }; val busy = items.filter { it.status != DownloadStatus.COMPLETED }
+    Scaffold(containerColor = HelixPalette.Bg0, topBar = { TopAppBar(title = { Text("Downloads") }, navigationIcon = { TextButton({ nav.popBackStack() }) { Text("Back") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = HelixPalette.Bg0)) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(HelixSpacing.S4.dp), verticalArrangement = Arrangement.spacedBy(HelixSpacing.S4.dp)) {
+            item {
+                val used = items.sumOf { if (it.status == DownloadStatus.COMPLETED) it.sizeBytes else it.bytesDownloaded }
+                Text("Using ${used.mb()} on this device" + (hub.limitBytes?.let { " of ${it.mb()}" } ?: ""), color = HelixPalette.Ink2)
+                Text("Downloads are private to this app and this household member. Your Home can end an authorization; this device finds out when it next connects.", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
+            }
+            conflicts.forEach { c ->
+                item(key = "c-${c.mediaItemId}") {
+                    Card(colors = CardDefaults.cardColors(containerColor = HelixPalette.Bg2)) {
+                        Column(Modifier.padding(HelixSpacing.S3.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Progress changed elsewhere", style = MaterialTheme.typography.titleMedium)
+                            Text("Offline you reached ${formatTime((c.device.positionSeconds * 1000).toLong())}; your Home has ${formatTime((c.home.position_seconds * 1000).toLong())}. Which place should be kept?", color = HelixPalette.Ink2)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton({ hub.resolveConflict(c, Choice.KEEP_HOME) }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text("Keep the Home's") }
+                                Button({ hub.resolveConflict(c, Choice.USE_THIS_DEVICE) }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text("Use this device's") }
+                            }
+                        }
+                    }
+                }
+            }
+            if (busy.isNotEmpty()) { item { Text("In progress", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }; items(busy, key = { it.localId }) { DownloadStatusRow(it, hub) } }
+            item { Text("Available offline", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }
+            if (ready.isEmpty()) item { Text("Nothing downloaded yet. Open a movie and choose Download.", color = HelixPalette.Ink3) }
+            items(ready, key = { it.localId }) { r ->
+                Card(colors = CardDefaults.cardColors(containerColor = HelixPalette.Bg2), onClick = { nav.navigate(Routes.player(r.mediaItemId, null)) }) {
+                    Row(Modifier.fillMaxWidth().padding(HelixSpacing.S3.dp).heightIn(min = HelixA11y.MinTouchTargetDp.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, style = MaterialTheme.typography.titleMedium)
+                            Text(if (hub.expired(r.mediaItemId)) "Reconnect to renew · ${r.sizeBytes.mb()}" else "Downloaded · ${r.sizeBytes.mb()}", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton({ hub.remove(r.localId) }) { Text("Remove") }
+                    }
+                }
+            }
+        }
+    }
+}

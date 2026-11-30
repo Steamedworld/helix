@@ -57,6 +57,7 @@ private fun DetailsBody(nav: NavHostController, vm: DetailsViewModel, d: Details
         val note = d.note
         if (note != null) item { Text(note, color = HelixPalette.Warn, style = MaterialTheme.typography.bodyMedium) }
         if (d.card != null) item { PlayActions(nav, vm, d, id) }
+        if (d.card != null && d.show == null) item { DownloadControl(id, title) }
         item { OutlinedButton({ vm.toggleWatchlist() }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) {
             Icon(if (d.onWatchlist) Icons.Filled.Check else Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(if (d.onWatchlist) "On your watchlist" else "Add to watchlist") } }
         if (!overview.isNullOrBlank()) item { Text(overview, style = MaterialTheme.typography.bodyLarge, color = HelixPalette.Ink2) }
@@ -113,3 +114,56 @@ private fun EpisodeRow(nav: NavHostController, vm: DetailsViewModel, ep: Episode
         }
     }
 }
+
+/** Download / downloaded / progress for one title. Download permission is the Home owner's decision; refusals are explained. */
+@Composable
+private fun DownloadControl(id: String, title: String) {
+    val hub = Helix.container.offline
+    val items by hub.items.collectAsState()
+    val rec = items.firstOrNull { it.mediaItemId == id }
+    Column(verticalArrangement = Arrangement.spacedBy(HelixSpacing.S2.dp)) {
+        when {
+            rec == null -> OutlinedButton({ hub.download(id, title) }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(8.dp)); Text("Download to watch offline") }
+            rec.status == app.helix.offline.DownloadStatus.COMPLETED -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.DownloadDone, null, tint = HelixPalette.Ok); Text(if (hub.expired(id)) "Downloaded · reconnect to renew" else "Downloaded · plays without a connection", color = HelixPalette.Ink2)
+                TextButton({ hub.remove(rec.localId) }) { Text("Remove") }
+            }
+            else -> DownloadStatusRow(rec, hub)
+        }
+    }
+}
+
+@Composable
+internal fun DownloadStatusRow(rec: app.helix.offline.DownloadRecord, hub: OfflineHub) {
+    val s = rec.status
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("${rec.title} · " + statusText(rec), color = if (s == app.helix.offline.DownloadStatus.FAILED) HelixPalette.Bad else HelixPalette.Ink2, style = MaterialTheme.typography.bodyMedium)
+        if (rec.sizeBytes > 0 && s != app.helix.offline.DownloadStatus.FAILED) LinearProgressIndicator(progress = { (rec.bytesDownloaded.toFloat() / rec.sizeBytes).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (s) {
+                app.helix.offline.DownloadStatus.PAUSED -> TextButton({ hub.resume(rec.localId) }) { Text("Resume") }
+                app.helix.offline.DownloadStatus.FAILED -> if (rec.reason != app.helix.offline.Reason.NOT_AUTHORIZED) TextButton({ hub.resume(rec.localId) }) { Text("Retry") }
+                else -> TextButton({ hub.pause(rec.localId) }) { Text("Pause") }
+            }
+            TextButton({ hub.remove(rec.localId) }) { Text(if (s == app.helix.offline.DownloadStatus.COMPLETED) "Remove" else "Cancel") }
+        }
+    }
+}
+
+internal fun statusText(r: app.helix.offline.DownloadRecord): String = when (r.status) {
+    app.helix.offline.DownloadStatus.QUEUED -> "Waiting"
+    app.helix.offline.DownloadStatus.AUTHORIZING -> "Asking your Home"
+    app.helix.offline.DownloadStatus.DOWNLOADING -> "Downloading ${r.bytesDownloaded.mb()} of ${r.sizeBytes.mb()}"
+    app.helix.offline.DownloadStatus.VERIFYING -> "Checking the copy"
+    app.helix.offline.DownloadStatus.COMPLETED -> "Ready · ${r.sizeBytes.mb()}"
+    app.helix.offline.DownloadStatus.PAUSED -> if (r.reason == app.helix.offline.Reason.WAITING_FOR_NETWORK) "Paused: waiting for a connection" else if (r.reason == app.helix.offline.Reason.SIGNED_OUT) "Paused: sign in again" else "Paused"
+    app.helix.offline.DownloadStatus.FAILED -> when (r.reason) {
+        app.helix.offline.Reason.NOT_AUTHORIZED -> "Your Home doesn't allow downloading this. Ask the Home owner."
+        app.helix.offline.Reason.NO_SPACE -> "Not enough free space on this device"
+        app.helix.offline.Reason.OVER_LIMIT -> "Over your download storage limit"
+        app.helix.offline.Reason.AUTHORIZATION_EXPIRED -> "Authorization expired. Retry while connected."
+        app.helix.offline.Reason.CORRUPT -> "The copy didn't verify. Retry."
+        else -> "Failed"
+    }
+}
+internal fun Long.mb(): String = if (this >= 1_073_741_824L) "%.1f GB".format(this / 1_073_741_824.0) else "%d MB".format(this / 1_048_576)

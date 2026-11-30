@@ -117,6 +117,9 @@ class HelixHttp(
         return rb.build()
     }
 
+    /** Resolve a Home-relative path for a raw (non-JSON) transfer such as an offline download. */
+    fun urlFor(path: String): HttpUrl = url(path)
+
     /** A fully-read response. The body is read inside the call so coroutine cancellation aborts a slow body too. */
     private class Raw(val code: Int, val text: String, val retryAfter: Long?)
 
@@ -159,12 +162,12 @@ class HelixHttp(
         return when {
             env?.code == "session_ended" -> ApiException.SessionEnded()
             status == 401 -> ApiException.Unauthorized(msg)
-            status == 403 -> ApiException.Forbidden(msg)
+            status == 403 -> ApiException.Forbidden(msg, env?.code)
             status == 404 -> ApiException.NotFound(msg)
             status == 409 -> ApiException.Conflict(env?.code, msg, text.take(8_000))
             status == 429 -> ApiException.RateLimited(retryAfter)
             status >= 500 -> ApiException.Server(status, msg)
-            else -> ApiException.Client(status, msg)
+            else -> ApiException.Client(status, msg, env?.code)
         }
     }
 

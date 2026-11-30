@@ -27,6 +27,7 @@ fun YouScreen(nav: NavHostController, app: AppViewModel, ready: AppState.Ready) 
             Text(ready.homeUrl.removeSuffix("/"), color = HelixPalette.Ink3, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(HelixSpacing.S3.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(HelixSpacing.S2.dp)) {
+                OutlinedButton({ nav.navigate(Routes.Downloads) }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text("Downloads") }
                 OutlinedButton({ app.addMember() }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text("Switch member") }
                 OutlinedButton({ app.signOut() }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text("Sign out") }
             }

@@ -356,6 +356,8 @@ export const libraryPermissions = sqliteTable('library_permissions', {
   user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   can_view: integer('can_view', { mode: 'boolean' }).notNull().default(true),
   can_play: integer('can_play', { mode: 'boolean' }).notNull().default(true),
+  /** Wave V: durable offline copies. Independent of can_play and OFF unless an admin grants it. */
+  can_download: integer('can_download', { mode: 'boolean' }).notNull().default(false),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
 }, (t) => ({
@@ -557,4 +559,27 @@ export const remoteWatchProgress = sqliteTable('remote_watch_progress', {
   unique_viewer_media: uniqueIndex('idx_remote_progress_unique').on(t.source_node_id, t.remote_viewer_hash, t.media_item_id),
   idx_node: index('idx_remote_progress_node').on(t.source_node_id),
   idx_media: index('idx_remote_progress_media').on(t.media_item_id, t.source_node_id),
+}))
+
+/** Wave V: a time-limited authorization for one device to hold one offline copy of one file. */
+export const downloadLeases = sqliteTable('download_leases', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  device_session_id: text('device_session_id').notNull().references(() => deviceSessions.id, { onDelete: 'cascade' }),
+  media_item_id: text('media_item_id').notNull(),
+  media_file_id: text('media_file_id').notNull(),
+  library_id: text('library_id').notNull(),
+  quality: text('quality').notNull(),
+  size_bytes: integer('size_bytes').notNull(),
+  sha256: text('sha256').notNull(),
+  issued_at: integer('issued_at').notNull(),
+  expires_at: integer('expires_at').notNull(),
+  max_expires_at: integer('max_expires_at').notNull(),
+  renewed_at: integer('renewed_at'),
+  last_download_at: integer('last_download_at'),
+  revoked_at: integer('revoked_at'),
+  revoked_reason: text('revoked_reason'),
+}, (t) => ({
+  idx_device: index('download_leases_device_idx').on(t.device_session_id),
+  idx_user: index('download_leases_user_idx').on(t.user_id),
 }))

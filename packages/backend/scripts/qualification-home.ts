@@ -13,7 +13,7 @@ import { createDb } from '../src/db/client'
 import { runMigrations } from '../src/db/migrate'
 import { bootstrap } from '../src/bootstrap'
 import { buildServer } from '../src/server'
-import { users, libraries } from '../src/db/schema'
+import { users, libraries, libraryPermissions } from '../src/db/schema'
 import { eq } from 'drizzle-orm'
 import { scanLibrary } from '../src/services/scanner'
 import { createLocalLibrary, grant, makeMp4, makeMultiTrackMkv } from '../tests/helpers/fixtures'
@@ -52,6 +52,9 @@ async function main() {
   }
   const rows = await db.select().from(users)
   for (const u of rows.filter((r) => r.role !== 'admin')) for (const id of [movies, tv]) await grant(db, id, u.id)
+  // Only qalice may keep offline copies of the movies library (qbob has play only): exercises the download permission split.
+  const qalice = rows.find((r) => r.username === 'qalice')!
+  await db.update(libraryPermissions).set({ can_download: true }).where(eq(libraryPermissions.user_id, qalice.id))
   await app.listen({ port, host: '127.0.0.1' })
   console.log(JSON.stringify({ url, admin, user: 'qalice', other: 'qbob', password }))
   const stop = async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); process.exit(0) }

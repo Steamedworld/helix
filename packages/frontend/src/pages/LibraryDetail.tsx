@@ -120,9 +120,9 @@ export function LibraryDetail() {
     setPermSaving(false)
   }
 
-  async function handleUpdatePermission(userId: string, can_view: boolean, can_play: boolean) {
+  async function handleUpdatePermission(userId: string, can_view: boolean, can_play: boolean, can_download?: boolean) {
     if (!id) return
-    await setLibraryPermission(id, userId, { can_view, can_play })
+    await setLibraryPermission(id, userId, { can_view, can_play, ...(can_download === undefined ? {} : { can_download }) })
     await loadPermissions()
   }
 
@@ -268,6 +268,14 @@ export function LibraryDetail() {
                       onChange={(e) => handleUpdatePermission(perm.user_id, perm.can_view, e.target.checked)}
                     />
                     Play
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Lets this person's apps keep offline copies. Off by default; separate from Play.">
+                    <input
+                      type="checkbox"
+                      checked={perm.can_download === true}
+                      onChange={(e) => handleUpdatePermission(perm.user_id, perm.can_view, perm.can_play, e.target.checked)}
+                    />
+                    Download
                   </label>
                   <button
                     onClick={() => handleRevokePermission(perm.user_id)}

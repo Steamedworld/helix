@@ -22,7 +22,11 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
     private val controller = PlaybackController(
         container.api()!!, engine, { DeviceProfile.build(app) }, viewModelScope,
     )
-    val state: StateFlow<PlaybackState> = controller.state
+    /** Non-null when a verified, in-date downloaded copy exists: playback then needs no connection to the Home. */
+    private val offlineCopy = container.offline.playableFile(itemId)
+    val isOffline: Boolean get() = offlineCopy != null
+    private val offlineState = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
+    val state: StateFlow<PlaybackState> = if (offlineCopy != null) offlineState else controller.state
     /** Non-null when another device moved this title's progress; the viewer picks whose place to keep. */
     val conflict = controller.progressConflict
     fun adoptOtherDevice() = controller.adoptRemoteProgress()
@@ -37,6 +41,7 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
 
     fun begin() {
         if (started) return; started = true
+        offlineCopy?.let { (file, rec) -> beginOffline(file, rec); return }
         viewModelScope.launch {
             runCatching { container.api()!!.item(itemId) }.getOrNull()?.let { d -> title.value = d.title }
             controller.start(itemId, resume)
@@ -45,9 +50,51 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
         poll = viewModelScope.launch { while (isActive) { positionMs.value = controller.currentPositionMs(); delay(500) } }
     }
 
-    fun playPause() { if (engine.player.isPlaying) controller.pause() else controller.play() }
-    fun seekTo(ms: Long) = controller.seekTo(ms)
-    fun seekBy(deltaMs: Long) = controller.seekTo((controller.currentPositionMs() + deltaMs).coerceAtLeast(0))
+    private var offlineBase: Int? = null
+    private var offlineReset = false
+    private var lastRecordMs = -1L
+    private var ended = false
+
+    /** Plays the local file. Progress goes to the local queue (per member) and is reconciled with the Home on reconnect. */
+    private fun beginOffline(file: java.io.File, rec: app.helix.offline.DownloadRecord) {
+        title.value = rec.title
+        offlineBase = rec.baseRevision
+        val recorder = container.offline.progressRecorder()
+        val uid = (container.manager()?.state?.value as? app.helix.auth.AuthState.SignedIn)?.user?.id ?: return
+        offlineReset = resume == 0.0
+        offlineState.value = PlaybackState.Preparing
+        engine.listener = { e ->
+            when (e) {
+                is app.helix.playback.EngineEvent.IsPlaying, app.helix.playback.EngineEvent.Ready -> offlineState.value = PlaybackState.Active(engine.player.isPlaying, false, engine.positionMs, engine.durationMs)
+                app.helix.playback.EngineEvent.Buffering -> offlineState.value = PlaybackState.Active(engine.player.isPlaying, true, engine.positionMs, engine.durationMs)
+                app.helix.playback.EngineEvent.Ended -> { ended = true; offlineState.value = PlaybackState.Ended }
+                is app.helix.playback.EngineEvent.Error -> offlineState.value = PlaybackState.Failed("error", "This downloaded copy could not be played.", false)
+            }
+        }
+        poll = viewModelScope.launch {
+            // Online with a downloaded copy: refresh the baseline and resume from the Home's saved place. Offline: from the last local place.
+            val home = withTimeoutOrNull(1_500) { runCatching { container.api()?.watchState(itemId) }.getOrNull() }
+            if (home != null) offlineBase = home.revision
+            val local = container.offline.localProgress(uid, itemId)
+            val startSec = resume?.takeIf { it >= 0 } ?: local?.positionSeconds ?: home?.takeIf { !it.completed }?.position_seconds ?: 0.0
+            engine.prepare(android.net.Uri.fromFile(file).toString(), (startSec * 1000).toLong(), null, false); engine.play()
+            while (isActive) {
+                positionMs.value = engine.positionMs
+                val p = engine.positionMs
+                if (kotlin.math.abs(p - lastRecordMs) >= 5_000 && engine.durationMs > 0) {
+                    lastRecordMs = p
+                    recorder.record(uid, itemId, p / 1000.0, engine.durationMs / 1000.0, false, offlineBase, offlineReset)
+                }
+                delay(500)
+            }
+        }
+        offlineRecorder = { completed -> recorder.record(uid, itemId, engine.positionMs / 1000.0, engine.durationMs.takeIf { it > 0 }?.div(1000.0), completed || ended, offlineBase, offlineReset) }
+    }
+    private var offlineRecorder: ((Boolean) -> Unit)? = null
+
+    fun playPause() { if (engine.player.isPlaying) { if (isOffline) engine.pause() else controller.pause() } else { if (isOffline) engine.play() else controller.play() } }
+    fun seekTo(ms: Long) = if (isOffline) engine.seekTo(ms) else controller.seekTo(ms)
+    fun seekBy(deltaMs: Long) = seekTo((if (isOffline) engine.positionMs else controller.currentPositionMs()).plus(deltaMs).coerceAtLeast(0))
     fun selectAudio(i: Int) = controller.selectAudio(i)
     fun selectSubtitle(t: TrackOption?) = controller.selectSubtitle(t?.let { controller.trackUrl(it) }, t?.id)
     fun retry() = viewModelScope.launch { controller.retry() }
@@ -55,12 +102,12 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
     fun isPlaying() = engine.player.isPlaying
 
     /** Persist the confirmed position and stop. Called when the user leaves the player. */
-    suspend fun finish() { controller.stop() }
+    suspend fun finish() { if (isOffline) offlineRecorder?.invoke(false) else controller.stop() }
 
     override fun onCleared() {
         poll?.cancel()
         // Best-effort final save outside the (cancelled) viewModelScope.
-        runBlocking(Dispatchers.IO) { withTimeoutOrNull(2_000) { controller.stop() } }
+        if (isOffline) offlineRecorder?.invoke(false) else runBlocking(Dispatchers.IO) { withTimeoutOrNull(2_000) { controller.stop() } }
         session.release(); controller.release()
     }
 }

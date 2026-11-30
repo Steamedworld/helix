@@ -53,6 +53,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun restore() {
         val m = c.manager() ?: run { _state.value = AppState.NeedsHome; return }
         val s = m.restore()
+        if (s is AuthState.SignedIn) c.offline.start()
         _state.value = if (s is AuthState.SignedIn) AppState.Ready(s.user, s.homeUrl) else AppState.NeedsSignIn(m.baseUrl.toString(), m.members())
         watch()
     }
@@ -99,8 +100,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = AppState.NeedsSignIn(m.baseUrl.toString(), m.members())
     }
 
-    fun signOut() = viewModelScope.launch { c.manager()?.logout(); restore() }
-    fun forgetHome() = viewModelScope.launch { c.manager()?.logout(); c.store.clear(); c.homeUrl = null; _state.value = AppState.NeedsHome }
+    fun signOut() = viewModelScope.launch {
+        val uid = (c.manager()?.state?.value as? AuthState.SignedIn)?.user?.id
+        c.manager()?.logout(); c.offline.onSignOut(uid); restore()
+    }
+    fun forgetHome() = viewModelScope.launch { val uid = (c.manager()?.state?.value as? AuthState.SignedIn)?.user?.id; c.manager()?.logout(); c.offline.onSignOut(uid); c.store.clear(); c.homeUrl = null; _state.value = AppState.NeedsHome }
     fun clearError() { _error.value = null }
 
     private val _pairing = MutableStateFlow<PairingUi>(PairingUi.Idle); val pairing: StateFlow<PairingUi> = _pairing

@@ -17,7 +17,7 @@ dependencyResolutionManagement {
 }
 
 // Platform-independent client foundation: pure Kotlin/JVM so it is unit-testable without an Android SDK.
-include(":core-model", ":core-network", ":core-auth", ":core-design", ":core-data", ":core-playback")
+include(":core-model", ":core-network", ":core-auth", ":core-design", ":core-data", ":core-playback", ":core-offline")
 
 // Android modules need the Android SDK (ANDROID_HOME) and Google's Maven repository: build with -PwithAndroid.
 if (providers.gradleProperty("withAndroid").isPresent) {

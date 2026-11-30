@@ -43,6 +43,8 @@ class AppContainer(
 
     fun api(): HelixApi? = manager()?.let { HelixApi(it.http) }
 
+    val offline: OfflineHub by lazy { OfflineHub(context, this) }
+
     fun deviceInfo() = DeviceInfo("${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }, platform.wire)
 }
 

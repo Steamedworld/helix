@@ -37,7 +37,7 @@ interface RangeResult {
   end: number
 }
 
-function parseRange(
+export function parseRange(
   rangeHeader: string,
   fileSize: number
 ): RangeResult | null {

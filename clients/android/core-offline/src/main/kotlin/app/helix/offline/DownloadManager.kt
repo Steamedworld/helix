@@ -1,0 +1,204 @@
+package app.helix.offline
+
+import app.helix.network.ApiException
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
+
+/** Free-space source; replaced by StatFs on Android and by a fake in tests. */
+fun interface FreeSpace { fun usableBytes(dir: File): Long }
+
+/**
+ * Persistent download queue for ONE household member on ONE Home.
+ *
+ * Guarantees:
+ *  - files live only under [root] (the app's private directory); nothing outside it is ever created or deleted;
+ *  - state is written to [store] at every transition, so after a crash/process death [recover] resumes the queue;
+ *  - a copy is playable only after its size and SHA-256 match what the Home authorized;
+ *  - a disconnected device can't learn of revocation: on reconnect [syncLeases] deletes copies whose authorization the
+ *    Home ended, and [playable] refuses copies whose lease has expired. Neither is DRM — the device owner controls the OS.
+ */
+class DownloadManager(
+    private val profileId: String,
+    private val homeUrl: String,
+    private val root: File,
+    private val store: DownloadStore,
+    private val api: LeaseApi,
+    private val transport: DownloadTransport,
+    private val policy: StoragePolicy = StoragePolicy(),
+    private val freeSpace: FreeSpace = FreeSpace { it.usableSpace },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val dir = File(root, profileId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "_" })
+    private val stops = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    private fun part(r: DownloadRecord) = File(dir, "${r.localId}.part")
+    private fun bin(r: DownloadRecord) = File(dir, "${r.localId}.bin")
+    private fun inside(f: File) = f.canonicalPath.startsWith(root.canonicalPath + File.separator)
+    private fun deleteFiles(r: DownloadRecord) { listOf(part(r), bin(r)).forEach { if (inside(it)) it.delete() } }
+    private fun save(r: DownloadRecord): DownloadRecord { store.put(r); return r }
+
+    fun list(): List<DownloadRecord> = store.list(profileId).sortedBy { it.createdAt }
+    fun get(localId: String) = store.get(profileId, localId)
+
+    /** Bytes held (completed + partial) by this member's copies. */
+    fun usedBytes(): Long = list().sumOf { if (it.status == DownloadStatus.COMPLETED) it.sizeBytes else it.bytesDownloaded }
+
+    /** Queue a title. One live copy per title: asking again returns the existing record. */
+    fun enqueue(mediaItemId: String, title: String, baseRevision: Int? = null): DownloadRecord {
+        list().firstOrNull { it.mediaItemId == mediaItemId && it.status != DownloadStatus.FAILED }?.let { return it }
+        list().firstOrNull { it.mediaItemId == mediaItemId }?.let { deleteFiles(it); store.remove(profileId, it.localId) }
+        return save(DownloadRecord(UUID.randomUUID().toString(), profileId, homeUrl, mediaItemId, title, createdAt = clock(), baseRevision = baseRevision))
+    }
+
+    fun pause(localId: String) { stops[localId] = true; get(localId)?.takeIf { it.status in ACTIVE }?.let { save(it.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED)) } }
+    fun resume(localId: String) { stops.remove(localId); get(localId)?.takeIf { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED && it.reason != Reason.NOT_AUTHORIZED }?.let { save(it.copy(status = DownloadStatus.QUEUED, reason = null, attempts = if (it.status == DownloadStatus.FAILED) 0 else it.attempts)) } }
+    fun retry(localId: String) = resume(localId)
+
+    /** Cancel an unfinished download: partial data is deleted and the lease released (best effort). */
+    suspend fun cancel(localId: String) = remove(localId)
+
+    /** Delete a copy (finished or not), free its space and tell the Home the lease is no longer needed. */
+    suspend fun remove(localId: String) {
+        val r = get(localId) ?: return
+        stops[localId] = true
+        deleteFiles(r); store.remove(profileId, localId)
+        r.leaseId?.let { try { api.release(it) } catch (_: Exception) { /* offline: the lease simply expires */ } }
+        stops.remove(localId)
+    }
+
+    /** After a crash / restart: anything mid-flight goes back to the queue, orphaned partial files are removed. */
+    fun recover() {
+        val known = list()
+        known.filter { it.status in ACTIVE }.forEach { save(it.copy(status = DownloadStatus.QUEUED, reason = null)) }
+        known.filter { it.status == DownloadStatus.COMPLETED && !bin(it).isFile }.forEach { save(it.copy(status = DownloadStatus.FAILED, reason = Reason.FILE_MISSING)) }
+        val live = known.map { it.localId }.toSet()
+        dir.listFiles()?.filter { (it.name.endsWith(".part") || it.name.endsWith(".bin")) && it.name.substringBeforeLast('.') !in live }?.forEach { if (inside(it)) it.delete() }
+    }
+
+    /** Process queued downloads one after another. Returns when the queue is empty or nothing can progress. */
+    suspend fun runQueue() {
+        while (true) {
+            val next = list().firstOrNull { it.status == DownloadStatus.QUEUED } ?: return
+            process(next)
+        }
+    }
+
+    private suspend fun process(start: DownloadRecord) {
+        var r = save(start.copy(status = DownloadStatus.AUTHORIZING, reason = null))
+        try {
+            if (r.leaseId == null || r.fileUrl == null || (r.expiresAt ?: 0) <= clock()) {
+                val lease = api.authorize(r.mediaItemId)
+                // The size is known only now: check storage before a single byte is requested.
+                val reasonNoRoom = noRoomReason(lease.sizeBytes, existing = part(r).takeIf { it.isFile }?.length() ?: 0)
+                if (reasonNoRoom != null) { runCatching { api.release(lease.leaseId) }; save(r.copy(status = DownloadStatus.FAILED, reason = reasonNoRoom)); return }
+                if (r.sha256 != null && r.sha256 != lease.sha256) { deleteFiles(r); r = r.copy(bytesDownloaded = 0) } // the file changed on the Home
+                r = save(r.copy(leaseId = lease.leaseId, fileUrl = lease.fileUrl ?: "/api/v1/downloads/${lease.leaseId}/file", sizeBytes = lease.sizeBytes, sha256 = lease.sha256,
+                    expiresAt = lease.expiresAt, maxExpiresAt = lease.maxExpiresAt))
+            }
+            dir.mkdirs()
+            r = save(r.copy(status = DownloadStatus.DOWNLOADING, bytesDownloaded = part(r).takeIf { it.isFile }?.length() ?: 0))
+            var lastSaved = r.bytesDownloaded; var counted = r.bytesDownloaded
+            val done = transport.fetch(r.fileUrl!!, part(r), r.sizeBytes, { stops[r.localId] == true }) { n ->
+                counted += n
+                if (counted - lastSaved >= 1_048_576) { lastSaved = counted; store.put(r.copy(bytesDownloaded = counted)) }
+            }
+            val current = get(r.localId) ?: return                           // removed while downloading
+            if (!done) { if (current.status == DownloadStatus.DOWNLOADING) save(current.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED, bytesDownloaded = part(r).length())); return }
+            finish(current)
+        } catch (e: CancellationException) { throw e
+        } catch (e: ApiException) { handleApiFailure(r, e)
+        } catch (e: IOException) {
+            save(r.copy(status = DownloadStatus.FAILED, reason = if (e.message?.contains("space", true) == true) Reason.NO_SPACE else Reason.WAITING_FOR_NETWORK, bytesDownloaded = part(r).takeIf { it.isFile }?.length() ?: 0))
+        }
+    }
+
+    private fun noRoomReason(size: Long, existing: Long): String? {
+        val need = (size - existing).coerceAtLeast(0)
+        policy.maxTotalBytes?.let { if (usedBytes() - existing + size > it) return Reason.OVER_LIMIT }
+        dir.mkdirs()
+        if (freeSpace.usableBytes(dir) - need < policy.reserveFreeBytes) return Reason.NO_SPACE
+        return null
+    }
+
+    private fun finish(r: DownloadRecord) {
+        save(r.copy(status = DownloadStatus.VERIFYING, bytesDownloaded = r.sizeBytes))
+        val p = part(r)
+        val ok = p.isFile && p.length() == r.sizeBytes && sha256(p) == r.sha256
+        if (!ok) {
+            p.delete()
+            save(r.copy(status = if (r.attempts + 1 >= policy.maxAttempts) DownloadStatus.FAILED else DownloadStatus.QUEUED, reason = Reason.CORRUPT, attempts = r.attempts + 1, bytesDownloaded = 0))
+            return
+        }
+        java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        save(r.copy(status = DownloadStatus.COMPLETED, reason = null, completedAt = clock(), bytesDownloaded = r.sizeBytes))
+    }
+
+    private suspend fun handleApiFailure(r: DownloadRecord, e: ApiException) {
+        val p = part(r).takeIf { it.isFile }?.length() ?: 0
+        when (e) {
+            is ApiException.Offline, is ApiException.Timeout, is ApiException.RateLimited, is ApiException.Server ->
+                save(r.copy(status = DownloadStatus.PAUSED, reason = Reason.WAITING_FOR_NETWORK, bytesDownloaded = p))
+            is ApiException.SessionEnded, is ApiException.Unauthorized -> save(r.copy(status = DownloadStatus.PAUSED, reason = Reason.SIGNED_OUT, bytesDownloaded = p))
+            is ApiException.Client -> if (e.status == 410 || e.code == "lease_expired") {
+                // Expired mid-queue: renew once, else the user must re-authorize.
+                val renewed = r.leaseId?.let { runCatching { api.renew(it) }.getOrNull() }
+                if (renewed != null) save(r.copy(status = DownloadStatus.QUEUED, expiresAt = renewed.expiresAt, bytesDownloaded = p))
+                else save(r.copy(status = DownloadStatus.FAILED, reason = Reason.AUTHORIZATION_EXPIRED, bytesDownloaded = p))
+            } else save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NOT_AUTHORIZED))
+            is ApiException.Forbidden, is ApiException.NotFound -> { deleteFiles(r); save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NOT_AUTHORIZED, bytesDownloaded = 0)) }
+            else -> save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NOT_AUTHORIZED))
+        }
+    }
+
+    /**
+     * True when this copy may be played right now WITHOUT contacting the Home: finished, intact on disk, and within
+     * its authorization window. An expired copy stays on disk (so renewing does not re-download) but will not play.
+     */
+    fun playable(r: DownloadRecord): Boolean =
+        r.status == DownloadStatus.COMPLETED && bin(r).let { it.isFile && it.length() == r.sizeBytes } && (r.expiresAt ?: 0) > clock()
+
+    fun fileFor(r: DownloadRecord): File? = if (playable(r)) bin(r) else null
+    fun isExpired(r: DownloadRecord) = r.status == DownloadStatus.COMPLETED && (r.expiresAt ?: 0) <= clock()
+
+    /**
+     * Reconnected: renew leases nearing expiry and honour what the Home says. A lease the Home has ended (device revoked,
+     * permission withdrawn, released elsewhere) removes the local copy; an expired-but-still-allowed lease is renewed.
+     */
+    suspend fun syncLeases(renewWithinMs: Long = 3L * 24 * 3600 * 1000): SyncReport {
+        var renewed = 0; var removed = 0; var offline = false
+        for (r in list().filter { it.status == DownloadStatus.COMPLETED && it.leaseId != null }) {
+            if ((r.expiresAt ?: 0) - clock() > renewWithinMs) continue
+            try {
+                val l = api.renew(r.leaseId!!); save(r.copy(expiresAt = l.expiresAt, maxExpiresAt = l.maxExpiresAt)); renewed++
+            } catch (e: ApiException.Offline) { offline = true; break }
+            catch (e: ApiException.Timeout) { offline = true; break }
+            catch (e: ApiException.SessionEnded) { break }
+            catch (e: ApiException) {
+                // 403 revoked / permission gone, 404 unknown, 410 beyond the absolute ceiling: the Home no longer authorizes this copy.
+                if (e is ApiException.Forbidden || e is ApiException.NotFound || (e is ApiException.Client && e.status == 410)) { deleteFiles(r); store.remove(profileId, r.localId); removed++ }
+            }
+        }
+        return SyncReport(renewed, removed, offline)
+    }
+
+    /** Sign-out: by default every offline copy of this member is deleted and its leases released (best effort). */
+    suspend fun signOut(policyChoice: SignOutPolicy = SignOutPolicy.DELETE_DOWNLOADS) {
+        if (policyChoice == SignOutPolicy.KEEP_DOWNLOADS) return
+        for (r in list()) remove(r.localId)
+        dir.takeIf { it.isDirectory && inside(it) }?.deleteRecursively()
+        store.removeProfile(profileId)
+    }
+
+    private fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { s -> val b = ByteArray(64 * 1024); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object { private val ACTIVE = setOf(DownloadStatus.QUEUED, DownloadStatus.AUTHORIZING, DownloadStatus.DOWNLOADING, DownloadStatus.VERIFYING) }
+}
+
+data class SyncReport(val renewed: Int, val removed: Int, val offline: Boolean)
