@@ -24,7 +24,7 @@ afterAll(async () => { await app.close(); rmSync(dir, { recursive: true, force: 
 
 const PUBLIC = new Set([
   'GET /api/v1/health', 'GET /api/v1/config', 'POST /api/v1/webhooks/:integrationId/:token', 'GET /api/v1/auth/status', 'POST /api/v1/auth/setup', 'POST /api/v1/auth/login',
-  'POST /api/v1/auth/native/login', 'POST /api/v1/auth/native/refresh', 'GET /api/v1/auth/native/capabilities',
+  'POST /api/v1/auth/native/login', 'POST /api/v1/auth/native/refresh', 'GET /api/v1/auth/native/capabilities', 'POST /api/v1/auth/pair/start', 'POST /api/v1/auth/pair/poll',
   'POST /api/v1/federation/invites/consume', 'POST /api/v1/federation/invites/verify',
 ])
 

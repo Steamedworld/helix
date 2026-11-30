@@ -73,6 +73,43 @@ class SessionManager(
         }
     }
 
+    /** TV pairing step 1: ask the Home for a short-lived code to display. No credentials are involved. */
+    suspend fun startPairing(device: DeviceInfo): PairingTicket {
+        capabilities()
+        val body = HelixJson.encodeToString(PairStartRequest.serializer(), PairStartRequest(device))
+        return plain.post("api/v1/auth/pair/start", body, PairingTicket.serializer(), authenticated = false)
+    }
+
+    /**
+     * TV pairing step 2: wait for a household member to approve the code on another device. On approval the
+     * issued device session is stored exactly like a password sign-in. Cancelling the coroutine stops polling.
+     */
+    suspend fun awaitPairing(ticket: PairingTicket, sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }): PairingOutcome {
+        val interval = (ticket.pollIntervalSeconds.coerceIn(2, 30)) * 1000L
+        while (true) {
+            if (clock() >= ticket.expiresAt + 5_000) return PairingOutcome.Expired
+            val body = HelixJson.encodeToString(PairPollRequest.serializer(), PairPollRequest(ticket.pairingId, ticket.pollToken))
+            val r = try { plain.post("api/v1/auth/pair/poll", body, PairPollResponse.serializer(), authenticated = false) }
+            catch (e: ApiException.RateLimited) { sleep(maxOf(interval, (e.retryAfterSeconds ?: 0) * 1000)); continue }
+            catch (e: ApiException.NotFound) { return PairingOutcome.Expired }
+            when (r.state) {
+                "pending" -> sleep(interval)
+                "denied" -> return PairingOutcome.Denied
+                "expired" -> return PairingOutcome.Expired
+                "approved" -> {
+                    val issued = IssuedSession(r.deviceSessionId!!, r.accessToken!!, r.accessExpiresAt!!, r.refreshToken!!, r.refreshExpiresAt!!, r.user!!)
+                    return lock.withLock {
+                        val s = st(); val mine = issued.toStored()
+                        put(StoredState(s.sessions.filterNot { it.user.id == mine.user.id && it.homeUrl == mine.homeUrl } + mine, mine.user.id))
+                        _state.value = AuthState.SignedIn(mine.user, mine.homeUrl)
+                        PairingOutcome.Paired(mine.user)
+                    }
+                }
+                else -> return PairingOutcome.Expired
+            }
+        }
+    }
+
     override suspend fun accessToken(): String? = lock.withLock {
         val a = st().active() ?: return null
         if (a.accessExpiresAt - refreshSkewMs > clock()) return a.accessToken

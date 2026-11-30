@@ -197,6 +197,13 @@
       "when": 1750464000000,
       "tag": "0027_native_device_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1750550400000,
+      "tag": "0028_device_pairings",
+      "breakpoints": true
     }
   ]
 }

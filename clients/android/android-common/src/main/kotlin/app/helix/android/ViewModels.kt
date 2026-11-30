@@ -25,6 +25,13 @@ fun Throwable.toFailed(): Load.Failed = when (this) {
     else -> Load.Failed("Something went wrong.")
 }
 
+sealed interface PairingUi {
+    data object Idle : PairingUi
+    data object Starting : PairingUi
+    data class Showing(val code: String, val expiresAt: Long) : PairingUi
+    data class Ended(val message: String) : PairingUi
+}
+
 sealed interface AppState {
     data object Booting : AppState
     data object NeedsHome : AppState
@@ -95,6 +102,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = viewModelScope.launch { c.manager()?.logout(); restore() }
     fun forgetHome() = viewModelScope.launch { c.manager()?.logout(); c.store.clear(); c.homeUrl = null; _state.value = AppState.NeedsHome }
     fun clearError() { _error.value = null }
+
+    private val _pairing = MutableStateFlow<PairingUi>(PairingUi.Idle); val pairing: StateFlow<PairingUi> = _pairing
+    private var pairingJob: Job? = null
+
+    /** TV sign-in: show a short code, wait for a household member to approve it on their phone or the web. */
+    fun startPairing() {
+        pairingJob?.cancel()
+        pairingJob = viewModelScope.launch {
+            val m = c.manager() ?: return@launch
+            _pairing.value = PairingUi.Starting
+            try {
+                val ticket = m.startPairing(c.deviceInfo())
+                _pairing.value = PairingUi.Showing(ticket.code, ticket.expiresAt)
+                when (val out = m.awaitPairing(ticket)) {
+                    is app.helix.model.PairingOutcome.Paired -> { _state.value = AppState.Ready(out.user, m.baseUrl.toString()); _pairing.value = PairingUi.Idle; watch() }
+                    app.helix.model.PairingOutcome.Denied -> _pairing.value = PairingUi.Ended("That sign-in was declined.")
+                    app.helix.model.PairingOutcome.Expired -> _pairing.value = PairingUi.Ended("The code expired.")
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: ApiException) { _pairing.value = PairingUi.Ended(e.message ?: "Couldn't start pairing.") }
+            catch (e: Exception) { _pairing.value = PairingUi.Ended("Couldn't start pairing.") }
+        }
+    }
+    fun cancelPairing() { pairingJob?.cancel(); _pairing.value = PairingUi.Idle }
 }
 
 private fun <T> ViewModel.loading(scope: CoroutineScope, state: MutableStateFlow<Load<T>>, block: suspend () -> T) {

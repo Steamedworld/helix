@@ -1,0 +1,52 @@
+package app.helix.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.*
+import app.helix.android.*
+
+object TvRoutes {
+    const val Home = "home"; const val Library = "library"; const val Search = "search"; const val Account = "account"
+    const val Details = "details/{id}/{kind}"; const val Player = "player/{id}?resume={resume}"
+    fun details(id: String, kind: String) = "details/$id/$kind"
+    fun player(id: String, resume: Double? = null) = "player/$id?resume=${resume ?: -1.0}"
+}
+
+@Composable
+fun TvRoot() {
+    val vm: AppViewModel = viewModel()
+    val state by vm.state.collectAsState()
+    Surface(Modifier.fillMaxSize(), color = HelixPalette.Bg0) {
+        when (val s = state) {
+            AppState.Booting -> LoadingView()
+            AppState.NeedsHome -> TvConnect(vm)
+            is AppState.NeedsSignIn -> TvSignIn(vm, s)
+            is AppState.Ready -> key(s.user.id) { TvMain(vm) }
+        }
+    }
+}
+
+@Composable
+private fun TvMain(app: AppViewModel) {
+    val nav = rememberNavController()
+    val ended = { app.signOut(); Unit }
+    NavHost(nav, TvRoutes.Home) {
+        composable(TvRoutes.Home) { TvHome(nav, ended) }
+        composable(TvRoutes.Library) { TvLibrary(nav, ended) }
+        composable(TvRoutes.Search) { TvSearch(nav) }
+        composable(TvRoutes.Account) { TvAccount(nav, app) }
+        composable(TvRoutes.Details) { e -> TvDetails(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("kind")!!, ended) }
+        composable(TvRoutes.Player, arguments = listOf(androidx.navigation.navArgument("resume") { defaultValue = "-1.0" })) { e ->
+            TvPlayer(nav, e.arguments!!.getString("id")!!, e.arguments!!.getString("resume")!!.toDouble().takeIf { it >= 0 })
+        }
+    }
+}
+
+fun NavHostController.openItem(i: app.helix.data.ItemCard) = navigate(TvRoutes.details(i.id, i.kind))

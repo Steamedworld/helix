@@ -21,6 +21,10 @@ Only `hxa_` bearer tokens are accepted as user credentials. Cookie session token
 | Route | Auth | Notes |
 |---|---|---|
 | `GET /api/v1/auth/native/capabilities` | public | API version, token lifetimes, feature list. Safe to call before sign-in to validate a Home address. |
+| `POST /api/v1/auth/pair/start` | public, 10/IP per 10 min | TV pairing: `{device:{name,platform}}` → `{pairingId,code:"ABCD-EFGH",pollToken,expiresInSeconds:600,pollIntervalSeconds:3}`. Code is shown on the TV; `pollToken` is a private secret that stays on the TV. |
+| `POST /api/v1/auth/pair/poll` | public, throttled | `{pairingId,pollToken}` → `{state:pending|denied|expired}` or, once, `{state:approved,…device session tokens…,user}`. Unknown/consumed/wrong secret → uniform 404. |
+| `POST /api/v1/auth/pair/lookup` | signed-in, 10/member per 5 min | `{code}` → `{deviceName,platform,expiresAt}` so the member sees what they are approving. |
+| `POST /api/v1/auth/pair/approve` | signed-in, same throttle | `{code,decision:"approve"|"deny"}`. Approval binds the new TV session to the approving member only. |
 | `POST /api/v1/auth/native/login` | public, throttled | `{username,password,device:{name,platform}}` → `{deviceSessionId,accessToken,accessExpiresAt,refreshToken,refreshExpiresAt,user}`. `platform`: `android_phone`, `android_tablet`, `android_tv`, `desktop`, `other`. 8 failures/account and 40/IP per 5 min → 429. |
 | `POST /api/v1/auth/native/refresh` | public (refresh token is the credential), throttled | `{refreshToken}` → new pair. Every failure returns the same 401 body with `code: "session_ended"`; the client must sign in again. |
 | `POST /api/v1/auth/native/logout` | device bearer | Revokes only the calling device. |

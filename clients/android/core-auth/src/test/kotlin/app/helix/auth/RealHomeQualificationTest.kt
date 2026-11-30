@@ -3,6 +3,7 @@ package app.helix.auth
 import app.helix.model.*
 import app.helix.network.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Tag
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 @Serializable private data class MeData(val user: HelixUser)
+@Serializable private data class ApproveBody(val code: String, val decision: String)
 
 /**
  * Native client ⇄ REAL Helix backend (an isolated qualification Home started by
@@ -70,6 +72,33 @@ class RealHomeQualificationTest {
         assertEquals(alice, a1.me().username) // phone unaffected
         // logout of the phone
         a1.logout(); assertEquals(AuthState.SignedOut, a1.state.value)
+    }
+
+    @Serializable private data class Decision(val decision: String)
+
+    @Test fun tvPairingAgainstARealHome() = runBlocking {
+        val tvStore = InMemoryTokenStore(); val tvMgr = mgr(tvStore); val phoneMgr = mgr()
+        phoneMgr.signIn(alice, pw, phone)
+        val ticket = tvMgr.startPairing(tv)
+        // nothing is granted until a member approves
+        val poll = this.async { tvMgr.awaitPairing(ticket) { kotlinx.coroutines.delay(300) } }
+        kotlinx.coroutines.delay(800); assertTrue(tvStore.load().sessions.isEmpty())
+        val approve = HelixJson.encodeToString(ApproveBody.serializer(), ApproveBody(ticket.code, "approve"))
+        assertEquals("approve", phoneMgr.http.post("api/v1/auth/pair/approve", approve, Decision.serializer()).decision)
+        val out = poll.await()
+        assertIs<PairingOutcome.Paired>(out); assertEquals(alice, (out as PairingOutcome.Paired).user.username)
+        // the TV now has its own, individually revocable session scoped to alice
+        assertEquals(alice, tvMgr.me().username)
+        val tvId = tvStore.load().sessions.single().deviceSessionId
+        assertTrue(phoneMgr.revokeDevice(tvId).revoked)
+        assertFailsWith<ApiException.SessionEnded> { tvMgr.me() }
+        // the code is single use
+        assertFailsWith<ApiException.NotFound> { phoneMgr.http.post("api/v1/auth/pair/approve", approve, Decision.serializer()) }
+        // an unapproved pairing cannot be collected with the code alone
+        val t2 = tvMgr.startPairing(tv)
+        val wrong = HelixHttp(HomeAddress.parse(url, dev))
+        assertFailsWith<ApiException.NotFound> { wrong.post("api/v1/auth/pair/poll", HelixJson.encodeToString(PairPollRequest.serializer(), PairPollRequest(t2.pairingId, t2.code)), PairPollResponse.serializer(), authenticated = false) }
+        Unit
     }
 
     @Test fun sessionRestoresFromEncryptedStorage() = runBlocking {

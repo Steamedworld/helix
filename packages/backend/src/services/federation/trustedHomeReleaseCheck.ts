@@ -187,7 +187,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     ]))
     // Native device-session auth (Wave IV): rotation, replay, revocation, isolation, throttling, log leakage.
     gates.push(runCommandGate('native_auth', repoRoot, [
-      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeAuth.test.ts',
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeAuth.test.ts', 'tests/devicePairing.test.ts',
     ]))
     // Kotlin client core: unit tests, then the same client against a real isolated Home over HTTP.
     gates.push(runNativeCoreGate('native_client_core_tests', repoRoot, 'sh', ['-c', 'cd clients/android && (./gradlew --no-daemon -q test 2>/dev/null || gradle --no-daemon -q test)']))

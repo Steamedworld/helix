@@ -6,6 +6,7 @@ import type { ServerConfig } from '../api/config'
 import { useAuth } from '../context/AuthContext'
 import { PlaybackCapabilitiesPanel } from '../components/settings/PlaybackCapabilitiesPanel'
 import { DeviceSessionsPanel } from '../components/settings/DeviceSessionsPanel'
+import { PairTvPanel } from '../components/settings/PairTvPanel'
 import { PreferencesPanel } from '../components/settings/PreferencesPanel'
 
 export function Settings() {
@@ -156,6 +157,7 @@ export function Settings() {
 
       <PreferencesPanel />
 
+      <PairTvPanel />
       <DeviceSessionsPanel />
 
       {user?.role === 'admin' && <PlaybackCapabilitiesPanel />}

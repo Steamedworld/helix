@@ -21,5 +21,5 @@ include(":core-model", ":core-network", ":core-auth", ":core-design", ":core-dat
 
 // Android modules need the Android SDK (ANDROID_HOME) and Google's Maven repository: build with -PwithAndroid.
 if (providers.gradleProperty("withAndroid").isPresent) {
-    include(":android-common", ":app-mobile")
+    include(":android-common", ":app-mobile", ":app-tv")
 }

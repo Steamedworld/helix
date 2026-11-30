@@ -80,3 +80,29 @@ data class DeviceSessionList(val sessions: List<DeviceSessionView>)
 
 @Serializable
 data class RevokeResult(val revoked: Boolean, @SerialName("current") val current: Boolean = false)
+
+@Serializable
+data class PairStartRequest(val device: DeviceInfo)
+
+/** What the TV displays (code) and keeps private (pollToken). `toString` hides the secret. */
+@Serializable
+data class PairingTicket(
+    val pairingId: String, val code: String, val pollToken: String,
+    val expiresAt: Long, val expiresInSeconds: Int = 600, val pollIntervalSeconds: Int = 3,
+) { override fun toString() = "PairingTicket(id=$pairingId, code=$code, pollToken=<redacted>)" }
+
+@Serializable
+data class PairPollRequest(val pairingId: String, val pollToken: String)
+
+@Serializable
+data class PairPollResponse(
+    val state: String,
+    val deviceSessionId: String? = null, val accessToken: String? = null, val accessExpiresAt: Long? = null,
+    val refreshToken: String? = null, val refreshExpiresAt: Long? = null, val user: HelixUser? = null,
+)
+
+sealed interface PairingOutcome {
+    data class Paired(val user: HelixUser) : PairingOutcome
+    data object Denied : PairingOutcome
+    data object Expired : PairingOutcome
+}

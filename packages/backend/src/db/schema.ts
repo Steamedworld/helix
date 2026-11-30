@@ -100,6 +100,22 @@ export const deviceSessions = sqliteTable('device_sessions', {
   userIdx: index('device_sessions_user_idx').on(t.user_id),
 }))
 
+export const devicePairings = sqliteTable('device_pairings', {
+  id: text('id').primaryKey(),
+  code_hash: text('code_hash').notNull().unique(),
+  poll_hash: text('poll_hash').notNull(),
+  device_name: text('device_name').notNull(),
+  platform: text('platform').notNull(),
+  status: text('status').notNull(), // pending | approved | denied | consumed
+  user_id: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  created_at: integer('created_at').notNull(),
+  expires_at: integer('expires_at').notNull(),
+  decided_at: integer('decided_at'),
+  consumed_at: integer('consumed_at'),
+}, (t) => ({
+  statusIdx: index('device_pairings_status_idx').on(t.status, t.expires_at),
+}))
+
 export const libraries = sqliteTable('libraries', {
   id: text('id').primaryKey(),
   node_id: text('node_id').notNull().references(() => nodes.id, { onDelete: 'cascade' }),
