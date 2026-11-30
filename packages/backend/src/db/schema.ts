@@ -334,6 +334,8 @@ export const catalogTombstones = sqliteTable('catalog_tombstones', {
   node_id: text('node_id').notNull().references(() => nodes.id, { onDelete: 'cascade' }),
   entity_type: text('entity_type', { enum: ['library', 'media_item', 'media_version', 'media_file'] }).notNull(),
   entity_id: text('entity_id').notNull(),
+  /** Library the entity belonged to (NULL for rows created before Wave III). */
+  library_id: text('library_id'),
   deleted_at: text('deleted_at').notNull(),
   reason: text('reason', { enum: ['scan_missing', 'integration_delete', 'admin_disconnect', 'unknown'] }),
   created_at: text('created_at').notNull(),
@@ -341,6 +343,19 @@ export const catalogTombstones = sqliteTable('catalog_tombstones', {
   idx_node_deleted: index('idx_tombstones_node_deleted').on(t.node_id, t.deleted_at),
   idx_entity: index('idx_tombstones_entity').on(t.entity_type, t.entity_id),
   idx_deleted_at: index('idx_tombstones_deleted_at').on(t.deleted_at),
+}))
+
+/** Source-side sharing: which local libraries a scoped Trusted Home may use. No row = no access. */
+export const peerLibraryGrants = sqliteTable('peer_library_grants', {
+  node_id: text('node_id').notNull().references(() => nodes.id, { onDelete: 'cascade' }),
+  library_id: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+  can_view: integer('can_view').notNull().default(1),
+  can_play: integer('can_play').notNull().default(0),
+  granted_at: integer('granted_at').notNull(),
+  updated_at: integer('updated_at').notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.node_id, t.library_id] }),
+  idx_library: index('idx_peer_grants_library').on(t.library_id),
 }))
 
 export const trustedHomeInvites = sqliteTable('trusted_home_invites', {
@@ -438,6 +453,10 @@ export const trustedHomeAuditEvents = sqliteTable('trusted_home_audit_events', {
       'relationship_established',
       'relationship_revoked',
       'relationship_credential_rotated',
+      'sharing_grant_added',
+      'sharing_grant_changed',
+      'sharing_grant_removed',
+      'sharing_access_denied',
     ],
   }).notNull(),
   result: text('result', { enum: ['success', 'denied', 'skipped', 'error'] }).notNull(),

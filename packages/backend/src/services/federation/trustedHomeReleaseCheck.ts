@@ -129,8 +129,13 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       '--filter', '@helix/backend', 'exec', 'vitest', 'run',
       'tests/trustedHomeInviteJourney.test.ts', 'tests/trustedHomeInviteAdversarial.test.ts',
     ]))
+    // Source-side sharing (Wave III): three real instances; pairing grants nothing, every surface
+    // enforces the source's per-library policy, revocation propagates.
+    gates.push(runCommandGate('source_sharing_real_http', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/sourceSharing.test.ts',
+    ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

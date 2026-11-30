@@ -14,7 +14,9 @@ import { config } from '../config'
 import { remoteWatchProgress } from '../db/schema'
 import { recordAuditEvent } from '../services/federation/auditEvents'
 import { isValidViewerIdentityHash } from '../services/federation/viewerIdentity'
-import { authenticateFederationCredential, redeemInvite, revokeRelationship } from '../services/federation/relationships'
+import { authenticateFederationCredential, redeemInvite, revokeRelationship, type FederationAuth } from '../services/federation/relationships'
+import { accessibleLibraryIds, canAccessLibrary, auditSharingDenied } from '../services/federation/sharing'
+import { peerLibraryGrants } from '../db/schema'
 
 const CONTAINER_MIME: Record<string, string> = {
   mp4: 'video/mp4',
@@ -41,9 +43,15 @@ function hashToken(raw: string): string {
  * nothing and keeps its previous behaviour (caller self-identified by header).
  */
 const boundCallers = new WeakMap<FastifyRequest, string>()
+const authByRequest = new WeakMap<FastifyRequest, NonNullable<FederationAuth>>()
 
 function callerIdFor(req: FastifyRequest): string {
   return boundCallers.get(req) ?? ((req.headers['x-caller-node-id'] as string | undefined)?.trim() ?? '')
+}
+
+/** The authenticated caller of this request (set by requireFederationToken). */
+function authOf(req: FastifyRequest): FederationAuth {
+  return authByRequest.get(req) ?? null
 }
 
 function makeRequireFederationToken(db: DrizzleDB, localNodeId: string) {
@@ -71,6 +79,7 @@ function makeRequireFederationToken(db: DrizzleDB, localNodeId: string) {
       }
       boundCallers.set(request, auth.nodeId)
     }
+    authByRequest.set(request, auth)
   }
 }
 
@@ -345,6 +354,12 @@ export async function federationRoutes(
       file = rows.find((f) => f.missing_at === null && existsSync(f.path))
     }
 
+    // Source-side sharing: a library the caller may not play is indistinguishable from a missing file.
+    if (file && file.node_id === localNodeId && !canAccessLibrary(db, localNodeId, authOf(req), file.library_id, 'play')) {
+      auditSharingDenied(db, authOf(req), 'playback_intent')
+      file = undefined
+    }
+
     if (!file) {
       return ok({ status: 'unavailable', reason: 'file_missing' })
     }
@@ -374,7 +389,12 @@ export async function federationRoutes(
 
     // Generate signed stream URL — use a synthetic federation caller ID so the token
     // is scoped to this specific file request and cannot be reused for other files.
-    const federationCallerId = `federation-caller:${localNodeId}`
+    // A scoped peer's token carries the relationship, so the stream route can re-check the
+    // relationship and grant on every request (revocation then denies new requests at once).
+    const callerAuth = authOf(req)
+    const federationCallerId = callerAuth?.kind === 'peer'
+      ? `federation-caller:${localNodeId}:${callerAuth.nodeId}`
+      : `federation-caller:${localNodeId}`
     const token = signStreamToken(file.id, federationCallerId)
 
     // Build stream URL — we need the node's own base URL to produce an absolute URL.
@@ -442,13 +462,30 @@ export async function federationRoutes(
         .from(nodes)
         .where(eq(nodes.id, localNodeId))
 
-      // Get all local libraries
-      const localLibraries = await db
+      // Get the local libraries this caller may see. A scoped Trusted Home only ever receives
+      // libraries the source granted to it (no grant → the library does not exist for that peer).
+      const auth = authOf(req)
+      const scoped = auth?.kind === 'peer'
+      const allowedViewIds = new Set(accessibleLibraryIds(db, localNodeId, auth, 'view'))
+      const localLibraries = (await db
         .select()
         .from(libraries)
-        .where(eq(libraries.node_id, localNodeId))
+        .where(eq(libraries.node_id, localNodeId)))
+        .filter((l) => allowedViewIds.has(l.id))
 
       const localLibraryIds = localLibraries.map((l) => l.id)
+      // Authoritative list of what this peer may hold. The viewer reconciles against it, which is
+      // how a revoked grant removes previously imported entries (and stale tombstones can't).
+      const scope = scoped ? { mode: 'scoped' as const, libraryIds: localLibraryIds } : undefined
+
+      // Libraries (re)granted after `since` must be sent in full, whatever their item timestamps.
+      const freshLibraryIds = new Set<string>()
+      if (scoped && sinceIso && auth?.kind === 'peer') {
+        const sinceMs = Date.parse(sinceIso)
+        for (const g of db.select().from(peerLibraryGrants).where(eq(peerLibraryGrants.node_id, auth.nodeId)).all()) {
+          if (g.granted_at > sinceMs || g.updated_at > sinceMs) freshLibraryIds.add(g.library_id)
+        }
+      }
 
       // Fetch tombstones for incremental responses
       // Always scoped to localNodeId — never expose tombstones from other nodes
@@ -465,7 +502,10 @@ export async function federationRoutes(
           .where(
             and(
               eq(catalogTombstones.node_id, localNodeId),
-              gt(catalogTombstones.deleted_at, sinceIso)
+              gt(catalogTombstones.deleted_at, sinceIso),
+              // A scoped peer only learns about deletions inside libraries it may see; the
+              // identifiers of anything else are never disclosed (legacy rows have no library).
+              ...(scoped ? [inArray(catalogTombstones.library_id, localLibraryIds.length ? localLibraryIds : ['-'])] : [])
             )
           )
         tombstoneList = tombstoneRows.map((r) => ({
@@ -488,6 +528,7 @@ export async function federationRoutes(
           versions: [],
           files: [],
           tombstones: incremental ? tombstoneList : [],
+          ...(scope ? { scope } : {}),
         }
         return ok(catalogData)
       }
@@ -537,10 +578,14 @@ export async function federationRoutes(
           )
 
         // Union all touched item IDs
+        const freshItems = freshLibraryIds.size
+          ? await db.select({ id: mediaItems.id }).from(mediaItems).where(inArray(mediaItems.library_id, [...freshLibraryIds]))
+          : []
         const touchedIds = new Set<string>([
           ...directItems.map((r) => r.id),
           ...versionTouchedItems.map((r) => r.id),
           ...fileTouchedItems.map((r) => r.id),
+          ...freshItems.map((r) => r.id),
         ])
 
         if (touchedIds.size === 0) {
@@ -594,6 +639,7 @@ export async function federationRoutes(
         versionsSynced: localVersions.length,
         filesSynced: localFiles.length,
         tombstones: incremental ? tombstoneList : [],
+        ...(scope ? { scope } : {}),
         libraries: librariesToExport.map((lib) => ({
           id: lib.id,
           name: lib.name,
@@ -669,6 +715,7 @@ export async function federationRoutes(
       const [item] = await db
         .select({
           id: mediaItems.id,
+          library_id: mediaItems.library_id,
           poster_path: mediaItems.poster_path,
           backdrop_path: mediaItems.backdrop_path,
         })
@@ -676,7 +723,8 @@ export async function federationRoutes(
         .innerJoin(libraries, eq(mediaItems.library_id, libraries.id))
         .where(and(eq(mediaItems.id, id), eq(libraries.node_id, localNodeId)))
 
-      if (!item) {
+      if (!item || !canAccessLibrary(db, localNodeId, authOf(req), item.library_id, 'view')) {
+        if (item) auditSharingDenied(db, authOf(req), 'artwork')
         reply.status(404)
         return err('Media item not found')
       }
@@ -748,9 +796,12 @@ export async function federationRoutes(
         )
       )
 
+    const streamAuth = authOf(req)
     const file = candidateFiles.find(
-      (f) => f.missing_at === null && !f.path.startsWith('remote://')
+      (f) => f.missing_at === null && !f.path.startsWith('remote://') &&
+        canAccessLibrary(db, localNodeId, streamAuth, f.library_id, 'play')
     )
+    if (!file && candidateFiles.length > 0) auditSharingDenied(db, streamAuth, 'stream')
 
     if (!file) {
       reply.status(404)
@@ -990,7 +1041,8 @@ export async function federationRoutes(
         )
         .limit(1)
 
-      if (!item) {
+      if (!item || !canAccessLibrary(db, localNodeId, authOf(req), item.library_id, 'play')) {
+        if (item) auditSharingDenied(db, authOf(req), 'progress_write')
         reply.status(404)
         return err('Media item not found')
       }
@@ -1238,7 +1290,7 @@ export async function federationRoutes(
 
       // ── Step 3: find local media item — must belong to local node ───────────────
       const [item] = await db
-        .select({ id: mediaItems.id })
+        .select({ id: mediaItems.id, library_id: mediaItems.library_id })
         .from(mediaItems)
         .innerJoin(libraries, eq(mediaItems.library_id, libraries.id))
         .where(
@@ -1249,7 +1301,8 @@ export async function federationRoutes(
         )
         .limit(1)
 
-      if (!item) {
+      if (!item || !canAccessLibrary(db, localNodeId, authOf(req), item.library_id, 'play')) {
+        if (item) auditSharingDenied(db, authOf(req), 'progress_read')
         reply.status(404)
         return err('Media item not found')
       }

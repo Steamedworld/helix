@@ -496,6 +496,10 @@ export async function adminRoutes(
       'relationship_established',
       'relationship_revoked',
       'relationship_credential_rotated',
+      'sharing_grant_added',
+      'sharing_grant_changed',
+      'sharing_grant_removed',
+      'sharing_access_denied',
     ]
 
     if (actionFilter && !VALID_ACTIONS.includes(actionFilter)) {

@@ -15,7 +15,8 @@ export async function recordTombstone(
   nodeId: string,
   entityType: TombstoneEntityType,
   entityId: string,
-  reason: TombstoneReason = 'unknown'
+  reason: TombstoneReason = 'unknown',
+  libraryId: string | null = null
 ): Promise<void> {
   const now = new Date().toISOString()
   await db.insert(catalogTombstones).values({
@@ -23,6 +24,7 @@ export async function recordTombstone(
     node_id: nodeId,
     entity_type: entityType,
     entity_id: entityId,
+    library_id: libraryId,
     deleted_at: now,
     reason,
     created_at: now,
@@ -40,7 +42,8 @@ export async function recordTombstones(
   nodeId: string,
   entityType: TombstoneEntityType,
   entityIds: string[],
-  reason: TombstoneReason = 'unknown'
+  reason: TombstoneReason = 'unknown',
+  libraryId: string | null = null
 ): Promise<void> {
   if (entityIds.length === 0) return
   const now = new Date().toISOString()
@@ -50,6 +53,7 @@ export async function recordTombstones(
       node_id: nodeId,
       entity_type: entityType,
       entity_id: entityId,
+      library_id: libraryId,
       deleted_at: now,
       reason,
       created_at: now,

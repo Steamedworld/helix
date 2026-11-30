@@ -91,6 +91,12 @@ export interface FederationCatalogData {
    * Never contains file paths or secrets — only opaque entity IDs.
    */
   tombstones?: FederationTombstone[]
+  /**
+   * Present when the source Home scopes this relationship. `libraryIds` is the complete,
+   * authoritative list of libraries this Home may currently hold; anything else imported from
+   * the source is unauthorised and is removed on import.
+   */
+  scope?: { mode: 'scoped'; libraryIds: string[] }
 }
 
 // ─── Fetch ────────────────────────────────────────────────────────────────────
@@ -392,6 +398,48 @@ export async function importCatalog(
     }
   }
 
+  // ─── Scope reconciliation (source-controlled sharing) ──────────────────────
+  // A scoped source states exactly which libraries this Home may hold. Anything imported from
+  // that source outside the list is no longer authorised: remove it (libraries, items, versions,
+  // files). Search, source alternatives and recommendations are all derived from these rows, so
+  // they follow. Artwork for remote items is proxied, never stored here, so nothing else persists.
+  // Original media files on any Home are never touched; only this Home's imported catalog rows.
+  if (catalog.scope?.mode === 'scoped') {
+    const allowed = new Set(catalog.scope.libraryIds)
+    const mine = await db.select({ id: libraries.id }).from(libraries).where(eq(libraries.node_id, nodeId))
+    for (const lib of mine) {
+      if (allowed.has(lib.id)) continue
+      const df = await db.delete(mediaFiles).where(and(eq(mediaFiles.library_id, lib.id), eq(mediaFiles.node_id, nodeId))).returning({ id: mediaFiles.id })
+      filesRemoved += df.length
+      const itemRows = await db.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.library_id, lib.id))
+      itemsRemoved += itemRows.length
+      for (const it of itemRows) {
+        const vv = await db.delete(mediaVersions).where(eq(mediaVersions.media_item_id, it.id)).returning({ id: mediaVersions.id })
+        versionsRemoved += vv.length
+      }
+      await db.delete(mediaItems).where(eq(mediaItems.library_id, lib.id))
+      await db.delete(libraries).where(and(eq(libraries.id, lib.id), eq(libraries.node_id, nodeId)))
+      librariesRemoved++
+    }
+    // A full scoped response is the complete set for the libraries it names: drop items the
+    // source no longer lists (removed from an authorised library without a surviving tombstone).
+    if (!catalog.incremental) {
+      const listed = new Set(catalog.items.map((i) => i.id))
+      for (const libId of allowed) {
+        const existing = await db.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.library_id, libId))
+        const stale = existing.filter((i) => !listed.has(i.id)).map((i) => i.id)
+        for (const id of stale) {
+          const df = await db.delete(mediaFiles).where(and(eq(mediaFiles.media_item_id, id), eq(mediaFiles.node_id, nodeId))).returning({ id: mediaFiles.id })
+          filesRemoved += df.length
+          const vv = await db.delete(mediaVersions).where(eq(mediaVersions.media_item_id, id)).returning({ id: mediaVersions.id })
+          versionsRemoved += vv.length
+          await db.delete(mediaItems).where(eq(mediaItems.id, id))
+          itemsRemoved++
+        }
+      }
+    }
+  }
+
   // Keep library search in step with the Trusted Home's catalog (never throws).
   reindexMediaItems(db, catalog.items.map((i) => i.id))
   if (itemsRemoved > 0 || librariesRemoved > 0) ensureSearchIndex(db)
@@ -525,9 +573,24 @@ export async function syncRemoteNode(
     catalog = await fetchRemoteCatalog(baseUrl, rawToken)
   }
 
+  // A newly granted library must arrive in full. If the source's authoritative scope names a
+  // library this Home has not imported, an incremental response cannot be trusted to contain it
+  // (clock skew, or a re-grant after removal), so fetch the complete catalog instead.
+  let scopeRefetched = false
+  if (attemptIncremental && catalog.scope?.mode === 'scoped') {
+    const have = new Set((await db.select({ id: libraries.id }).from(libraries).where(eq(libraries.node_id, nodeId))).map((l) => l.id))
+    if (catalog.scope.libraryIds.some((id) => !have.has(id))) {
+      const incremental = catalog
+      catalog = await fetchRemoteCatalog(baseUrl, rawToken)
+      // Deletions announced in the incremental response still apply.
+      catalog.tombstones = [...(catalog.tombstones ?? []), ...(incremental.tombstones ?? [])]
+      scopeRefetched = true
+    }
+  }
+
   const importResult = await importCatalog(nodeId, catalog, db)
 
-  const isIncremental = (attemptIncremental && !fallbackUsed)
+  const isIncremental = (attemptIncremental && !fallbackUsed && !scopeRefetched)
 
   return {
     fullSync: !isIncremental,

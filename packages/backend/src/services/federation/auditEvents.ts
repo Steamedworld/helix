@@ -19,6 +19,10 @@ export type AuditAction =
   | 'relationship_established'
   | 'relationship_revoked'
   | 'relationship_credential_rotated'
+  | 'sharing_grant_added'
+  | 'sharing_grant_changed'
+  | 'sharing_grant_removed'
+  | 'sharing_access_denied'
 
 export type AuditResult = 'success' | 'denied' | 'skipped' | 'error'
 
@@ -53,6 +57,10 @@ export type AuditReasonCode =
   | 'relationship_revoked_by_peer'
   | 'credential_recovered'
   | 'caller_mismatch'
+  | 'library_shared'
+  | 'library_share_changed'
+  | 'library_unshared'
+  | 'library_not_shared'
 
 export interface AuditEventInput {
   action: AuditAction

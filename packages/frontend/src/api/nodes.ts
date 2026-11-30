@@ -249,6 +249,30 @@ export function revokeRelationship(nodeId: string) {
   return apiFetch<{ revoked: boolean }>(`/api/v1/nodes/${nodeId}/revoke-relationship`, { method: 'POST' })
 }
 
+export interface SharingLibrary { id: string; name: string; kind: string; itemCount: number; shared: boolean; canView: boolean; canPlay: boolean }
+export interface SharingInfo {
+  nodeId: string
+  mode: 'scoped' | 'legacy' | 'viewer'
+  relationshipRevoked: boolean
+  libraries: SharingLibrary[]
+  effective: { discover: string; metadata: string; play: string; progress: string } | null
+  recentActivity: Array<{ at: string; action: string; result: string; libraryName: string | null }>
+}
+
+/** What this Home shares with a Trusted Home (source-side policy). */
+export function getSharing(nodeId: string) {
+  return apiFetch<SharingInfo>(`/api/v1/nodes/${nodeId}/sharing`)
+}
+export function shareLibrary(nodeId: string, libraryId: string, canPlay: boolean) {
+  return apiFetch<{ libraryId: string; canView: boolean; canPlay: boolean }>(`/api/v1/nodes/${nodeId}/sharing/libraries/${libraryId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ canPlay }),
+  })
+}
+export function unshareLibrary(nodeId: string, libraryId: string) {
+  return apiFetch<{ removed: boolean }>(`/api/v1/nodes/${nodeId}/sharing/libraries/${libraryId}`, { method: 'DELETE' })
+}
+
 export function revokeInvite(id: string) {
   return apiFetch<{ revoked: boolean; already_used?: boolean; id: string }>(
     `/api/v1/trusted-home-invites/${id}`,

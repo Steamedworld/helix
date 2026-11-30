@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SharingPanel } from './SharingPanel'
 import { revokeRelationship, type InviteSummary, type NodeRecord } from '../../api/nodes'
 
 /** Calm, plain-language state for an invitation. */
@@ -32,6 +33,7 @@ const TONE: Record<string, string> = { ok: 'var(--ok)', accent: 'var(--accent)',
 export function ConnectedHomeRow({ node, onChanged }: { node: NodeRecord; onChanged: (node: NodeRecord) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [sharingOpen, setSharingOpen] = useState(false)
   const view = relationshipView(node.relationshipState, node.status)
   const revoked = node.relationshipState === 'revoked'
 
@@ -51,20 +53,28 @@ export function ConnectedHomeRow({ node, onChanged }: { node: NodeRecord; onChan
   }
 
   return (
-    <div className="surface" style={{ padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }} data-testid="connected-home-row">
+    <div className="surface" style={{ padding: '12px 14px', display: 'grid', gap: 10 }} data-testid="connected-home-row">
+     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, color: 'var(--ink-1)' }}>{node.name}</div>
         <div style={{ fontSize: 12, color: TONE[view.tone] }}>{view.label}</div>
         <div style={{ fontSize: 12, color: 'var(--ink-4)' }}>
-          Connected to your Home with an invitation. {revoked ? 'It can no longer reach your Home.' : 'It uses its own connection credential.'}
+          Connected to your Home with an invitation. {revoked ? 'It can no longer reach your Home.' : 'Trust is established; it only sees the libraries you share below.'}
         </div>
         {error && <div role="alert" style={{ fontSize: 12, color: 'var(--bad)' }}>{error}</div>}
       </div>
+      {!revoked && (
+        <button className="btn btn-ghost btn-sm" aria-expanded={sharingOpen} onClick={() => setSharingOpen((o) => !o)}>
+          {sharingOpen ? 'Hide sharing' : 'Manage sharing'}
+        </button>
+      )}
       {!revoked && (
         <button className="btn btn-ghost btn-sm" style={{ color: 'var(--bad)' }} onClick={handleRevoke} disabled={busy}>
           {busy ? '…' : 'Revoke connection'}
         </button>
       )}
+     </div>
+     {!revoked && sharingOpen && <SharingPanel nodeId={node.id} nodeName={node.name} />}
     </div>
   )
 }

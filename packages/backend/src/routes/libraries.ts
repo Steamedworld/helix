@@ -128,10 +128,10 @@ export async function libraryRoutes(
 
       // Record tombstones before deletion (outermost entity last for cascades,
       // but we record all before any delete so nothing is missed)
-      await recordTombstone(db, localNodeId, 'library', existing.id, 'unknown')
-      await recordTombstones(db, localNodeId, 'media_item', itemIds, 'unknown')
-      await recordTombstones(db, localNodeId, 'media_version', versionIds, 'unknown')
-      await recordTombstones(db, localNodeId, 'media_file', fileIds, 'unknown')
+      await recordTombstone(db, localNodeId, 'library', existing.id, 'unknown', existing.id)
+      await recordTombstones(db, localNodeId, 'media_item', itemIds, 'unknown', existing.id)
+      await recordTombstones(db, localNodeId, 'media_version', versionIds, 'unknown', existing.id)
+      await recordTombstones(db, localNodeId, 'media_file', fileIds, 'unknown', existing.id)
     }
 
     await db.delete(libraries).where(eq(libraries.id, req.params.id))

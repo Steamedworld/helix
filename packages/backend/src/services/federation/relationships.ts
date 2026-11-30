@@ -3,6 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { nodes, trustedHomeInvites } from '../../db/schema'
 import { recordAuditEvent, type AuditReasonCode } from './auditEvents'
+import { removeAllGrants } from './sharing'
 
 /**
  * Trusted Home relationship credentials.
@@ -246,6 +247,7 @@ export function revokeRelationship(db: DrizzleDB, nodeId: string, by: 'admin' | 
       status: 'offline',
       updated_at: new Date(now).toISOString(),
     }).where(eq(nodes.id, nodeId)).run()
+    removeAllGrants(db, nodeId)
     recordAuditEvent(db, {
       action: 'relationship_revoked', result: 'success',
       reasonCode: by === 'admin' ? 'relationship_revoked_by_admin' : 'relationship_revoked_by_peer',

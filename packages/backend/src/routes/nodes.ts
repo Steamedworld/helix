@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
-import { eq, and, inArray } from 'drizzle-orm'
-import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users } from '../db/schema'
+import { eq, and, inArray, desc, sql } from 'drizzle-orm'
+import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users, trustedHomeAuditEvents } from '../db/schema'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin, makeRequireAuth } from '../middleware/auth'
@@ -21,6 +21,7 @@ import {
 import { COOKIE_NAME } from '../middleware/auth'
 import { recordAuditEvent } from '../services/federation/auditEvents'
 import { revokeRelationship } from '../services/federation/relationships'
+import { listGrants, setGrant, removeGrant } from '../services/federation/sharing'
 
 type NodeRow = typeof nodes.$inferSelect
 
@@ -405,6 +406,97 @@ export async function nodeRoutes(
         return err('No invitation-based relationship found for this Home')
       }
       return ok({ revoked: true })
+    }
+  )
+
+  // ── Source-side sharing (Wave III) ─────────────────────────────────────────────
+  // Which of THIS Home's libraries an invitation-established Trusted Home may use. Establishing
+  // trust grants nothing; every library is an explicit decision. Admin only.
+
+  // GET /:id/sharing — effective permissions, libraries and recent sharing activity
+  app.get<{ Params: { id: string } }>(
+    '/:id/sharing',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const [peer] = await db.select().from(nodes).where(eq(nodes.id, req.params.id)).limit(1)
+      if (!peer || peer.kind !== 'remote') {
+        reply.status(404)
+        return err('Trusted Home not found')
+      }
+      const scoped = peer.pairing_origin === 'inbound_invite'
+      const locals = await db.select().from(libraries).where(eq(libraries.node_id, localNodeId))
+      const grants = new Map(listGrants(db, peer.id).map((g) => [g.libraryId, g]))
+      const counts = new Map<string, number>()
+      for (const l of locals) {
+        const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(mediaItems).where(eq(mediaItems.library_id, l.id))
+        counts.set(l.id, Number(n))
+      }
+      const recent = scoped
+        ? await db.select({
+            at: trustedHomeAuditEvents.occurred_at,
+            action: trustedHomeAuditEvents.action,
+            result: trustedHomeAuditEvents.result,
+            context: trustedHomeAuditEvents.context_json,
+          }).from(trustedHomeAuditEvents)
+            .where(and(
+              eq(trustedHomeAuditEvents.node_id, peer.id),
+              inArray(trustedHomeAuditEvents.action, ['sharing_grant_added', 'sharing_grant_changed', 'sharing_grant_removed', 'sharing_access_denied']),
+            ))
+            .orderBy(desc(trustedHomeAuditEvents.occurred_at))
+            .limit(20)
+        : []
+      const nameOf = new Map(locals.map((l) => [l.id, l.name]))
+      return ok({
+        nodeId: peer.id,
+        // 'scoped'  – per-library policy applies (invitation relationship)
+        // 'legacy'  – manual Home-wide-token pairing: the source cannot scope it (see migration path)
+        // 'viewer'  – this Home connected to that Home; their policy decides what we see
+        mode: scoped ? 'scoped' : peer.pairing_origin === 'invite' ? 'viewer' : 'legacy',
+        relationshipRevoked: peer.relationship_revoked_at !== null,
+        libraries: scoped
+          ? locals.map((l) => {
+              const g = grants.get(l.id)
+              return { id: l.id, name: l.name, kind: l.kind, itemCount: counts.get(l.id) ?? 0, shared: !!g, canView: g?.canView ?? false, canPlay: g?.canPlay ?? false }
+            })
+          : [],
+        effective: scoped
+          ? { discover: 'granted libraries only', metadata: 'granted libraries only', play: 'libraries marked "can play" only', progress: 'libraries marked "can play" only, and only if progress sync is enabled on both Homes' }
+          : null,
+        recentActivity: recent.map((r) => {
+          let libraryId: string | null = null
+          try { libraryId = (JSON.parse(r.context ?? '{}') as { libraryId?: string }).libraryId ?? null } catch { /* ignore */ }
+          return { at: r.at, action: r.action, result: r.result, libraryName: libraryId ? (nameOf.get(libraryId) ?? 'a removed library') : null }
+        }),
+      })
+    }
+  )
+
+  // PUT /:id/sharing/libraries/:libraryId — grant (or change) access to one library
+  app.put<{ Params: { id: string; libraryId: string }; Body: { canPlay?: unknown } }>(
+    '/:id/sharing/libraries/:libraryId',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const canPlay = req.body?.canPlay === true
+      const res = setGrant(db, localNodeId, req.params.id, req.params.libraryId, { canView: true, canPlay })
+      if (!res.ok) {
+        reply.status(res.error === 'not_scoped' ? 409 : res.error === 'peer_revoked' ? 409 : 404)
+        return err(
+          res.error === 'not_scoped' ? 'This connection uses a Home-wide token; sharing cannot be scoped. Reconnect it with an invitation.'
+          : res.error === 'peer_revoked' ? 'This relationship was revoked.'
+          : 'Not found',
+        )
+      }
+      return ok(res.grant)
+    }
+  )
+
+  // DELETE /:id/sharing/libraries/:libraryId — withdraw access to one library (effective immediately)
+  app.delete<{ Params: { id: string; libraryId: string } }>(
+    '/:id/sharing/libraries/:libraryId',
+    { preHandler: requireAdmin },
+    async (req) => {
+      const removed = removeGrant(db, req.params.id, req.params.libraryId)
+      return ok({ removed })
     }
   )
 

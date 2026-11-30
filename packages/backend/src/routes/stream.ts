@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { createReadStream, statSync } from 'fs'
 import { existsSync } from 'fs'
-import { eq } from 'drizzle-orm'
-import { mediaFiles, mediaItems } from '../db/schema'
+import { and, eq } from 'drizzle-orm'
+import { mediaFiles, mediaItems, nodes } from '../db/schema'
+import { canAccessLibrary } from '../services/federation/sharing'
 import { err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { verifyStreamToken } from '../lib/signedTokens'
@@ -76,6 +77,21 @@ function sendError(reply: FastifyReply, status: number, message: string) {
   return reply.status(status).send(JSON.stringify(err(message)))
 }
 
+/** `federation-caller:<local>:<peer>` → peer id; legacy `federation-caller:<local>` → undefined. */
+function scopedPeerOfToken(userId: string, localNodeId: string): string | undefined {
+  const prefix = `federation-caller:${localNodeId}:`
+  return userId.startsWith(prefix) ? userId.slice(prefix.length) : undefined
+}
+
+function peerStillMayPlay(db: DrizzleDB, localNodeId: string, peerId: string, fileId: string): boolean {
+  const [peer] = db.select({ revoked: nodes.relationship_revoked_at, hash: nodes.federation_token_hash })
+    .from(nodes).where(and(eq(nodes.id, peerId), eq(nodes.pairing_origin, 'inbound_invite'))).limit(1).all()
+  if (!peer || peer.revoked !== null || !peer.hash) return false
+  const [file] = db.select({ library_id: mediaFiles.library_id }).from(mediaFiles).where(eq(mediaFiles.id, fileId)).limit(1).all()
+  if (!file) return false
+  return canAccessLibrary(db, localNodeId, { kind: 'peer', nodeId: peerId }, file.library_id, 'play')
+}
+
 export async function streamRoutes(
   app: FastifyInstance,
   opts: { db: DrizzleDB; localNodeId: string }
@@ -101,6 +117,13 @@ export async function streamRoutes(
           return sendError(reply, 403, 'Token does not match requested file')
         }
         authorizedUserId = verified.userId
+
+        // A token issued to a scoped Trusted Home carries its relationship. Re-check it on every
+        // request, so a revoked relationship or a withdrawn grant denies new requests at once.
+        const peerId = scopedPeerOfToken(verified.userId, localNodeId)
+        if (peerId !== undefined && !peerStillMayPlay(db, localNodeId, peerId, fileId)) {
+          return sendError(reply, 404, 'Media file not found')
+        }
       } else {
         // Fall back to session cookie auth
         const authResult = await getCurrentUser(req, db)

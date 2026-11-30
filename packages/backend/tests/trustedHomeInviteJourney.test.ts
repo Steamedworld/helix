@@ -25,7 +25,6 @@ let sourceNodeId: string // S as known to V
 let credential: string // relationship credential held by V (decrypted for assertions only)
 let inviteToken: string
 let filmsLibOnV: string
-let privateLibOnV: string
 const seen: string[] = [] // every response body an ordinary member's browser saw
 const seenAdmin: string[] = [] // admin responses (admins legitimately see Home addresses they configured)
 
@@ -103,7 +102,8 @@ describe('Invitation pairing over real HTTP', () => {
     expect(data.connected).toBe(true)
     expect(data.connection_status).toBe('online')
     expect(data.sync_warning).toBeUndefined()
-    expect(data.sync_result.items_synced).toBeGreaterThan(0)
+    // Pairing grants nothing: the source shares no library until its admin decides to.
+    expect(data.sync_result.items_synced).toBe(0)
     sourceNodeId = data.node_id
 
     // The viewer stored a dedicated credential (encrypted) — not the invitation token.
@@ -134,33 +134,31 @@ describe('Invitation pairing over real HTTP', () => {
     expect(list[0].status).toBe('accepted')
   })
 
-  it('6. Libraries stay inaccessible until granted', async () => {
-    const remoteLibs = await V.db.select().from(libraries).where(eq(libraries.node_id, sourceNodeId))
-    expect(remoteLibs).toHaveLength(2) // the catalog was synchronised…
-    filmsLibOnV = remoteLibs.find((l) => l.name === 'Films')!.id
-    privateLibOnV = remoteLibs.find((l) => l.name === 'Private')!.id
-
-    // …but alice has no grant on either remote library.
-    const search = (await asAlice('GET', '/api/v1/search?q=solaris')).json().data.items
-    expect(search).toHaveLength(0)
-    const solaris = await idOf(V, 'Solaris')
-    expect([403, 404]).toContain((await asAlice('GET', `/api/v1/media/${solaris}/playback-source`)).statusCode)
-    expect([403, 404]).toContain((await asAlice('GET', `/api/v1/media/${solaris}`)).statusCode)
-    expect([403, 404]).toContain((await asAlice('PUT', `/api/v1/watchstate/${solaris}`, { position_seconds: 5, duration_seconds: 100 })).statusCode)
+  it('6. Pairing shares nothing; libraries stay inaccessible until the source grants them', async () => {
+    expect(await V.db.select().from(libraries).where(eq(libraries.node_id, sourceNodeId))).toHaveLength(0)
+    expect((await asAlice('GET', '/api/v1/search?q=solaris')).json().data.items).toHaveLength(0)
+    expect(await idOf(V, 'Solaris')).toBeUndefined()
   })
 
-  it('7-9. After a grant the authorised catalog is discoverable; other libraries stay hidden', async () => {
-    await grant(V.db, filmsLibOnV, alice.id)
+  it('7-9. After the source shares Films, only that library becomes discoverable', async () => {
+    const [sFilms] = await S.db.select().from(libraries).where(eq(libraries.name, 'Films'))
+    const shared = await asAdmin(S, 'PUT', `/api/v1/nodes/${V.localNodeId}/sharing/libraries/${sFilms.id}`, { canPlay: true })
+    expect(shared.statusCode, shared.body).toBe(200)
     const sync = await asAdmin(V, 'POST', `/api/v1/nodes/${sourceNodeId}/sync`)
     expect(sync.statusCode, sync.body).toBe(200)
 
+    const remoteLibs = await V.db.select().from(libraries).where(eq(libraries.node_id, sourceNodeId))
+    expect(remoteLibs.map((l) => l.name)).toEqual(['Films']) // Private never crossed the wire
+    filmsLibOnV = remoteLibs[0].id
+    expect(await idOf(V, 'Hidden Gem')).toBeUndefined()
+
+    // The viewer Home's own members still need a viewer-side grant.
+    expect((await asAlice('GET', '/api/v1/search?q=solaris')).json().data.items).toHaveLength(0)
+    await grant(V.db, filmsLibOnV, alice.id)
     const sol = (await asAlice('GET', '/api/v1/search?q=solaris')).json().data.items
     expect(sol).toHaveLength(1)
     expect(sol[0]).toMatchObject({ remote: true, available: true })
     expect((await asAlice('GET', '/api/v1/search?q=hidden')).json().data.items).toHaveLength(0)
-    const hidden = await idOf(V, 'Hidden Gem')
-    expect([403, 404]).toContain((await asAlice('GET', `/api/v1/media/${hidden}/playback-source`)).statusCode)
-    void privateLibOnV
   })
 
   it('10-11. Select remote media and play it through the supported proxy path', async () => {
