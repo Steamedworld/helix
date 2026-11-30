@@ -10,6 +10,7 @@ import {
   revokeAllUserSessions,
   revokeAllUserSessionsExcept,
 } from '../services/auth/sessions'
+import { revokeDeviceSession, revokeAllDeviceSessionsForUser } from '../services/auth/deviceSessions'
 import { getCurrentUser, COOKIE_NAME, makeRequireAuth } from '../middleware/auth'
 import type { AuthUser } from '../middleware/auth'
 
@@ -178,7 +179,9 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
 
   // POST /api/v1/auth/logout — requires auth
   app.post('/logout', { preHandler: requireAuth }, async (req, reply) => {
-    if (req.sessionId) {
+    if (req.deviceSessionId) {
+      await revokeDeviceSession(db, req.deviceSessionId, 'logout')
+    } else if (req.sessionId) {
       await revokeSession(db, req.sessionId)
     }
     reply.clearCookie(COOKIE_NAME, { path: '/' })
@@ -223,8 +226,11 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
       updated_at: new Date().toISOString(),
     }).where(eq(users.id, user.id))
 
+    // A password change ends every native device session; the caller's own device must sign in again.
+    await revokeAllDeviceSessionsForUser(db, user.id, 'password_changed')
+
     // Revoke all other sessions
-    if (req.sessionId) {
+    if (req.sessionId && !req.deviceSessionId) {
       await revokeAllUserSessionsExcept(db, user.id, req.sessionId)
     }
 

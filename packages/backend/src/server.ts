@@ -22,6 +22,7 @@ import { playbackRoutes } from './routes/playback'
 import { metadataCollectionRoutes, metadataItemRoutes } from './routes/metadata'
 import { tvRoutes, seasonRoutes, episodeRoutes } from './routes/tv'
 import { authRoutes } from './routes/auth'
+import { nativeAuthRoutes } from './routes/nativeAuth'
 import { userRoutes } from './routes/users'
 import { integrationRoutes } from './routes/integrations'
 import { webhookRoutes } from './routes/webhooks'
@@ -108,6 +109,12 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1/auth',
     db,
   } as Parameters<typeof authRoutes>[1] & { prefix: string })
+
+  // Native client auth + device management (bearer device sessions)
+  app.register(nativeAuthRoutes, {
+    prefix: '/api/v1/auth',
+    db,
+  } as Parameters<typeof nativeAuthRoutes>[1] & { prefix: string })
 
   // User management routes (admin only)
   app.register(userRoutes, {

@@ -5,6 +5,7 @@ import type { ProviderInfo } from '../api/metadata'
 import type { ServerConfig } from '../api/config'
 import { useAuth } from '../context/AuthContext'
 import { PlaybackCapabilitiesPanel } from '../components/settings/PlaybackCapabilitiesPanel'
+import { DeviceSessionsPanel } from '../components/settings/DeviceSessionsPanel'
 import { PreferencesPanel } from '../components/settings/PreferencesPanel'
 
 export function Settings() {
@@ -154,6 +155,8 @@ export function Settings() {
       </section>
 
       <PreferencesPanel />
+
+      <DeviceSessionsPanel />
 
       {user?.role === 'admin' && <PlaybackCapabilitiesPanel />}
 

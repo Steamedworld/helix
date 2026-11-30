@@ -190,6 +190,13 @@
       "when": 1750377600000,
       "tag": "0026_media_hdr",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1750464000000,
+      "tag": "0027_native_device_sessions",
+      "breakpoints": true
     }
   ]
 }

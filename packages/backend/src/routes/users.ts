@@ -1,3 +1,4 @@
+import { revokeAllDeviceSessionsForUser } from '../services/auth/deviceSessions'
 import type { FastifyInstance } from 'fastify'
 import { eq } from 'drizzle-orm'
 import { users } from '../db/schema'
@@ -95,6 +96,7 @@ export async function userRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
     if (disabled !== undefined) updates.disabled = disabled ? 1 : 0
 
     await db.update(users).set(updates).where(eq(users.id, req.params.id))
+    if (disabled) await revokeAllDeviceSessionsForUser(db, req.params.id, 'admin')
 
     const [updated] = await db.select().from(users).where(eq(users.id, req.params.id)).limit(1)
     return ok(sanitizeUser(updated))
@@ -115,6 +117,7 @@ export async function userRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
 
     // Revoke all active sessions for this user
     await revokeAllUserSessions(db, req.params.id)
+    await revokeAllDeviceSessionsForUser(db, req.params.id, 'admin')
 
     return ok({ disabled: true })
   })
@@ -145,6 +148,7 @@ export async function userRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
 
     // Revoke all active sessions
     await revokeAllUserSessions(db, req.params.id)
+    await revokeAllDeviceSessionsForUser(db, req.params.id, 'admin')
 
     return ok({ ok: true })
   })

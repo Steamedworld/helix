@@ -79,6 +79,27 @@ export const sessions = sqliteTable('sessions', {
   revoked_at: integer('revoked_at'),
 })
 
+export const deviceSessions = sqliteTable('device_sessions', {
+  id: text('id').primaryKey(),
+  user_id: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  device_name: text('device_name').notNull(),
+  platform: text('platform').notNull(),
+  access_hash: text('access_hash').notNull().unique(),
+  access_expires_at: integer('access_expires_at').notNull(),
+  refresh_hash: text('refresh_hash').notNull().unique(),
+  prev_refresh_hash: text('prev_refresh_hash'),
+  refresh_expires_at: integer('refresh_expires_at').notNull(),
+  absolute_expires_at: integer('absolute_expires_at').notNull(),
+  created_at: integer('created_at').notNull(),
+  last_seen_at: integer('last_seen_at').notNull(),
+  last_refreshed_at: integer('last_refreshed_at'),
+  revoked_at: integer('revoked_at'),
+  revoked_reason: text('revoked_reason'),
+}, (t) => ({
+  prevRefreshIdx: index('device_sessions_prev_refresh_idx').on(t.prev_refresh_hash),
+  userIdx: index('device_sessions_user_idx').on(t.user_id),
+}))
+
 export const libraries = sqliteTable('libraries', {
   id: text('id').primaryKey(),
   node_id: text('node_id').notNull().references(() => nodes.id, { onDelete: 'cascade' }),

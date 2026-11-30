@@ -24,6 +24,7 @@ afterAll(async () => { await app.close(); rmSync(dir, { recursive: true, force: 
 
 const PUBLIC = new Set([
   'GET /api/v1/health', 'GET /api/v1/config', 'POST /api/v1/webhooks/:integrationId/:token', 'GET /api/v1/auth/status', 'POST /api/v1/auth/setup', 'POST /api/v1/auth/login',
+  'POST /api/v1/auth/native/login', 'POST /api/v1/auth/native/refresh', 'GET /api/v1/auth/native/capabilities',
   'POST /api/v1/federation/invites/consume', 'POST /api/v1/federation/invites/verify',
 ])
 
@@ -36,7 +37,7 @@ describe('route inventory', () => {
     expect(new Set(inv.filter((r) => r.auth === 'public').map((r) => `${r.method} ${r.path}`))).toEqual(PUBLIC)
   })
   it('the written inventory (docs/wave-iii/NATIVE_API.md) lists every route', () => {
-    const doc = readFileSync(join(__dirname, '../../../docs/wave-iii/NATIVE_API.md'), 'utf8')
+    const doc = ['wave-iii', 'wave-iv'].map((w) => readFileSync(join(__dirname, `../../../docs/${w}/NATIVE_API.md`), 'utf8')).join('\n')
     const missing = inv.filter((r) => !doc.includes(`\`${r.method} ${r.path}\``)).map((r) => `${r.method} ${r.path}`)
     expect(missing).toEqual([])
   })
@@ -109,7 +110,7 @@ describe('native-client contract', () => {
     expect(res.json().data.user).toMatchObject({ username: 'plainuser', role: 'user' })
     expect(res.json().data.user).toHaveProperty('displayName')
   })
-  it('KNOWN GAP (documented): sessions are cookie-only; a Bearer token is not accepted', async () => {
+  it('a cookie session token presented as Bearer is not a credential (native clients use device sessions: see nativeAuth.test.ts)', async () => {
     const cookie = userCookie.split('=')[1]
     const res = await app.inject({ method: 'GET', url: '/api/v1/home', headers: { authorization: `Bearer ${cookie}` } })
     expect(res.statusCode).toBe(401)

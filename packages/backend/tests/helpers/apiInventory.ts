@@ -26,7 +26,7 @@ export function classify(method: string, path: string): AuthClass {
   if (path.startsWith('/api/v1/federation/')) return /\/federation\/(pair|invites?)\b/.test(path) && method === 'POST' ? 'public' : 'federation_credential'
   if (path.includes('/admin/') || path.endsWith('/admin')) return 'admin'
   if (path.startsWith('/api/v1/webhooks/')) return 'public' // secret token in the path
-  if (path === '/api/v1/health' || path === '/api/v1/config' || /^\/api\/v1\/auth\/(status|setup|login)$/.test(path)) return 'public'
+  if (path === '/api/v1/health' || path === '/api/v1/config' || /^\/api\/v1\/auth\/(status|setup|login|native\/login|native\/refresh|native\/capabilities)$/.test(path)) return 'public'
   if (/^\/api\/v1\/(stream|media-files)\//.test(path) || path.includes('/stream/') || /thumbnail|artwork/.test(path)) return 'signed_token'
   return 'session'
 }

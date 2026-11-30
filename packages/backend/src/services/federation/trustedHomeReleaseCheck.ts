@@ -89,6 +89,20 @@ function scanDocsForLeaks(repoRoot: string): ReleaseGate {
   }
 }
 
+/**
+ * Kotlin client core (Wave IV). Reported NOT_RUN (skipped, never passed) when Gradle/JDK are absent.
+ * Android modules (Compose/Media3) are gated separately once an Android SDK is available.
+ */
+function runNativeCoreGate(name: string, repoRoot: string, cmd: string, args: string[]): ReleaseGate {
+  const has = spawnSync('sh', ['-c', 'command -v gradle >/dev/null 2>&1 || [ -x clients/android/gradlew ]'], { cwd: repoRoot })
+  if (has.status !== 0) return { name, ok: true, skipped: true, detail: 'NOT_RUN: Gradle/JDK unavailable' }
+  // Dependency downloads can hit transient proxy/registry throttling; one retry, then fail honestly.
+  let res = spawnSync(cmd, args, { cwd: repoRoot, encoding: 'utf8', timeout: 900000 })
+  if (res.status !== 0 && res.status !== 3) res = spawnSync(cmd, args, { cwd: repoRoot, encoding: 'utf8', timeout: 900000 })
+  if (res.status === 3) return { name, ok: true, skipped: true, detail: 'NOT_RUN: Gradle unavailable' }
+  return { name, ok: res.status === 0, detail: res.status === 0 ? 'passed' : `exit=${res.status ?? 'signal'}` }
+}
+
 function runCommandGate(name: string, repoRoot: string, args: string[]): ReleaseGate {
   const res = spawnSync('pnpm', args, { cwd: repoRoot, encoding: 'utf8', timeout: 600000 })
   const ok = res.status === 0
@@ -171,6 +185,13 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     gates.push(runCommandGate('native_api_contract', repoRoot, [
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeApiContract.test.ts',
     ]))
+    // Native device-session auth (Wave IV): rotation, replay, revocation, isolation, throttling, log leakage.
+    gates.push(runCommandGate('native_auth', repoRoot, [
+      '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/nativeAuth.test.ts',
+    ]))
+    // Kotlin client core: unit tests, then the same client against a real isolated Home over HTTP.
+    gates.push(runNativeCoreGate('native_client_core_tests', repoRoot, 'sh', ['-c', 'cd clients/android && (./gradlew --no-daemon -q test 2>/dev/null || gradle --no-daemon -q test)']))
+    gates.push(runNativeCoreGate('native_client_real_home', repoRoot, 'clients/android/scripts/qualify-real-home.sh', []))
     // Real Chromium: accessibility (axe), keyboard, playback, large/small screens. Runs after the build gate.
     gates.push(runBrowserGate(repoRoot))
     // Captured-log leakage: real Fastify/service/console output scanned for canary and real secrets.
@@ -178,7 +199,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       '--filter', '@helix/backend', 'exec', 'vitest', 'run', 'tests/logLeakage.test.ts',
     ]))
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'browser_qualification', 'captured_log_leakage']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'native_api_contract', 'native_auth', 'native_client_core_tests', 'native_client_real_home', 'browser_qualification', 'captured_log_leakage']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
