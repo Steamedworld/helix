@@ -4,6 +4,7 @@ import type { DrizzleDB } from '../../db/client'
 import type { AuthUser } from '../../middleware/auth'
 import { getViewableLibraryIds } from '../../lib/permissions'
 import { buildItemCards, type ItemCard } from '../library/itemCards'
+import { unifyIds } from '../library/unify'
 import { searchLibrary } from '../library/search'
 import { listCollections, collectionItemIds } from '../library/collections'
 import { getUpNextEpisode } from '../episodeOrder'
@@ -77,14 +78,19 @@ export async function buildHomeFeed(db: DrizzleDB, user: AuthUser, baseUrl: stri
   const hidden = new Set(prefs.homeHiddenRows ?? [])
   const viewable = await getViewableLibraryIds(user, db)
   const rows: HomeRow[] = []
-  const cards = (ids: string[]) => buildItemCards(db, ids, user.id, baseUrl, localNodeId)
+  // Continue and Next up name the exact copy being watched; other rows show one card per title.
+  const exact = (ids: string[]) => buildItemCards(db, ids, user.id, baseUrl, localNodeId)
+  const cards = (ids: string[]) => {
+    const u = unifyIds(db, ids, localNodeId, viewable)
+    return buildItemCards(db, u.ids, user.id, baseUrl, localNodeId, u.alsoOn)
+  }
 
   const cont = hidden.has('continue') ? [] : await continueIds(db, user, viewable)
-  if (cont.length) rows.push({ id: 'continue', kind: 'continue', title: 'Continue watching', items: await cards(cont) })
+  if (cont.length) rows.push({ id: 'continue', kind: 'continue', title: 'Continue watching', items: await exact(cont) })
 
   if (!hidden.has('next_up')) {
     const next = await nextUpIds(db, user, viewable, new Set(cont))
-    if (next.length) rows.push({ id: 'next_up', kind: 'next_up', title: 'Next up', items: await cards(next) })
+    if (next.length) rows.push({ id: 'next_up', kind: 'next_up', title: 'Next up', items: await exact(next) })
   }
 
   if (!hidden.has('watchlist')) {
@@ -107,10 +113,16 @@ export async function buildHomeFeed(db: DrizzleDB, user: AuthUser, baseUrl: stri
         .filter((r) => !shown.has(r.mediaItemId))
         .slice(0, ROW_LIMIT)
       if (recs.length) {
+        const u = unifyIds(db, recs.map((r) => r.mediaItemId), localNodeId, viewable)
+        const reasons: Record<string, string> = {}
+        for (const r of recs) {
+          const key = u.repOf.get(r.mediaItemId) ?? r.mediaItemId
+          if (!(key in reasons)) reasons[key] = reasonText(r.reason)
+        }
         rows.push({
           id: 'recommended', kind: 'recommended', title: 'Picked for you',
-          items: await cards(recs.map((r) => r.mediaItemId)),
-          reasons: Object.fromEntries(recs.map((r) => [r.mediaItemId, reasonText(r.reason)])),
+          items: await buildItemCards(db, u.ids, user.id, baseUrl, localNodeId, u.alsoOn),
+          reasons,
         })
       }
     }

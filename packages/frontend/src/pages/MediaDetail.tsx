@@ -19,6 +19,7 @@ import type { PlayableEpisode } from '../api/tv'
 import type { WatchState } from '@helix/shared'
 import type { RemoteProgressResponse } from '../api/nodes'
 import { ItemLibraryPanel } from '../components/library/ItemLibraryPanel'
+import { SourcesNotice } from '../components/library/SourcesNotice'
 import { getViewerPreferences } from '../api/playbackEngine'
 
 
@@ -813,6 +814,12 @@ export function MediaDetail() {
           {item.content_rating && <Chip label={item.content_rating} />}
         </div>
       )}
+
+      <SourcesNotice
+        mediaItemId={item.id}
+        hasOwnProgress={!!watchState && !watchState.completed && watchState.position_seconds > 5}
+        onResume={(pos) => setResumeOverride(pos)}
+      />
 
       <ItemLibraryPanel mediaItemId={item.id} />
 

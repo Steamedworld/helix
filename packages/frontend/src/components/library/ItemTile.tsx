@@ -31,11 +31,15 @@ export function ItemTile({ item, action, wide = false }: { item: ItemCard; actio
             : <span className="item-tile-fallback" aria-hidden="true">{item.title.slice(0, 1)}</span>}
           {item.progress?.completed && <span className="item-tile-badge" title="Watched">✓</span>}
           {item.remote && <span className="item-tile-badge item-tile-badge-left" title="From a Trusted Home">Shared</span>}
+          {!item.remote && item.alsoOn && item.alsoOn.length > 0 && (
+            <span className="item-tile-badge item-tile-badge-left" title={`Also on ${item.alsoOn.join(', ')}`}>+{item.alsoOn.length}</span>
+          )}
           {!item.available && <span className="item-tile-unavailable">Unavailable</span>}
           {pct !== null && <span className="item-tile-progress" style={{ width: `${pct}%` }} aria-hidden="true" />}
         </div>
         <div className="item-tile-title">{item.title}</div>
         <div className="item-tile-sub">{itemSubtitle(item)}</div>
+        {item.alsoOn && item.alsoOn.length > 0 && <div className="item-tile-also">Also on {item.alsoOn.join(', ')}</div>}
       </Link>
       {action}
     </div>

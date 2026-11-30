@@ -7,6 +7,8 @@ import { makeRequireAuth, makeRequireAdmin, type AuthUser } from '../middleware/
 import { canViewLibrary, getViewableLibraryIds } from '../lib/permissions'
 import { searchLibrary, listGenres, listSearchProviders, BROWSE_KINDS, SORTS, type SearchRequest, type BrowseKind, type SortKey } from '../services/library/search'
 import { buildItemCards } from '../services/library/itemCards'
+import { unifyIds } from '../services/library/unify'
+import { resolveSources } from '../services/library/sources'
 import {
   listCollections, getCollectionFor, createCollection, updateCollection, deleteCollection,
   addCollectionItem, removeCollectionItem, reorderCollection, collectionItemIds, collectionsContaining,
@@ -98,8 +100,17 @@ export async function libraryExperienceRoutes(
       return err('Invalid search parameters')
     }
     const result = await searchLibrary(db, parsed)
-    const items = await buildItemCards(db, result.ids, user.id, baseUrl, localNodeId)
+    // Unified Home: one card per title across this Home and Trusted Homes.
+    const unified = unifyIds(db, result.ids, localNodeId, parsed.viewableLibraryIds)
+    const items = await buildItemCards(db, unified.ids, user.id, baseUrl, localNodeId, unified.alsoOn)
     return ok({ items, total: result.total, providers: result.providers })
+  })
+
+  // GET /media/:id/sources — every copy of this title the viewer may play, and the one Helix would use
+  app.get<{ Params: { id: string } }>('/media/:id/sources', { preHandler: requireAuth }, async (req, reply) => {
+    const result = await resolveSources(db, req.user!, req.params.id, localNodeId)
+    if (!result) { reply.status(404); return err('Media item not found') }
+    return ok(result)
   })
 
   // GET /genres — genres present in the viewer's libraries

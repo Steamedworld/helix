@@ -2,6 +2,7 @@ import type { DrizzleDB } from '../../db/client'
 import { libraries, mediaItems, mediaVersions, mediaFiles } from '../../db/schema'
 import { eq, and } from 'drizzle-orm'
 import { decryptApiKey } from '../integrations/encryption'
+import { reindexMediaItems, ensureSearchIndex } from '../library/searchIndex'
 
 // ─── Tombstone wire-format type ───────────────────────────────────────────────
 
@@ -390,6 +391,10 @@ export async function importCatalog(
       // Tombstone already reflected (row already gone) — idempotent, continue
     }
   }
+
+  // Keep library search in step with the Trusted Home's catalog (never throws).
+  reindexMediaItems(db, catalog.items.map((i) => i.id))
+  if (itemsRemoved > 0 || librariesRemoved > 0) ensureSearchIndex(db)
 
   return {
     librariesSynced: catalog.libraries.length,

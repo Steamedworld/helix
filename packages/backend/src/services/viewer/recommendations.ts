@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
+import { allCopiesOf } from '../library/unify'
 
 /**
  * Local, deterministic recommendations.
@@ -109,12 +110,16 @@ export function recommend(db: DrizzleDB, opts: RecommendOptions): Recommendation
   if (seeds.length === 0) return []
 
   // Candidates: films and series in permitted libraries, not finished and not a seed.
-  const candidates = db.all<{ id: string; title: string; year: number | null }>(sql`
+  const allCandidates = db.all<{ id: string; title: string; year: number | null }>(sql`
     SELECT mi.id, mi.title, mi.year FROM media_items mi
     WHERE mi.kind IN ('movie', 'show') AND ${scope(opts.viewableLibraryIds)}
       AND NOT EXISTS (SELECT 1 FROM watch_states w WHERE w.user_id = ${opts.userId} AND w.media_item_id = mi.id AND w.completed = 1)
       AND NOT EXISTS (SELECT 1 FROM watchlist wl WHERE wl.user_id = ${opts.userId} AND wl.media_item_id = mi.id)
-  `).filter((c) => !seeds.some((s) => s.id === c.id))
+  `)
+  // Never suggest another Home's copy of a title the member has already seen.
+  const finished = db.all<{ id: string }>(sql`SELECT media_item_id AS id FROM watch_states WHERE user_id = ${opts.userId} AND completed = 1`).map((r) => r.id)
+  const seenCopies = allCopiesOf(db, [...new Set([...seeds.map((s) => s.id), ...finished])], opts.viewableLibraryIds)
+  const candidates = allCandidates.filter((c) => !seenCopies.has(c.id))
   if (candidates.length === 0) return []
 
   const features = loadFeatures(db, [...seeds.map((s) => s.id), ...candidates.map((c) => c.id)])

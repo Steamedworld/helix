@@ -37,6 +37,8 @@ Helix is intentionally scoped. It does not and will not:
 - **Collections** — hand-picked or smart (rule-based) collections, private to a member or shared with the household; always filtered by each viewer's library permissions
 - **Personal Home** — continue watching, next up, watchlist, "Because you watched…" and "Picked for you" rows built only from each member's own activity (local, deterministic, explained), recently added and household collections; rows and suggestions can be switched off per member
 - **Watchlist and history** — private to each member (admins included); removing a history entry clears only that member's local position
+- **Unified Home** — one card per title across this Home and Trusted Homes ("Also on Cabin"); conservative source choice (this Home first, a Trusted Home only when it was last seen online and allows remote playback, never an offline one); resume from another copy is offered, never applied silently
+- **Works on narrow screens** — the sidebar becomes a drawer below 900px
 - **Metadata locks** — admins can edit titles, overviews, genres and credits; edited fields are locked against provider overwrites
 - **TMDB enrichment** — movie and TV show metadata, posters, and backdrops via The Movie Database (optional, graceful if not configured)
 - **TV hierarchy** — full Show → Season → Episode model with season tabs, episode rows, and continue-watching

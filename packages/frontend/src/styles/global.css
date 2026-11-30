@@ -806,3 +806,42 @@ video::cue {
   .rail-track-wide { grid-auto-columns: minmax(220px, 80vw); }
   .rail-title { font-size: 17px; }
 }
+
+/* ─── Wave II Phase 5: Unified Home ─────────────────────────────────────── */
+.app-shell { display: flex; height: 100vh; overflow: hidden; background: var(--bg-0); position: relative; }
+.app-sidebar-wrap { display: flex; height: 100%; flex-shrink: 0; }
+.app-main { flex: 1; overflow-y: auto; min-width: 0; position: relative; z-index: 1; }
+.app-content { padding: 32px 32px 64px; max-width: 1340px; margin: 0 auto; }
+.app-topbar { display: none; }
+.app-menu-button {
+  background: none; border: 1px solid var(--line-1); color: var(--ink-1); border-radius: 8px;
+  width: 36px; height: 36px; font-size: 18px; line-height: 1; cursor: pointer;
+}
+.app-topbar-title { font-size: 20px; color: var(--ink-1); }
+.app-scrim { display: none; }
+
+@media (max-width: 900px) {
+  .app-shell { flex-direction: column; }
+  .app-topbar {
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-shrink: 0;
+    background: var(--bg-1); border-bottom: 1px solid var(--line-1); z-index: 3;
+  }
+  .app-sidebar-wrap {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 20; max-width: 85vw;
+    transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s;
+  }
+  .app-shell.nav-open .app-sidebar-wrap { transform: none; visibility: visible; }
+  .app-scrim { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 15; }
+  .app-content { padding: 20px 16px 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar-wrap { transition: none; }
+}
+
+.item-tile-also { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.sources-notice {
+  margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line-1); border-radius: 10px;
+  background: var(--bg-1); display: flex; flex-direction: column; gap: 6px;
+}
+.sources-notice p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.sources-notice .btn { margin-left: 6px; }

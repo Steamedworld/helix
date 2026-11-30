@@ -1,32 +1,50 @@
-import { Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { HelixMark } from './HelixMark'
 
+/**
+ * App frame. On wide screens the sidebar sits beside the content; at 900px and
+ * below it becomes a drawer opened from a top bar, closed by navigating, by the
+ * scrim, or with Escape.
+ */
 export function AppShell() {
+  const [navOpen, setNavOpen] = useState(false)
+  const location = useLocation()
+
+  useEffect(() => { setNavOpen(false) }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (!navOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navOpen])
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        height: '100vh',
-        overflow: 'hidden',
-        background: 'var(--bg-0)',
-        position: 'relative',
-      }}
-    >
-      {/* Subtle grain overlay placeholder */}
-      {/* <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 0, opacity: 0.03 }} /> */}
+    <div className={`app-shell${navOpen ? ' nav-open' : ''}`}>
+      <header className="app-topbar">
+        <button
+          type="button"
+          className="app-menu-button"
+          aria-label={navOpen ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={navOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setNavOpen((o) => !o)}
+        >
+          <span aria-hidden="true">{navOpen ? '✕' : '☰'}</span>
+        </button>
+        <HelixMark size={22} style={{ color: 'var(--accent)' }} />
+        <span className="display app-topbar-title">Helix</span>
+      </header>
 
-      <Sidebar />
+      <div className="app-sidebar-wrap" id="app-sidebar">
+        <Sidebar />
+      </div>
+      {navOpen && <div className="app-scrim" data-testid="app-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />}
 
-      <main
-        style={{
-          flex: 1,
-          overflowY: 'auto',
-          minWidth: 0,
-          position: 'relative',
-          zIndex: 1,
-        }}
-      >
-        <div style={{ padding: '32px 32px 64px', maxWidth: 1340, margin: '0 auto' }}>
+      <main className="app-main">
+        <div className="app-content">
           <Outlet />
         </div>
       </main>

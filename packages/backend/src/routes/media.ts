@@ -192,6 +192,8 @@ export async function mediaRoutes(
       .from(mediaFiles)
       .where(eq(mediaFiles.media_item_id, req.params.id))
 
+    // Filesystem paths are for administrators only.
+    if (user.role !== 'admin') return ok(files.map(({ path: _path, ...rest }) => rest))
     return ok(files)
   })
 

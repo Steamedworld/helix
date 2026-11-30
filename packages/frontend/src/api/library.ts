@@ -23,6 +23,31 @@ export interface ItemCard {
   available: boolean
   remote: boolean
   progress: { positionSeconds: number; durationSeconds: number | null; completed: boolean; updatedAt: string } | null
+  /** Other Homes that hold the same title. */
+  alsoOn?: string[]
+}
+
+export type CopyState = 'ready' | 'missing' | 'offline' | 'unverified' | 'unsupported'
+
+export interface SourceCopy {
+  mediaItemId: string
+  home: string
+  local: boolean
+  state: CopyState
+  quality: string | null
+  resolutionHeight: number | null
+}
+
+export interface SourcesResult {
+  mediaItemId: string
+  copies: SourceCopy[]
+  chosen: { mediaItemId: string; local: boolean; home: string } | null
+  reason: string
+  resume: { mediaItemId: string; positionSeconds: number; durationSeconds: number | null; updatedAt: string } | null
+}
+
+export function getSources(mediaItemId: string) {
+  return apiFetch<SourcesResult>(`/api/v1/media/${encodeURIComponent(mediaItemId)}/sources`)
 }
 
 export interface SearchParams {
