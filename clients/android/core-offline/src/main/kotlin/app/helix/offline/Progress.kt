@@ -50,14 +50,28 @@ class FileProgressQueue(private val root: File) : ProgressQueueStore {
 class OfflineProgressRecorder(private val queue: ProgressQueueStore, private val positions: LocalPositionStore? = null, private val clock: () -> Long = System::currentTimeMillis) {
     /** Where to resume an offline title: the last position reached on this device, even after the queue entry synced. A finished or reset title restarts at 0. */
     fun resumePosition(profileId: String, mediaItemId: String): Double =
-        queue.list(profileId).firstOrNull { it.mediaItemId == mediaItemId }?.let { if (it.completed || it.reset) 0.0 else it.positionSeconds }
-            ?: positions?.get(profileId, mediaItemId) ?: 0.0
+        queue.list(profileId).firstOrNull { it.mediaItemId == mediaItemId }?.let { if (it.completed) 0.0 else it.positionSeconds }
+            ?: positions?.get(profileId, mediaItemId)?.seconds ?: 0.0
 
     fun record(profileId: String, mediaItemId: String, positionSeconds: Double, durationSeconds: Double?, completed: Boolean, knownRevision: Int?, reset: Boolean = false) {
-        if (reset || completed) positions?.remove(profileId, mediaItemId) else positions?.put(profileId, mediaItemId, positionSeconds)
+        if (completed) positions?.remove(profileId, mediaItemId)
+        else positions?.put(profileId, mediaItemId, LocalPosition(positionSeconds, knownRevision ?: positions.get(profileId, mediaItemId)?.revision))
         val prev = queue.list(profileId).firstOrNull { it.mediaItemId == mediaItemId }
         queue.put(OfflineProgress(profileId, mediaItemId, positionSeconds, durationSeconds, completed,
             baseRevision = prev?.baseRevision ?: knownRevision, playedAt = clock(), reset = (prev?.reset ?: false) || reset))
+    }
+}
+
+/**
+ * Where an offline copy starts. A deliberate choice wins; then activity on this device the Home has not seen yet (an
+ * older server position must not override it); then the Home when it can be asked; then the last place kept here.
+ */
+object OfflineResume {
+    fun choose(requested: Double?, unsynced: OfflineProgress?, home: WatchState?, local: LocalPosition?): Double = when {
+        requested != null && requested >= 0 -> requested
+        unsynced != null -> if (unsynced.completed) 0.0 else unsynced.positionSeconds
+        home != null -> if (home.completed) 0.0 else home.position_seconds
+        else -> local?.seconds ?: 0.0
     }
 }
 
@@ -98,32 +112,34 @@ sealed interface SyncOutcome {
  * After reconnecting: for each queued entry of THIS member, read the Home's authoritative state and reconcile.
  * [api] must be the session of [profileId] — another member's queue is never sent through it.
  */
-class OfflineSync(private val profileId: String, private val queue: ProgressQueueStore, private val api: HelixApi) {
+class OfflineSync(private val profileId: String, private val queue: ProgressQueueStore, private val api: HelixApi, private val positions: LocalPositionStore? = null) {
     suspend fun syncAll(): List<SyncOutcome> = queue.list(profileId).map { syncOne(it) }
 
     private suspend fun syncOne(e: OfflineProgress): SyncOutcome {
         if (e.profileId != profileId) return SyncOutcome.Failed(e.mediaItemId, retryLater = false)
         val home = try { api.watchState(e.mediaItemId) } catch (x: app.helix.network.ApiException) { return SyncOutcome.Failed(e.mediaItemId, retryable(x)) }
         return when (val d = ProgressReconciler.decide(e, home)) {
-            is Reconciliation.Drop -> { queue.remove(profileId, e.mediaItemId); SyncOutcome.Dropped(e.mediaItemId, d.reason) }
+            is Reconciliation.Drop -> { queue.remove(profileId, e.mediaItemId); home?.let { noteHome(e.mediaItemId, it) }; SyncOutcome.Dropped(e.mediaItemId, d.reason) }
             is Reconciliation.NeedsChoice -> SyncOutcome.NeedsChoice(e.mediaItemId, d.home, d.device)
             is Reconciliation.Apply -> write(e, d.baseRevision, d.force)
         }
     }
 
     /** The viewer's decision for a [SyncOutcome.NeedsChoice]. */
-    suspend fun resolve(e: OfflineProgress, choice: Choice): SyncOutcome = when (choice) {
-        Choice.KEEP_HOME -> { queue.remove(profileId, e.mediaItemId); SyncOutcome.Dropped(e.mediaItemId, "kept_home") }
+    suspend fun resolve(e: OfflineProgress, choice: Choice, home: WatchState? = null): SyncOutcome = when (choice) {
+        Choice.KEEP_HOME -> { queue.remove(profileId, e.mediaItemId); if (home != null) noteHome(e.mediaItemId, home) else positions?.remove(profileId, e.mediaItemId); SyncOutcome.Dropped(e.mediaItemId, "kept_home") }
         Choice.USE_THIS_DEVICE -> write(e, e.baseRevision ?: 0, force = true)
     }
 
     private suspend fun write(e: OfflineProgress, base: Int, force: Boolean): SyncOutcome = try {
         when (val r = api.saveProgressChecked(e.mediaItemId, e.positionSeconds, e.durationSeconds, e.completed, base, force)) {
-            is SaveResult.Saved -> { queue.remove(profileId, e.mediaItemId); SyncOutcome.Applied(e.mediaItemId) }
+            is SaveResult.Saved -> { queue.remove(profileId, e.mediaItemId); noteHome(e.mediaItemId, r.state); SyncOutcome.Applied(e.mediaItemId) }
             // Raced with another device between read and write: re-decide next sync, never overwrite.
             is SaveResult.Conflict -> SyncOutcome.NeedsChoice(e.mediaItemId, r.current, e)
         }
     } catch (x: app.helix.network.ApiException) { SyncOutcome.Failed(e.mediaItemId, retryable(x)) }
+
+    private fun noteHome(itemId: String, w: WatchState) { positions?.noteHome(profileId, itemId, w.position_seconds, w.completed, w.revision) }
 
     private fun retryable(x: app.helix.network.ApiException) = x is app.helix.network.ApiException.Offline || x is app.helix.network.ApiException.Timeout || x is app.helix.network.ApiException.Server || x is app.helix.network.ApiException.RateLimited
 }

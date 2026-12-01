@@ -42,6 +42,8 @@ class PlaybackController(
     private val scope: CoroutineScope,
     private val config: PlaybackConfig = PlaybackConfig(),
     private val clock: () -> Instant = Instant::now,
+    /** Called with the Home's new state after each accepted save, so screens and offline resume stay current. */
+    private val onSaved: (String, WatchState) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
     val state: StateFlow<PlaybackState> = _state
@@ -202,7 +204,7 @@ class PlaybackController(
         val completed = ended || (dur != null && confirmedMs >= dur * config.completedFraction)
         try {
             when (val r = api.saveProgressChecked(id, confirmedMs / 1000.0, dur?.div(1000.0), completed, baseRevision)) {
-                is SaveResult.Saved -> { baseRevision = r.state.revision; lastSavedMs = confirmedMs }
+                is SaveResult.Saved -> { baseRevision = r.state.revision; lastSavedMs = confirmedMs; onSaved(id, r.state) }
                 is SaveResult.Conflict -> _conflict.value = r.current
             }
         } catch (_: ApiException) { /* progress is best effort; the next tick retries */ }

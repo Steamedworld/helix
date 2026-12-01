@@ -56,6 +56,17 @@ class AppContainer(
 
     val offline: OfflineHub by lazy { OfflineHub(context, this) }
 
+    /** Preferred audio and subtitle languages, per household member, on this device. */
+    val trackPreferences: app.helix.offline.TrackPreferenceStore = object : app.helix.offline.TrackPreferenceStore {
+        override fun get(profileId: String) = app.helix.offline.TrackPreferences(
+            audioLanguage = prefs.getString("audio_lang_$profileId", null), subtitleLanguage = prefs.getString("sub_lang_$profileId", null),
+            subtitleMode = runCatching { app.helix.offline.SubtitleMode.valueOf(prefs.getString("sub_mode_$profileId", null)!!) }.getOrDefault(app.helix.offline.SubtitleMode.FORCED_ONLY))
+        override fun put(profileId: String, prefs: app.helix.offline.TrackPreferences) {
+            this@AppContainer.prefs.edit().putString("audio_lang_$profileId", prefs.audioLanguage).putString("sub_lang_$profileId", prefs.subtitleLanguage)
+                .putString("sub_mode_$profileId", prefs.subtitleMode.name).apply()
+        }
+    }
+
     fun deviceInfo() = DeviceInfo("${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }, platform.wire)
 }
 

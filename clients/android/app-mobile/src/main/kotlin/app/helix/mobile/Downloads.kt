@@ -22,6 +22,8 @@ import app.helix.offline.DownloadStatus
 fun DownloadsScreen(nav: NavHostController) {
     val hub = Helix.container.offline
     val items by hub.items.collectAsState(); val conflicts by hub.conflicts.collectAsState()
+    var seen by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { seen++ }
     val ready = items.filter { it.status == DownloadStatus.COMPLETED }; val busy = items.filter { it.status != DownloadStatus.COMPLETED }
     Scaffold(containerColor = HelixPalette.Bg0, topBar = { TopAppBar(title = { Text("Downloads") }, navigationIcon = { TextButton({ nav.popBackStack() }) { Text("Back") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = HelixPalette.Bg0)) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(HelixSpacing.S4.dp), verticalArrangement = Arrangement.spacedBy(HelixSpacing.S4.dp)) {
@@ -47,12 +49,14 @@ fun DownloadsScreen(nav: NavHostController) {
             if (busy.isNotEmpty()) { item { Text("In progress", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }; items(busy, key = { it.localId }) { DownloadStatusRow(it, hub) } }
             item { Text("Available offline", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }
             if (ready.isEmpty()) item { Text("Nothing downloaded yet. Open a movie and choose Download.", color = HelixPalette.Ink3) }
-            items(ready, key = { it.localId }) { r ->
+            items(ready, key = { "${it.localId}-$seen" }) { r ->
                 Card(colors = CardDefaults.cardColors(containerColor = HelixPalette.Bg2), onClick = { nav.navigate(Routes.player(r.mediaItemId, null)) }) {
                     Row(Modifier.fillMaxWidth().padding(HelixSpacing.S3.dp).heightIn(min = HelixA11y.MinTouchTargetDp.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(r.title, style = MaterialTheme.typography.titleMedium)
-                            Text(if (hub.expired(r.mediaItemId)) "Reconnect to renew · ${r.sizeBytes.mb()}" else "Downloaded · ${r.sizeBytes.mb()}", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
+                            val at = hub.resumeSeconds(r.mediaItemId)
+                            val where = if (at >= 5) " · Resume from ${formatTime((at * 1000).toLong())}" else ""
+                            Text((if (hub.expired(r.mediaItemId)) "Reconnect to renew" else if (r.reason == app.helix.offline.Reason.NEEDS_SECURING) "Free some space so this copy can be encrypted" else "Downloaded") + " · ${r.sizeBytes.mb()}$where", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton({ hub.remove(r.localId) }) { Text("Remove") }
                     }

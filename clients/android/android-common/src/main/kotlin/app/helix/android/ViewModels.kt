@@ -140,6 +140,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val feed = MutableStateFlow<Load<HomeFeed>>(Load.Loading)
     init { refresh() }
     fun refresh() = loading(viewModelScope, feed) { Helix.container.api()!!.home() }
+    /** Returning to the screen: update progress without blanking it. A failure leaves what is shown. */
+    fun refreshQuietly() { if (feed.value is Load.Ready) viewModelScope.launch { runCatching { Helix.container.api()!!.home() }.onSuccess { feed.value = Load.Ready(it) } } }
     fun media(url: String?) = Helix.container.api()?.media(url)
 }
 
@@ -208,13 +210,22 @@ class DetailsViewModel(app: Application, private val itemId: String, private val
                 val card = ItemCard(d.id, d.kind, d.title, d.year, d.overview, runtimeSeconds = d.runtime_seconds, contentRating = d.content_rating, posterUrl = d.posterUrl, backdropUrl = d.backdropUrl)
                 val sources = runCatching { api.sources(itemId) }.getOrNull()
                 val playable = sources?.copies?.any { it.state == "ready" } ?: true
-                Load.Ready(DetailsUi(card, null, null, null, api.onWatchlist(itemId), api.watchState(itemId), playable,
+                val watch = api.watchState(itemId)?.also { Helix.container.offline.noteHome(itemId, it) }
+                Load.Ready(DetailsUi(card, null, null, null, api.onWatchlist(itemId), watch, playable,
                     note = if (!playable) "No copy of this title is available right now." else null))
             }
         } catch (e: Throwable) { if (e is CancellationException) throw e; e.toFailed() }
     } }
 
     private fun ready() = (state.value as? Load.Ready)?.value
+
+    /** Returning from playback: fetch only this title's progress (or this season's) and keep the screen as it is. */
+    fun refreshProgress() { val cur = ready() ?: return; viewModelScope.launch {
+        runCatching {
+            if (kind == "show") cur.seasonId?.let { id -> val eps = api.episodes(id); ready()?.takeIf { it.seasonId == id }?.let { state.value = Load.Ready(it.copy(episodes = Load.Ready(eps))) } }
+            else { val w = api.watchState(itemId); w?.let { Helix.container.offline.noteHome(itemId, it) }; ready()?.let { state.value = Load.Ready(it.copy(watch = w)) } }
+        }
+    } }
     fun selectSeason(id: String) { val cur = ready() ?: return; viewModelScope.launch {
         state.value = Load.Ready(cur.copy(seasonId = id, episodes = Load.Loading))
         state.value = Load.Ready(cur.copy(seasonId = id, episodes = try { Load.Ready(api.episodes(id)) } catch (e: Throwable) { if (e is CancellationException) throw e; e.toFailed() }))

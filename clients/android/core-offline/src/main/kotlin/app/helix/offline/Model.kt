@@ -19,6 +19,7 @@ object Reason {
     const val PREPARING = "preparing_on_home"           // the Home is preparing an optimized copy; the download starts when it is ready
     const val STORAGE_FULL_HOME = "home_storage_full"   // the Home has no room to prepare that quality
     const val PREPARE_FAILED = "prepare_failed"
+    const val NEEDS_SECURING = "needs_securing"          // an older unencrypted copy that could not be encrypted yet (no room)
 }
 
 /**

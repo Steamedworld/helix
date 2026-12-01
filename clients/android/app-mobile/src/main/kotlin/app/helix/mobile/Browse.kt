@@ -21,6 +21,7 @@ import app.helix.design.HelixSpacing
 fun HomeScreen(nav: NavHostController, onSessionEnded: () -> Unit) {
     val vm: HomeViewModel = viewModel()
     val feed by vm.feed.collectAsState()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.refreshQuietly() }
     LoadContent(feed, vm::refresh, onSessionEnded) { f ->
         val rows = f.rows.filter { it.items.isNotEmpty() }
         if (rows.isEmpty()) MessageView("Nothing here yet", "Once your Home has media shared with you, it appears here.")

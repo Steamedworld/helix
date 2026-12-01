@@ -15,10 +15,30 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
-/** Moves the bytes of an authorized copy into [partial], resuming at its current length. */
+/** Where a transfer's bytes go. [length] is how much it already holds, so the transfer resumes from there. */
+interface ByteSink : java.io.Closeable {
+    val length: Long
+    /** Discard everything: the Home is sending the file again from the beginning. */
+    fun restart()
+    fun write(b: ByteArray, off: Int, len: Int)
+}
+
+/** The Home sent more bytes than it authorized; nothing past the authorized size is ever stored. */
+class SinkOverflow : IOException("media_oversize")
+
+/** Plaintext sink, used only where no vault is configured (JVM tests and tools). */
+class FileSink(file: File, private val expected: Long) : ByteSink {
+    private val out = RandomAccessFile(file.apply { parentFile.mkdirs() }, "rw").apply { seek(length()) }
+    override val length: Long get() = out.length()
+    override fun restart() { out.setLength(0); out.seek(0) }
+    override fun write(b: ByteArray, off: Int, len: Int) { if (length + len > expected) throw SinkOverflow(); out.write(b, off, len) }
+    override fun close() = out.close()
+}
+
+/** Moves the bytes of an authorized copy into [ByteSink], resuming at its current length. */
 interface DownloadTransport {
-    /** Returns true when the whole file is now in [partial]; false when stopped early by [shouldStop]. */
-    suspend fun fetch(fileUrl: String, partial: File, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean
+    /** Returns true when the whole file is now in [sink]; false when stopped early by [shouldStop]. */
+    suspend fun fetch(fileUrl: String, sink: ByteSink, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean
 }
 
 /**
@@ -29,13 +49,12 @@ class OkHttpTransport(private val base: HttpUrl, private val bearer: BearerProvi
     private val http = (client ?: OkHttpClient()).newBuilder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
 
-    override suspend fun fetch(fileUrl: String, partial: File, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun fetch(fileUrl: String, sink: ByteSink, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean = withContext(Dispatchers.IO) {
         require(!fileUrl.contains("://") && fileUrl.startsWith("/")) { "file url must be a path on the Home" }
         val url = base.newBuilder().encodedPath(fileUrl).build()
-        partial.parentFile.mkdirs()
         var token = bearer.accessToken(); var refreshed = false
         while (true) {
-            val have = if (partial.exists()) partial.length() else 0L
+            val have = sink.length
             if (have >= expectedSize) return@withContext true
             val rb = Request.Builder().url(url).header("Accept", "*/*")
             if (token != null) rb.header("Authorization", "Bearer $token")
@@ -54,23 +73,22 @@ class OkHttpTransport(private val base: HttpUrl, private val bearer: BearerProvi
                                 val start = Regex("""bytes (\d+)-""").find(r.header("Content-Range").orEmpty())?.groupValues?.get(1)?.toLongOrNull()
                                 if (start != have) throw IOException("unexpected range")
                             }
-                            RandomAccessFile(partial, "rw").use { out ->
-                                if (restart) { out.setLength(0); out.seek(0) } else out.seek(have)
-                                val src = r.body!!.byteStream(); val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    if (shouldStop()) return@withContext false
-                                    val n = src.read(buf); if (n < 0) break
-                                    out.write(buf, 0, n); onBytes(n.toLong())
-                                }
+                            if (restart) sink.restart()
+                            val src = r.body!!.byteStream(); val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                if (shouldStop()) return@withContext false
+                                val n = src.read(buf); if (n < 0) break
+                                sink.write(buf, 0, n); onBytes(n.toLong())
                             }
-                            return@withContext partial.length() >= expectedSize
+                            return@withContext sink.length >= expectedSize
                         }
                         else -> throw map(r.code, r.body?.string().orEmpty())
                     }
                 }
             } catch (e: SocketTimeoutException) { throw ApiException.Timeout(e) }
             catch (e: ApiException) { throw e }
+            catch (e: SinkOverflow) { throw e }
             catch (e: IOException) { if (e.message == "unexpected range") throw e; throw ApiException.Offline(e) }
         }
         false

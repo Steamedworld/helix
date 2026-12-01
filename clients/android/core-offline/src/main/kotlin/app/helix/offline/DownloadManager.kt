@@ -2,6 +2,7 @@ package app.helix.offline
 
 import app.helix.network.ApiException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -30,16 +31,25 @@ class DownloadManager(
     private val policy: StoragePolicy = StoragePolicy(),
     private val freeSpace: FreeSpace = FreeSpace { it.usableSpace },
     private val clock: () -> Long = System::currentTimeMillis,
-    /** Wave VI: when set, finished copies are encrypted at rest (seekable). Use [openMedia]; [fileFor] then returns null so ciphertext is never handed to a player as a plain file. */
+    /** Wave VI: when set, copies are encrypted at rest as they arrive (seekable). Use [openMedia]; [fileFor] then returns null so ciphertext is never handed to a player as a plain file. */
     private val vault: MediaVault? = null,
     private val positions: LocalPositionStore? = null,
 ) {
     private val dir = File(root, profileId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "_" })
     private val stops = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
+    /** Only one transfer loop (screen or background worker) may run at a time. */
+    private val running = Mutex()
+
     private fun part(r: DownloadRecord) = File(dir, "${r.localId}.part")
     private fun bin(r: DownloadRecord) = File(dir, "${r.localId}.bin")
     private fun inside(f: File) = f.canonicalPath.startsWith(root.canonicalPath + File.separator)
+    /** Binds ciphertext to one member and one copy. */
+    private fun vaultId(r: DownloadRecord) = "$profileId/${r.localId}"
+    private fun subtitleId(name: String) = "$profileId/$name"
+    private fun openSink(r: DownloadRecord): ByteSink = vault?.openSink(part(r), vaultId(r), r.sizeBytes) ?: FileSink(part(r), r.sizeBytes)
+    /** Bytes of an unfinished copy that are safely stored. */
+    private fun held(r: DownloadRecord): Long = part(r).let { p -> if (!p.isFile) 0 else vault?.persistedLength(p, vaultId(r)) ?: p.length() }
     private fun deleteFiles(r: DownloadRecord) {
         listOf(part(r), bin(r), File(dir, "${r.localId}.enc")).forEach { if (inside(it)) it.delete() }
         positions?.remove(profileId, r.mediaItemId)
@@ -83,22 +93,61 @@ class DownloadManager(
         stops.remove(localId)
     }
 
-    /** After a crash / restart: anything mid-flight goes back to the queue, orphaned partial files are removed. */
+    /**
+     * After a crash / restart: anything mid-flight goes back to the queue, orphaned partial files are removed and
+     * copies stored before encryption existed are encrypted. Skipped while a transfer loop is running.
+     */
     fun recover() {
-        val known = list()
-        known.filter { it.status in ACTIVE }.forEach { save(it.copy(status = DownloadStatus.QUEUED, reason = null)) }
-        known.filter { it.status == DownloadStatus.COMPLETED && !bin(it).isFile }.forEach { save(it.copy(status = DownloadStatus.FAILED, reason = Reason.FILE_MISSING)) }
-        val live = known.map { it.localId }.toSet()
-        dir.listFiles()?.filter { (it.name.endsWith(".part") || it.name.endsWith(".bin")) && it.name.substringBeforeLast('.') !in live }?.forEach { if (inside(it)) it.delete() }
+        if (!running.tryLock()) return
+        try {
+            list().filter { it.status in ACTIVE }.forEach { save(it.copy(status = DownloadStatus.QUEUED, reason = null)) }
+            if (vault != null) list().forEach { secure(it, vault) }
+            val known = list()
+            known.filter { it.status == DownloadStatus.COMPLETED && !bin(it).isFile }.forEach { save(it.copy(status = DownloadStatus.FAILED, reason = Reason.FILE_MISSING)) }
+            val live = known.map { it.localId }.toSet()   // includes damaged copies: they are only removed by the viewer
+            dir.listFiles()?.filter { (it.name.endsWith(".part") || it.name.endsWith(".bin") || it.name.endsWith(".enc")) && (it.name.endsWith(".enc") || it.name.substringBeforeLast('.') !in live) }?.forEach { if (inside(it)) it.delete() }
+        } finally { running.unlock() }
+    }
+
+    /**
+     * Encrypt a plaintext copy left by an earlier build, in place. The plaintext is replaced only after the encrypted
+     * copy verifies; without room for both, the copy is kept, marked, and not played. Replacing a file does not
+     * forensically erase the old bytes from flash storage.
+     */
+    private fun secure(r: DownloadRecord, v: MediaVault) {
+        val enc = File(dir, "${r.localId}.enc")
+        fun replace(target: File) = java.nio.file.Files.move(enc.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        try {
+            val whole = bin(r)
+            if (r.status == DownloadStatus.COMPLETED && whole.isFile && !v.isVaultFile(whole)) {
+                if (whole.length() != r.sizeBytes || sha256(whole) != r.sha256) { save(r.copy(status = DownloadStatus.FAILED, reason = Reason.CORRUPT)); return }
+                if (freeSpace.usableBytes(dir) < r.sizeBytes + SECURE_MARGIN) { save(r.copy(reason = Reason.NEEDS_SECURING)); return }
+                v.encryptFile(whole, enc, vaultId(r))
+                if (v.sha256(enc, vaultId(r)) != r.sha256) { enc.delete(); save(r.copy(reason = Reason.NEEDS_SECURING)); return }
+                replace(whole); save(r.copy(reason = null))
+            }
+            val partial = part(r)
+            if (partial.isFile && partial.length() > 0 && !v.isVaultFile(partial)) {
+                if (partial.length() > r.sizeBytes || freeSpace.usableBytes(dir) < partial.length() + SECURE_MARGIN) { partial.delete(); return }
+                enc.delete()
+                v.openSink(enc, vaultId(r), r.sizeBytes).use { sink ->
+                    partial.inputStream().use { s -> val b = ByteArray(MediaVault.CHUNK); while (true) { val n = s.read(b); if (n < 0) break; sink.write(b, 0, n) } }
+                }
+                replace(partial)
+            }
+        } catch (e: IOException) { enc.delete(); save(r.copy(reason = Reason.NEEDS_SECURING)) }
     }
 
     /** Process queued downloads one after another. Returns when the queue is empty or nothing can progress. */
     suspend fun runQueue() {
-        while (true) {
-            // A copy being prepared on the Home waits for its poll time instead of blocking the queue or spinning.
-            val next = list().firstOrNull { it.status == DownloadStatus.QUEUED && (it.nextPollAt ?: 0) <= clock() } ?: return
-            process(next)
-        }
+        if (!running.tryLock()) return                       // another caller is already draining the queue
+        try {
+            while (true) {
+                // A copy being prepared on the Home waits for its poll time instead of blocking the queue or spinning.
+                val next = list().firstOrNull { it.status == DownloadStatus.QUEUED && (it.nextPollAt ?: 0) <= clock() } ?: return
+                process(next)
+            }
+        } finally { running.unlock() }
     }
 
     private suspend fun process(start: DownloadRecord) {
@@ -113,26 +162,29 @@ class DownloadManager(
                     is AuthorizeOutcome.Ready -> out.lease
                 }
                 // The size is known only now: check storage before a single byte is requested.
-                val reasonNoRoom = noRoomReason(lease.sizeBytes, existing = part(r).takeIf { it.isFile }?.length() ?: 0)
+                val reasonNoRoom = noRoomReason(lease.sizeBytes, existing = held(r))
                 if (reasonNoRoom != null) { runCatching { api.release(lease.leaseId) }; save(r.copy(status = DownloadStatus.FAILED, reason = reasonNoRoom)); return }
                 if (r.sha256 != null && r.sha256 != lease.sha256) { deleteFiles(r); r = r.copy(bytesDownloaded = 0) } // the file changed on the Home
                 r = save(r.copy(leaseId = lease.leaseId, fileUrl = lease.fileUrl ?: "/api/v1/downloads/${lease.leaseId}/file", sizeBytes = lease.sizeBytes, sha256 = lease.sha256,
                     expiresAt = lease.expiresAt, maxExpiresAt = lease.maxExpiresAt, reason = null, nextPollAt = null))
             }
             dir.mkdirs()
-            r = save(r.copy(status = DownloadStatus.DOWNLOADING, bytesDownloaded = part(r).takeIf { it.isFile }?.length() ?: 0))
+            r = save(r.copy(status = DownloadStatus.DOWNLOADING, bytesDownloaded = held(r)))
             var lastSaved = r.bytesDownloaded; var counted = r.bytesDownloaded
-            val done = transport.fetch(r.fileUrl!!, part(r), r.sizeBytes, { stops[r.localId] == true }) { n ->
-                counted += n
-                if (counted - lastSaved >= 1_048_576) { lastSaved = counted; store.put(r.copy(bytesDownloaded = counted)) }
+            val done = openSink(r).use { sink ->
+                transport.fetch(r.fileUrl!!, sink, r.sizeBytes, { stops[r.localId] == true }) { n ->
+                    counted += n
+                    if (counted - lastSaved >= 1_048_576 && get(r.localId) != null) { lastSaved = counted; store.put(r.copy(bytesDownloaded = counted)) }
+                }
             }
             val current = get(r.localId) ?: return                           // removed while downloading
-            if (!done) { if (current.status == DownloadStatus.DOWNLOADING) save(current.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED, bytesDownloaded = part(r).length())); return }
+            if (!done) { if (current.status == DownloadStatus.DOWNLOADING) save(current.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED, bytesDownloaded = held(r))); return }
             if (finish(current)) saveTracks(get(current.localId) ?: current)
         } catch (e: CancellationException) { throw e
         } catch (e: ApiException) { handleApiFailure(r, e)
+        } catch (e: SinkOverflow) { part(r).delete(); save(r.copy(status = DownloadStatus.FAILED, reason = Reason.CORRUPT, bytesDownloaded = 0))
         } catch (e: IOException) {
-            save(r.copy(status = DownloadStatus.FAILED, reason = if (e.message?.contains("space", true) == true) Reason.NO_SPACE else Reason.WAITING_FOR_NETWORK, bytesDownloaded = part(r).takeIf { it.isFile }?.length() ?: 0))
+            save(r.copy(status = DownloadStatus.FAILED, reason = if (e.message?.contains("space", true) == true) Reason.NO_SPACE else Reason.WAITING_FOR_NETWORK, bytesDownloaded = held(r)))
         }
     }
 
@@ -147,19 +199,14 @@ class DownloadManager(
     private fun finish(r: DownloadRecord): Boolean {
         save(r.copy(status = DownloadStatus.VERIFYING, bytesDownloaded = r.sizeBytes))
         val p = part(r)
-        val ok = p.isFile && p.length() == r.sizeBytes && sha256(p) == r.sha256
-        if (!ok) {
+        // With a vault the copy is verified by decrypting it; there is never a plaintext file to hash or delete.
+        val actual = if (!p.isFile) null else if (vault != null) vault.sha256(p, vaultId(r)) else if (p.length() == r.sizeBytes) sha256(p) else null
+        if (actual == null || actual != r.sha256) {
             p.delete()
             save(r.copy(status = if (r.attempts + 1 >= policy.maxAttempts) DownloadStatus.FAILED else DownloadStatus.QUEUED, reason = Reason.CORRUPT, attempts = r.attempts + 1, bytesDownloaded = 0))
             return false
         }
-        if (vault != null) {
-            // Verified plaintext -> encrypted copy; the plaintext part file is removed either way.
-            val tmp = File(dir, "${r.localId}.enc")
-            try { vault!!.encryptFile(p, tmp, r.localId); java.nio.file.Files.move(tmp.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
-            catch (e: Exception) { tmp.delete(); p.delete(); save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NO_SPACE, bytesDownloaded = 0)); return false }
-            p.delete()
-        } else java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         save(r.copy(status = DownloadStatus.COMPLETED, reason = null, completedAt = clock(), bytesDownloaded = r.sizeBytes))
         return true
     }
@@ -181,7 +228,7 @@ class DownloadManager(
             if (payload.vtt.length > MAX_SUBTITLE_CHARS || !payload.vtt.startsWith("WEBVTT")) continue
             val name = "${r.localId}.$i.vtt"; val f = File(dir, name)
             if (!inside(f)) continue
-            f.writeText(payload.vtt)
+            if (vault != null) f.writeBytes(vault.sealText(payload.vtt, subtitleId(name))) else f.writeText(payload.vtt)
             saved += OfflineSubtitleTrack(s.id, s.language, s.title, s.isDefault, s.isForced, s.isHearingImpaired, name)
         }
         save(r.copy(audioTracks = audio, subtitleTracks = saved, unsupportedTracks = unsupported))
@@ -192,11 +239,12 @@ class DownloadManager(
         if (!playable(r)) return null
         val s = r.subtitleTracks.firstOrNull { it.id == trackId } ?: return null
         val f = File(dir, s.fileName)
-        return if (inside(f) && f.isFile) f.readText() else null
+        if (!inside(f) || !f.isFile) return null
+        return if (vault != null) vault.openText(f.readBytes(), subtitleId(s.fileName)) else f.readText()
     }
 
     private suspend fun handleApiFailure(r: DownloadRecord, e: ApiException) {
-        val p = part(r).takeIf { it.isFile }?.length() ?: 0
+        val p = held(r)
         when (e) {
             is ApiException.Offline, is ApiException.Timeout, is ApiException.RateLimited, is ApiException.Server ->
                 save(r.copy(status = DownloadStatus.PAUSED, reason = Reason.WAITING_FOR_NETWORK, bytesDownloaded = p))
@@ -219,13 +267,22 @@ class DownloadManager(
      * its authorization window. An expired copy stays on disk (so renewing does not re-download) but will not play.
      */
     fun playable(r: DownloadRecord): Boolean =
-        r.status == DownloadStatus.COMPLETED && bin(r).let { it.isFile && (if (vault != null) vault.plainLength(it, r.localId) == r.sizeBytes else it.length() == r.sizeBytes) } && (r.expiresAt ?: 0) > clock()
+        r.status == DownloadStatus.COMPLETED && bin(r).let { it.isFile && (if (vault != null) vault.plainLength(it, vaultId(r)) == r.sizeBytes else it.length() == r.sizeBytes) } && (r.expiresAt ?: 0) > clock()
 
     fun fileFor(r: DownloadRecord): File? = if (vault == null && playable(r)) bin(r) else null
     /** True when copies are encrypted and must be read through [openMedia]. */
     val encrypted: Boolean get() = vault != null
     /** Seekable plaintext reader for a playable copy, whether or not it is encrypted at rest. Caller closes it. */
-    fun openMedia(r: DownloadRecord): MediaVault.Reader? = if (vault != null && playable(r)) runCatching { vault!!.open(bin(r), r.localId) }.getOrNull() else null
+    fun openMedia(r: DownloadRecord): MediaVault.Reader? = if (vault != null && playable(r)) runCatching { vault!!.open(bin(r), vaultId(r)) }.getOrNull() else null
+    /** Re-check a finished copy after playback trouble. A damaged one is marked, kept on disk and can be fetched again. */
+    fun verify(localId: String): Boolean {
+        val r = get(localId)?.takeIf { it.status == DownloadStatus.COMPLETED } ?: return false
+        val actual = if (vault != null) vault.sha256(bin(r), vaultId(r)) else bin(r).takeIf { it.isFile }?.let(::sha256)
+        if (actual == r.sha256) return true
+        save(r.copy(status = DownloadStatus.FAILED, reason = Reason.CORRUPT, bytesDownloaded = 0))
+        return false
+    }
+
     fun isExpired(r: DownloadRecord) = r.status == DownloadStatus.COMPLETED && (r.expiresAt ?: 0) <= clock()
 
     /**
@@ -263,7 +320,7 @@ class DownloadManager(
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    companion object { private const val MAX_SUBTITLES = 24; private const val MAX_SUBTITLE_CHARS = 2_000_000; private val ACTIVE = setOf(DownloadStatus.QUEUED, DownloadStatus.AUTHORIZING, DownloadStatus.DOWNLOADING, DownloadStatus.VERIFYING) }
+    companion object { private const val SECURE_MARGIN = 16L * 1024 * 1024; private const val MAX_SUBTITLES = 24; private const val MAX_SUBTITLE_CHARS = 2_000_000; private val ACTIVE = setOf(DownloadStatus.QUEUED, DownloadStatus.AUTHORIZING, DownloadStatus.DOWNLOADING, DownloadStatus.VERIFYING) }
 }
 
 data class SyncReport(val renewed: Int, val removed: Int, val offline: Boolean)

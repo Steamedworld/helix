@@ -44,15 +44,16 @@ private class FakeApi(val content: ByteArray) : LeaseApi {
 /** Transfers [content] in chunks; can stop after a number of chunks to simulate pause / network loss. */
 private class FakeTransport(val content: ByteArray, val chunk: Int = 1000) : DownloadTransport {
     var failAfterChunks: Int? = null; var corrupt = false; var calls = 0
-    override suspend fun fetch(fileUrl: String, partial: File, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean {
-        calls++; partial.parentFile.mkdirs()
-        var have = if (partial.exists()) partial.length().toInt() else 0; var chunks = 0
+    var startedAt = mutableListOf<Long>()
+    override suspend fun fetch(fileUrl: String, sink: ByteSink, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean {
+        calls++; startedAt += sink.length
+        var have = sink.length.toInt(); var chunks = 0
         while (have < expectedSize) {
             if (shouldStop()) return false
             if (failAfterChunks != null && chunks >= failAfterChunks!!) throw ApiException.Offline(java.io.IOException("down"))
             val end = minOf(have + chunk, content.size); var piece = content.copyOfRange(have, end)
             if (corrupt) piece = ByteArray(piece.size) { 0 }
-            java.io.FileOutputStream(partial, true).use { it.write(piece) }; onBytes(piece.size.toLong()); have = end; chunks++
+            sink.write(piece, 0, piece.size); onBytes(piece.size.toLong()); have = end; chunks++
         }
         return true
     }
@@ -129,7 +130,7 @@ class DownloadManagerTest {
     }
     @Test fun userPauseStopsTheTransfer() = runBlocking<Unit> {
         lateinit var m2: DownloadManager; var id = ""
-        val t = object : DownloadTransport { override suspend fun fetch(fileUrl: String, partial: File, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean { m2.pause(id); return !shouldStop() } }
+        val t = object : DownloadTransport { override suspend fun fetch(fileUrl: String, sink: ByteSink, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean { m2.pause(id); return !shouldStop() } }
         m2 = DownloadManager("alice", "https://home", dir, store, api, t, StoragePolicy(reserveFreeBytes = 0), { Long.MAX_VALUE / 2 }, { now })
         val r = m2.enqueue("m1", "Movie"); id = r.localId
         m2.runQueue(); assertEquals(DownloadStatus.PAUSED, m2.get(r.localId)!!.status); assertEquals(Reason.USER_PAUSED, m2.get(r.localId)!!.reason)
@@ -219,9 +220,9 @@ class OkHttpTransportTest {
             }
             val t = OkHttpTransport(srv.url("/"), bearer); val f = File.createTempFile("part", ".part"); f.delete()
             var stopAt = 100_000L; var seen = 0L
-            val first = t.fetch("/api/v1/downloads/x/file", f, content.size.toLong(), { seen >= stopAt }) { seen += it }
+            val first = FileSink(f, content.size.toLong()).use { s -> t.fetch("/api/v1/downloads/x/file", s, content.size.toLong(), { seen >= stopAt }) { seen += it } }
             assertFalse(first); assertTrue(f.length() in 100_000..200_000)
-            val second = t.fetch("/api/v1/downloads/x/file", f, content.size.toLong(), { false }) {}
+            val second = FileSink(f, content.size.toLong()).use { s -> t.fetch("/api/v1/downloads/x/file", s, content.size.toLong(), { false }) {} }
             assertTrue(second); assertContentEquals(content, f.readBytes())
             val r1 = srv.takeRequest(); val r2 = srv.takeRequest()
             assertEquals("Bearer tok", r1.getHeader("Authorization")); assertNull(r1.getHeader("Range")); assertTrue(r2.getHeader("Range")!!.startsWith("bytes="))
@@ -232,8 +233,12 @@ class OkHttpTransportTest {
         MockWebServer().use { srv ->
             srv.enqueue(MockResponse().setResponseCode(403).setBody("""{"ok":false,"error":"x","code":"lease_revoked"}"""))
             val t = OkHttpTransport(srv.url("/"), bearer); val f = File.createTempFile("ppp", ".part"); f.delete()
-            assertFailsWith<IllegalArgumentException> { t.fetch("https://evil.example/x", f, 10, { false }) {} }
-            val e = assertFailsWith<ApiException.Forbidden> { t.fetch("/api/v1/downloads/x/file", f, 10, { false }) {} }; assertEquals("lease_revoked", e.code)
+            val s = FileSink(f, 10)
+            assertFailsWith<IllegalArgumentException> { t.fetch("https://evil.example/x", s, 10, { false }) {} }
+            val e = assertFailsWith<ApiException.Forbidden> { t.fetch("/api/v1/downloads/x/file", s, 10, { false }) {} }; assertEquals("lease_revoked", e.code)
+            srv.enqueue(MockResponse().setBody("far more than ten bytes"))
+            assertFailsWith<SinkOverflow> { t.fetch("/api/v1/downloads/x/file", s, 10, { false }) {} }; assertEquals(0, f.length(), "nothing past the authorized size is stored")
+            s.close(); f.delete()
         }
     }
 }
@@ -345,6 +350,98 @@ class EncryptedMediaTest {
         rec.record("alice", "m1", 3590.0, 3600.0, true, 2); q.remove("alice", "m1"); assertEquals(0.0, rec.resumePosition("alice", "m1"), "a finished title restarts")
     }
     @Test fun filePositionsSurviveRestartAndAreRemovedWithTheCopy() {
-        val a = FileLocalPositions(dir); a.put("alice", "m1", 42.5); assertEquals(42.5, FileLocalPositions(dir).get("alice", "m1")); a.remove("alice", "m1"); assertNull(FileLocalPositions(dir).get("alice", "m1"))
+        val a = FileLocalPositions(dir); a.put("alice", "m1", LocalPosition(42.5, 7)); assertEquals(LocalPosition(42.5, 7), FileLocalPositions(dir).get("alice", "m1")); a.remove("alice", "m1"); assertNull(FileLocalPositions(dir).get("alice", "m1"))
+    }
+
+    private fun containsPlaintext(f: File): Boolean {
+        val raw = String(f.readBytes(), Charsets.ISO_8859_1)
+        return listOf(0, 70_000, 140_000, 250_000).any { raw.contains(String(content.copyOfRange(it, it + 64), Charsets.ISO_8859_1)) }
+    }
+    private fun manager(api: FakeApi, tr: DownloadTransport, store: DownloadStore = InMemoryDownloadStore(), v: MediaVault? = vault(), free: Long = Long.MAX_VALUE / 2) =
+        DownloadManager("alice", "https://home", dir, store, api, tr, StoragePolicy(reserveFreeBytes = 0), { free }, { 1_000L }, v)
+
+    @Test fun anInterruptedDownloadLeavesNoPlaintextAndResumesOnARecordBoundary() = runBlocking<Unit> {
+        val tr = FakeTransport(content, chunk = 50_000).apply { failAfterChunks = 4 }; val m = manager(FakeApi(content), tr)
+        val r = m.enqueue("m1", "Movie"); m.runQueue()
+        val part = File(dir, "alice/${r.localId}.part")
+        assertEquals(DownloadStatus.PAUSED, m.get(r.localId)!!.status); assertTrue(part.isFile); assertFalse(containsPlaintext(part))
+        assertEquals(3L * MediaVault.CHUNK, m.get(r.localId)!!.bytesDownloaded, "only whole records count")
+        tr.failAfterChunks = null; m.resume(r.localId); m.runQueue()
+        assertEquals(3L * MediaVault.CHUNK, tr.startedAt.last()); val done = m.get(r.localId)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status)
+        val out = java.io.ByteArrayOutputStream(); vault().decryptTo(File(dir, "alice/${r.localId}.bin"), "alice/${r.localId}", out); assertContentEquals(content, out.toByteArray())
+    }
+    @Test fun aRecordCutOffMidWriteIsDiscardedBeforeResuming() {
+        val f = File(dir, "t"); vault().openSink(f, "f1", content.size.toLong()).use { it.write(content, 0, 3 * MediaVault.CHUNK) }
+        java.io.RandomAccessFile(f, "rw").use { it.setLength(f.length() - 10) }
+        assertEquals(2L * MediaVault.CHUNK, vault().persistedLength(f, "f1"))
+        vault().openSink(f, "f1", content.size.toLong()).use { s -> val from = s.length.toInt(); s.write(content, from, content.size - from) }
+        assertEquals(sha(content), vault().sha256(f, "f1"))
+    }
+    @Test fun aTruncatedCopyIsNotPlayableAndADamagedOneFailsToRead() {
+        val o = enc(); val raw = o.readBytes()
+        val cut = File(dir, "cut").also { it.writeBytes(raw.copyOf(raw.size - 1)) }
+        assertNull(vault().plainLength(cut, "f1")); assertFailsWith<java.io.IOException> { vault().open(cut, "f1") }
+        val hurt = File(dir, "hurt").also { b -> b.writeBytes(raw.copyOf().also { it[200] = (it[200] + 1).toByte() }) }
+        vault().open(hurt, "f1").use { r -> assertFailsWith<java.io.IOException> { r.readAt(0, ByteArray(16), 0, 16) } }
+        assertNull(vault().sha256(hurt, "f1"))
+    }
+    @Test fun anEarlierPlaintextCopyIsEncryptedInPlaceNotDeleted() = runBlocking<Unit> {
+        val store = InMemoryDownloadStore(); val before = manager(FakeApi(content), FakeTransport(content), store, v = null)
+        val r = before.enqueue("m1", "Movie"); before.runQueue(); val bin = File(dir, "alice/${r.localId}.bin"); assertTrue(containsPlaintext(bin))
+        val after = manager(FakeApi(content), FakeTransport(content), store)
+        assertFalse(after.playable(after.get(r.localId)!!), "plaintext is not played once encryption is on")
+        after.recover()
+        assertFalse(containsPlaintext(bin)); assertTrue(after.playable(after.get(r.localId)!!))
+        assertEquals(listOf("${r.localId}.bin"), File(dir, "alice").list()!!.toList(), "no temporary or plaintext file remains")
+    }
+    @Test fun withoutRoomAnEarlierCopyIsKeptAndMarked() = runBlocking<Unit> {
+        val store = InMemoryDownloadStore(); val before = manager(FakeApi(content), FakeTransport(content), store, v = null)
+        val r = before.enqueue("m1", "Movie"); before.runQueue()
+        val full = manager(FakeApi(content), FakeTransport(content), store, free = 10L); full.recover()
+        assertEquals(Reason.NEEDS_SECURING, full.get(r.localId)!!.reason); assertTrue(File(dir, "alice/${r.localId}.bin").isFile); assertFalse(full.playable(full.get(r.localId)!!))
+    }
+    @Test fun anEarlierPlaintextPartialIsConvertedAndResumed() = runBlocking<Unit> {
+        val store = InMemoryDownloadStore(); val tr = FakeTransport(content, chunk = 50_000).apply { failAfterChunks = 4 }
+        val before = manager(FakeApi(content), tr, store, v = null); val r = before.enqueue("m1", "Movie"); before.runQueue()
+        val part = File(dir, "alice/${r.localId}.part"); assertTrue(containsPlaintext(part))
+        val after = manager(FakeApi(content), tr, store); after.recover(); assertFalse(containsPlaintext(part))
+        tr.failAfterChunks = null; after.resume(r.localId); after.runQueue()
+        assertEquals(3L * MediaVault.CHUNK, tr.startedAt.last()); assertEquals(DownloadStatus.COMPLETED, after.get(r.localId)!!.status)
+    }
+    @Test fun savedSubtitlesAreEncryptedToo() = runBlocking<Unit> {
+        val api = FakeApi(content).apply { trackReply = LeaseTracks(subtitles = listOf(LeaseSubtitleTrack("s1", "en", availableOffline = true))); subtitleBodies["s1"] = "WEBVTT\n\n00:00.000 --> 00:01.000\nsecret line" }
+        val m = manager(api, FakeTransport(content)); val r = m.enqueue("m1", "Movie"); m.runQueue()
+        val done = m.get(r.localId)!!
+        assertFalse("secret line" in File(dir, "alice/${done.subtitleTracks.single().fileName}").readText(Charsets.ISO_8859_1))
+        assertTrue("secret line" in m.subtitleText(done, "s1")!!)
+    }
+    @Test fun anIntentionalRestartThenResumesFromTheNewPlace() {
+        val q = InMemoryProgressQueue(); val pos = InMemoryLocalPositions(); val rec = OfflineProgressRecorder(q, pos) { 5L }
+        rec.record("alice", "m1", 800.0, 3600.0, false, 2)
+        rec.record("alice", "m1", 0.0, 3600.0, false, 2, reset = true); assertEquals(0.0, rec.resumePosition("alice", "m1"))
+        rec.record("alice", "m1", 45.0, 3600.0, false, 2); assertEquals(45.0, rec.resumePosition("alice", "m1"))
+        q.remove("alice", "m1"); assertEquals(45.0, rec.resumePosition("alice", "m1"))
+    }
+    @Test fun keepingTheHomesPlaceAlsoMovesTheLocalResumePoint() = runBlocking<Unit> {
+        val q = InMemoryProgressQueue(); val pos = InMemoryLocalPositions(); val rec = OfflineProgressRecorder(q, pos) { 5L }
+        rec.record("alice", "m1", 83.0, 300.0, false, 1)
+        val api = app.helix.data.HelixApi(app.helix.network.HelixHttp("http://127.0.0.1:9/".toHttpUrl()))
+        OfflineSync("alice", q, api, pos).resolve(q.list("alice").single(), Choice.KEEP_HOME, WatchState(30.0, 300.0, false, "t", 2))
+        assertEquals(30.0, rec.resumePosition("alice", "m1")); assertEquals(2, pos.get("alice", "m1")!!.revision)
+    }
+}
+
+class OfflineResumeTest {
+    private fun home(pos: Double, done: Boolean = false) = WatchState(pos, 1000.0, done, "t", 3)
+    private fun unsynced(pos: Double, done: Boolean = false) = OfflineProgress("alice", "m1", pos, 1000.0, done, 2, 5, false)
+
+    @Test fun aDeliberateChoiceWins() { assertEquals(0.0, OfflineResume.choose(0.0, unsynced(50.0), home(70.0), LocalPosition(90.0))) }
+    @Test fun unsyncedActivityBeatsAnOlderServerPosition() { assertEquals(500.0, OfflineResume.choose(null, unsynced(500.0), home(30.0), null)) }
+    @Test fun otherwiseTheHomeIsAuthoritativeWhenReachable() { assertEquals(30.0, OfflineResume.choose(null, null, home(30.0), LocalPosition(500.0))) }
+    @Test fun offlineUsesTheKeptPlaceNotZero() { assertEquals(85.0, OfflineResume.choose(null, null, null, LocalPosition(85.0, 4))) }
+    @Test fun finishedTitlesStartAgain() {
+        assertEquals(0.0, OfflineResume.choose(null, unsynced(999.0, done = true), null, null))
+        assertEquals(0.0, OfflineResume.choose(null, null, home(999.0, done = true), LocalPosition(400.0)))
     }
 }

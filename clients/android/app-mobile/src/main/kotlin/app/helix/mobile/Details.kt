@@ -31,6 +31,7 @@ fun DetailsScreen(nav: NavHostController, id: String, kind: String, onSessionEnd
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val vm: DetailsViewModel = viewModel(key = "details-$id", factory = viewModelFactory { initializer { DetailsViewModel(app, id, kind) } })
     val st by vm.state.collectAsState()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.refreshProgress() }
     Scaffold(containerColor = HelixPalette.Bg0, topBar = {
         TopAppBar(title = {}, navigationIcon = { IconButton({ if (embedded) onClose?.invoke() else nav.popBackStack() }, Modifier.sizeIn(minWidth = HelixA11y.MinTouchTargetDp.dp, minHeight = HelixA11y.MinTouchTargetDp.dp)) { Icon(if (embedded) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack, if (embedded) "Close details" else "Back") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = HelixPalette.Bg0))
