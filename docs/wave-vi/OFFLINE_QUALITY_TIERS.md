@@ -26,3 +26,9 @@ Sizes shown to the user (`GET /api/v1/downloads/estimate?mediaItemId=`) are caps
 
 ## Qualification
 Backend tests (`downloadArtifacts.test.ts`, 8 incl. real ffmpeg) PASS. Client UI for tier choice and estimates, offline track selection, and device runs are NOT_RUN / pending (client work and local lane).
+
+## Offline audio and subtitle tracks
+- `GET /downloads/:lease/tracks`: audio and subtitle tracks of the leased file with the same ids the streaming engine uses (so preferences carry across streaming and downloaded versions). Each carries `availableOffline` and, when not, an `unsupportedReason` (`image_based` subtitles; audio tracks beyond the first 3 in an optimized copy: `not_carried_in_optimized_copy`).
+- `GET /downloads/:lease/subtitles/:streamId`: one text subtitle as WebVTT (JSON envelope). The stream must belong to the lease's own file (404 otherwise); the lease must be live; no arbitrary file path is ever accepted (sidecars resolve through the existing bare-filename check).
+- Kotlin: the manager saves text subtitles next to the media in app-private storage (max 24, 2 MB each, must start with `WEBVTT`), deletes them with the copy, records unsupported tracks, and a pure `TrackSelector` chooses audio/subtitle from per-member `TrackPreferences` (preferred languages, subtitle mode Off / Forced only / On; default Forced only).
+- Not done: the Android UI for choosing tracks and persisting the preferences, and Media3 wiring of `offlineIndex`/WebVTT files (needs device qualification; local lane). Status: NOT_RUN on devices.

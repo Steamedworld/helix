@@ -50,6 +50,11 @@ data class DownloadRecord(
     val quality: String = "original",
     /** When a copy is being prepared on the Home: do not ask again before this time (epoch ms). */
     val nextPollAt: Long? = null,
+    /** Wave VI: tracks of this copy (ids match the streaming engine) and the subtitle files saved with it. */
+    val audioTracks: List<OfflineAudioTrack> = emptyList(),
+    val subtitleTracks: List<OfflineSubtitleTrack> = emptyList(),
+    /** Subtitle/audio tracks the Home reported but that cannot be used offline, with the reason (for honest UI copy). */
+    val unsupportedTracks: List<UnsupportedTrack> = emptyList(),
 )
 
 @Serializable
@@ -58,6 +63,20 @@ data class Lease(
     val issuedAt: Long, val expiresAt: Long, val maxExpiresAt: Long, val renewAfter: Long = 0, val state: String = "active",
     val fileUrl: String? = null,
 )
+
+@Serializable data class OfflineAudioTrack(val id: String, val language: String? = null, val title: String? = null, val channels: Int? = null, val isDefault: Boolean = false, val offlineIndex: Int = 0)
+/** A subtitle saved with the copy as WebVTT in app-private storage ([fileName] is relative to the member's directory). */
+@Serializable data class OfflineSubtitleTrack(val id: String, val language: String? = null, val title: String? = null, val isDefault: Boolean = false, val isForced: Boolean = false, val isHearingImpaired: Boolean = false, val fileName: String)
+@Serializable data class UnsupportedTrack(val id: String, val kind: String, val language: String? = null, val reason: String)
+
+@Serializable data class LeaseAudioTrack(val id: String, val language: String? = null, val title: String? = null, val channels: Int? = null, val isDefault: Boolean = false, val availableOffline: Boolean = true, val offlineIndex: Int? = null, val unsupportedReason: String? = null)
+@Serializable data class LeaseSubtitleTrack(val id: String, val language: String? = null, val title: String? = null, val isDefault: Boolean = false, val isForced: Boolean = false, val isHearingImpaired: Boolean = false, val availableOffline: Boolean = false, val unsupportedReason: String? = null)
+@Serializable data class LeaseTracks(val leaseId: String = "", val audio: List<LeaseAudioTrack> = emptyList(), val subtitles: List<LeaseSubtitleTrack> = emptyList())
+@Serializable data class SubtitlePayload(val id: String, val language: String? = null, val format: String = "webvtt", val vtt: String)
+
+/** Which tracks the viewer prefers, kept per member. [subtitleMode] OFF shows none; FORCED_ONLY only forced ones; ON the preferred language. */
+enum class SubtitleMode { OFF, FORCED_ONLY, ON }
+@Serializable data class TrackPreferences(val audioLanguage: String? = null, val subtitleLanguage: String? = null, val subtitleMode: SubtitleMode = SubtitleMode.FORCED_ONLY)
 
 /** Result of asking the Home for a download: a lease now, or "being prepared" for optimized qualities. */
 sealed class AuthorizeOutcome {

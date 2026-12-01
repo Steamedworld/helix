@@ -31,6 +31,12 @@ private class FakeApi(val content: ByteArray) : LeaseApi {
         if (preparingFor > 0) { preparingFor--; authorizeError?.let { throw it }; return AuthorizeOutcome.Preparing("art-1", 10) }
         return AuthorizeOutcome.Ready(authorize(mediaItemId, quality))
     }
+    var trackReply: LeaseTracks = LeaseTracks(); var subtitleBodies = mutableMapOf<String, String>(); var failSubtitles = false
+    override suspend fun tracks(leaseId: String) = trackReply
+    override suspend fun subtitle(leaseId: String, streamId: String): SubtitlePayload {
+        if (failSubtitles) throw ApiException.Offline(java.io.IOException("down"))
+        return SubtitlePayload(streamId, "en", "webvtt", subtitleBodies[streamId] ?: "WEBVTT\n\n00:00.000 --> 00:01.000\nhi")
+    }
     override suspend fun renew(leaseId: String): Lease { renewError?.let { throw it }; return Lease(leaseId, "m", "original", content.size.toLong(), sha(content), now(), now() + expiresIn, now() + 90L * 86_400_000) }
     override suspend fun release(leaseId: String) { released += leaseId }
     override suspend fun leases() = emptyList<Lease>()
@@ -89,6 +95,26 @@ class DownloadManagerTest {
     @Test fun choosingAnotherQualityBeforeCompletionReplacesTheRequest() = runBlocking<Unit> {
         val m = mgr(); val a = m.enqueue("m1", "Film", quality = "high"); val b = m.enqueue("m1", "Film", quality = "saver")
         assertNotEquals(a.localId, b.localId); assertEquals(1, m.list().size); assertEquals("saver", m.list().single().quality)
+    }
+    @Test fun savesTextSubtitlesWithTheCopyAndRemovesThemWithIt() = runBlocking<Unit> {
+        api.trackReply = LeaseTracks("l", listOf(LeaseAudioTrack("a1", "eng", isDefault = true, offlineIndex = 0), LeaseAudioTrack("a2", "spa", availableOffline = false, unsupportedReason = "not_carried_in_optimized_copy")),
+            listOf(LeaseSubtitleTrack("s1", "eng", availableOffline = true), LeaseSubtitleTrack("s2", "fra", availableOffline = false, unsupportedReason = "image_based")))
+        val m = mgr(); val r = m.enqueue("m1", "Movie"); m.runQueue(); val done = m.get(r.localId)!!
+        assertEquals(listOf("a1"), done.audioTracks.map { it.id }); assertEquals(listOf("s1"), done.subtitleTracks.map { it.id })
+        assertEquals(setOf("a2" to "audio", "s2" to "subtitle"), done.unsupportedTracks.map { it.id to it.kind }.toSet(), "unsupported tracks are reported, not dropped")
+        assertTrue(m.subtitleText(done, "s1")!!.startsWith("WEBVTT")); assertNull(m.subtitleText(done, "s2"))
+        val vtt = File(dir, "alice/${done.subtitleTracks[0].fileName}"); assertTrue(vtt.isFile)
+        File(dir, "alice/unrelated.vtt").writeText("keep"); m.remove(r.localId)
+        assertFalse(vtt.exists(), "subtitles go with the media"); assertTrue(File(dir, "alice/unrelated.vtt").exists(), "unrelated files are never deleted")
+    }
+    @Test fun anUnreachableHomeLeavesTheCopyPlayableWithoutExtraTracks() = runBlocking<Unit> {
+        api.trackReply = LeaseTracks("l", emptyList(), listOf(LeaseSubtitleTrack("s1", "eng", availableOffline = true))); api.failSubtitles = true
+        val m = mgr(); val r = m.enqueue("m1", "Movie"); m.runQueue(); val done = m.get(r.localId)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status); assertTrue(done.subtitleTracks.isEmpty())
+    }
+    @Test fun rejectsSubtitleBodiesThatAreNotWebVtt() = runBlocking<Unit> {
+        api.trackReply = LeaseTracks("l", emptyList(), listOf(LeaseSubtitleTrack("s1", "eng", availableOffline = true))); api.subtitleBodies["s1"] = "<html>not a subtitle</html>"
+        val m = mgr(); val r = m.enqueue("m1", "Movie"); m.runQueue(); assertTrue(m.get(r.localId)!!.subtitleTracks.isEmpty())
     }
     @Test fun queueIsDedupedPerTitle() { val m = mgr(); assertEquals(m.enqueue("m1", "A").localId, m.enqueue("m1", "A").localId) }
 
@@ -236,5 +262,29 @@ class ProgressReconciliationTest {
             FileProgressQueue(d).put(OfflineProgress("alice", "m1", 5.0, null, false, 1, 1)); FileProgressQueue(d).put(OfflineProgress("bob", "m1", 9.0, null, false, 2, 1))
             assertEquals(5.0, FileProgressQueue(d).list("alice").single().positionSeconds); assertEquals(9.0, FileProgressQueue(d).list("bob").single().positionSeconds)
         } finally { d.deleteRecursively() }
+    }
+}
+
+class TrackSelectorTest {
+    private fun copy(audio: List<OfflineAudioTrack>, subs: List<OfflineSubtitleTrack>) = DownloadRecord("l", "p", "h", "m", "t", audioTracks = audio, subtitleTracks = subs)
+    private val audio = listOf(OfflineAudioTrack("a-en", "eng", isDefault = true), OfflineAudioTrack("a-es", "spa"))
+    private val subs = listOf(
+        OfflineSubtitleTrack("s-en-forced", "eng", isForced = true, fileName = "1"), OfflineSubtitleTrack("s-en", "eng", fileName = "2"),
+        OfflineSubtitleTrack("s-en-hi", "eng", isHearingImpaired = true, fileName = "3"), OfflineSubtitleTrack("s-es", "spa", fileName = "4"),
+    )
+    @Test fun audioFollowsPreferredLanguageElseDefault() {
+        assertEquals("a-es", TrackSelector.choose(copy(audio, subs), TrackPreferences(audioLanguage = "es")).audioId)
+        assertEquals("a-es", TrackSelector.choose(copy(audio, subs), TrackPreferences(audioLanguage = "spa")).audioId, "ISO 639-1 and -2 forms match")
+        assertEquals("a-en", TrackSelector.choose(copy(audio, subs), TrackPreferences(audioLanguage = "de")).audioId, "unavailable language falls back to the default track")
+    }
+    @Test fun subtitleModesAreRespected() {
+        val c = copy(audio, subs)
+        assertNull(TrackSelector.choose(c, TrackPreferences(subtitleMode = SubtitleMode.OFF)).subtitleId)
+        assertEquals("s-en-forced", TrackSelector.choose(c, TrackPreferences(subtitleMode = SubtitleMode.FORCED_ONLY)).subtitleId)
+        assertEquals("s-es", TrackSelector.choose(c, TrackPreferences(subtitleLanguage = "es", subtitleMode = SubtitleMode.ON)).subtitleId)
+        assertEquals("s-en", TrackSelector.choose(c, TrackPreferences(subtitleLanguage = "en-US", subtitleMode = SubtitleMode.ON)).subtitleId, "a full track beats forced and hearing-impaired ones")
+    }
+    @Test fun noTracksMeansNoChoiceAndNoCrash() {
+        assertEquals(TrackChoice(null, null), TrackSelector.choose(copy(emptyList(), emptyList()), TrackPreferences(subtitleMode = SubtitleMode.ON, subtitleLanguage = "en")))
     }
 }

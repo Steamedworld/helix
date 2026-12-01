@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { createReadStream, statSync } from 'fs'
 import { and, desc, eq, isNull } from 'drizzle-orm'
-import { downloadArtifacts, downloadLeases, mediaFiles } from '../db/schema'
+import { downloadArtifacts, downloadLeases, mediaFiles, mediaStreams } from '../db/schema'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAuth } from '../middleware/auth'
@@ -11,7 +11,9 @@ import {
   LEASE_TTL_MS, LEASE_MAX_MS, MAX_CONCURRENT_TRANSFERS_PER_DEVICE, type LeaseDenied,
 } from '../services/downloads'
 import { Throttle } from '../lib/throttle'
-import { artifactFilePath, startArtifactHousekeeping, touchArtifact } from '../services/downloadArtifacts'
+import { loadSubtitleAsVtt, SubtitleError } from '../services/playback/subtitles'
+import { isTextSubtitleCodec } from '../services/playback/codecs'
+import { MAX_ARTIFACT_AUDIO_TRACKS, artifactFilePath, startArtifactHousekeeping, touchArtifact } from '../services/downloadArtifacts'
 
 const STATUS: Record<LeaseDenied, number> = {
   not_found: 404, lease_not_found: 404, download_not_permitted: 403, federated_download_disabled: 403,
@@ -112,6 +114,54 @@ export async function downloadRoutes(app: FastifyInstance, opts: { db: DrizzleDB
     const l = await ownLease(req); if (!l) return deny(reply, 'lease_not_found')
     if (l.revoked_at === null) await db.update(downloadLeases).set({ revoked_at: Date.now(), revoked_reason: 'released' }).where(eq(downloadLeases.id, l.id))
     return ok({ released: true })
+  })
+
+  // Tracks of a copy the device holds, with ids that match the streaming engine so preferences carry across.
+  // Text subtitles can be fetched offline-ready as WebVTT through this lease; image-based ones are reported unsupported.
+  app.get<{ Params: { id: string } }>('/:id/tracks', { preHandler: nativeOnly }, async (req, reply) => {
+    const l = await ownLease(req); if (!l) return deny(reply, 'lease_not_found')
+    const p = await leaseProblem(db, l, req.deviceSessionId!, req.user!.id)
+    if (p) return deny(reply, p)
+    const streams = (await db.select().from(mediaStreams).where(eq(mediaStreams.media_file_id, l.media_file_id)))
+    const audio = streams.filter((x) => x.kind === 'audio').sort((a, b) => a.type_index - b.type_index)
+    const carried = l.artifact_id ? audio.slice(0, MAX_ARTIFACT_AUDIO_TRACKS) : audio
+    return ok({
+      leaseId: l.id, quality: l.quality,
+      audio: audio.map((a, i) => ({
+        id: a.id, typeIndex: a.type_index, language: a.language, title: a.title, codec: a.codec, channels: a.channels, isDefault: a.is_default === 1,
+        availableOffline: carried.some((c) => c.id === a.id),
+        offlineIndex: carried.findIndex((c) => c.id === a.id) >= 0 ? carried.findIndex((c) => c.id === a.id) : null,
+        unsupportedReason: carried.some((c) => c.id === a.id) ? null : (l.artifact_id ? 'not_carried_in_optimized_copy' : null),
+      })),
+      subtitles: streams.filter((x) => x.kind === 'subtitle').sort((a, b) => a.type_index - b.type_index).map((st) => {
+        const text = isTextSubtitleCodec(st.codec)
+        return {
+          id: st.id, typeIndex: st.type_index, language: st.language, title: st.title, codec: st.codec, source: st.source,
+          isDefault: st.is_default === 1, isForced: st.is_forced === 1, isHearingImpaired: st.is_hearing_impaired === 1,
+          availableOffline: text, format: text ? 'webvtt' : null, unsupportedReason: text ? null : 'image_based',
+          url: text ? `/api/v1/downloads/${l.id}/subtitles/${st.id}` : null,
+        }
+      }),
+    })
+  })
+
+  // One subtitle track of a leased file as WebVTT text inside the normal JSON envelope. The track must belong to the lease's own file: no arbitrary file access.
+  app.get<{ Params: { id: string; streamId: string } }>('/:id/subtitles/:streamId', { preHandler: nativeOnly }, async (req, reply) => {
+    const l = await ownLease(req); if (!l) return deny(reply, 'lease_not_found')
+    const p = await leaseProblem(db, l, req.deviceSessionId!, req.user!.id)
+    if (p) return deny(reply, p)
+    const [st] = await db.select().from(mediaStreams).where(and(eq(mediaStreams.id, req.params.streamId), eq(mediaStreams.media_file_id, l.media_file_id), eq(mediaStreams.kind, 'subtitle'))).limit(1)
+    if (!st) { reply.status(404); return { ...err('Subtitle track not found'), code: 'track_not_found' } }
+    const [file] = await db.select().from(mediaFiles).where(eq(mediaFiles.id, l.media_file_id)).limit(1)
+    if (!file || file.missing_at !== null || file.node_id !== localNodeId) return deny(reply, 'file_unavailable')
+    try {
+      const vtt = await loadSubtitleAsVtt(file.path, { id: st.id, codec: st.codec, source: st.source, streamIndex: st.stream_index, sidecarFilename: st.sidecar_filename })
+      reply.header('Cache-Control', 'no-store')
+      return ok({ id: st.id, language: st.language, format: 'webvtt', vtt })
+    } catch (e) {
+      if (e instanceof SubtitleError) { reply.status(e.code === 'unsupported_format' ? 422 : 404); return { ...err('That subtitle cannot be saved for offline use.'), code: e.code } }
+      throw e
+    }
   })
 
   // The bytes. Range-capable so downloads pause/resume. Authenticated by the device's own access token.

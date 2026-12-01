@@ -8,8 +8,9 @@ import { createHash } from 'crypto'
 import { execFileSync, spawnSync } from 'child_process'
 import { rmSync, mkdirSync, readFileSync, writeFileSync, existsSync, utimesSync } from 'fs'
 import { eq } from 'drizzle-orm'
-import { libraries, mediaItems, downloadLeases, downloadArtifacts } from '../src/db/schema'
+import { libraries, mediaItems, mediaFiles, mediaStreams, downloadLeases, downloadArtifacts } from '../src/db/schema'
 import { scanLibrary } from '../src/services/scanner'
+import { probeAndStoreMediaFile } from '../src/services/playback/probe'
 import { artifactsIdle, buildArtifactArgs, cleanupArtifacts, artifactDir, estimateTierBytes, TIER_POLICY } from '../src/services/downloadArtifacts'
 import { createTestApp, createUser, grant, createLocalLibrary, type TestApp, type TestDb } from './helpers/fixtures'
 import type { Library } from '@helix/shared'
@@ -42,6 +43,7 @@ describe.skipIf(!hasFfmpeg)('optimized download artifacts (real ffmpeg)', () => 
     const [lib] = await db.select().from(libraries).where(eq(libraries.id, libId))
     await scanLibrary(lib as unknown as Library, localNodeId, db)
     itemId = (await db.select().from(mediaItems).where(eq(mediaItems.library_id, libId)))[0].id
+    for (const f of await db.select().from(mediaFiles)) await probeAndStoreMediaFile(db, f.id)
     bob = await createUser(db, app, 'bob'); alice = await createUser(db, app, 'alice')
     await grant(db, libId, bob.id, true, true); await grant(db, libId, alice.id, true, true)
     await app.inject({ method: 'PUT', url: `/api/v1/libraries/${libId}/permissions/${bob.id}`, headers: { cookie: adminCookie }, payload: { can_view: true, can_play: true, can_download: true } })
@@ -57,8 +59,7 @@ describe.skipIf(!hasFfmpeg)('optimized download artifacts (real ffmpeg)', () => 
     const est = (await app.inject({ method: 'GET', url: `/api/v1/downloads/estimate?mediaItemId=${itemId}`, headers: bearer(b.accessToken) })).json().data
     const original = est.tiers.find((t: { id: string }) => t.id === 'original').estimatedBytes
     expect(original).toBe(readFileSync(filePath).length)
-    // A title whose duration was never probed has no estimate (null) rather than a guess.
-    for (const t of est.tiers) if (t.estimatedBytes !== null) expect(t.estimatedBytes).toBeLessThanOrEqual(original)
+    for (const t of est.tiers) { expect(t.estimatedBytes).not.toBeNull(); expect(t.estimatedBytes).toBeLessThanOrEqual(original) }
   })
 
   it('prepares a complete seekable MP4, binds the lease to its size and checksum, and serves ranges', async () => {
@@ -147,6 +148,67 @@ describe.skipIf(!hasFfmpeg)('optimized download artifacts (real ffmpeg)', () => 
     expect((await db.select().from(downloadArtifacts).where(eq(downloadArtifacts.tier, 'high'))).length).toBe(0)
     expect((await app.inject({ method: 'GET', url: lease.fileUrl, headers: bearer(b.accessToken) })).statusCode).toBe(403)
   }, 90000)
+})
+
+describe.skipIf(!hasFfmpeg)('offline audio and subtitle tracks', () => {
+  let tapp: TestApp, tdb: TestDb, tdir: string, tAdmin: string, node: string, item: string, lib: string, srtPath: string
+  let usr: { id: string }, other: { id: string }
+  const tip = { n: 1 }
+  async function dev(username: string) {
+    const r = await tapp.inject({ method: 'POST', url: '/api/v1/auth/native/login', remoteAddress: `10.9.0.${tip.n++}`, payload: { username, password: 'password123', device: { name: 'Phone', platform: 'android_phone' } } })
+    return r.json().data as { accessToken: string }
+  }
+  beforeAll(async () => {
+    const h = await createTestApp('tracks'); tapp = h.app; tdb = h.db; tdir = h.testDir; tAdmin = h.adminCookie; node = h.localNodeId
+    const root = join(tdir, 'lib'); mkdirSync(join(root, 'Film (2021)'), { recursive: true })
+    const mp4 = join(root, 'Film (2021)', 'Film (2021).mp4')
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-f', 'lavfi', '-i', 'sine=frequency=660:sample_rate=48000', '-t', '3', '-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-c:a', 'aac', '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=spa', mp4])
+    srtPath = join(root, 'Film (2021)', 'Film (2021).en.srt')
+    writeFileSync(srtPath, '1\n00:00:00,500 --> 00:00:02,000\nHello there\n')
+    lib = await createLocalLibrary(tdb, node, 'Movies', root)
+    const [l] = await tdb.select().from(libraries).where(eq(libraries.id, lib))
+    await scanLibrary(l as unknown as Library, node, tdb)
+    item = (await tdb.select().from(mediaItems).where(eq(mediaItems.library_id, lib)))[0].id
+    for (const f of await tdb.select().from(mediaFiles)) await probeAndStoreMediaFile(tdb, f.id)
+    usr = await createUser(tdb, tapp, 'viewer'); other = await createUser(tdb, tapp, 'other')
+    await grant(tdb, lib, usr.id, true, true); await grant(tdb, lib, other.id, true, true)
+    await tapp.inject({ method: 'PUT', url: `/api/v1/libraries/${lib}/permissions/${usr.id}`, headers: { cookie: tAdmin }, payload: { can_view: true, can_play: true, can_download: true } })
+  }, 90000)
+  afterAll(async () => { await tapp.close(); rmSync(tdir, { recursive: true, force: true }) })
+
+  it('lists audio and subtitle tracks with streaming-engine ids, serves text subtitles as WebVTT inside the lease, flags unsupported ones', async () => {
+    const d = await dev('viewer')
+    const lease = (await tapp.inject({ method: 'POST', url: '/api/v1/downloads/authorize', headers: bearer(d.accessToken), payload: { mediaItemId: item } })).json().data
+    const t = (await tapp.inject({ method: 'GET', url: `/api/v1/downloads/${lease.leaseId}/tracks`, headers: bearer(d.accessToken) })).json().data
+    expect(t.audio.length).toBe(2); expect(t.audio.map((a: { language: string }) => a.language)).toEqual(['eng', 'spa']); expect(t.audio.every((a: { availableOffline: boolean }) => a.availableOffline)).toBe(true)
+    const ids = (await tdb.select().from(mediaStreams).where(eq(mediaStreams.kind, 'audio'))).map((a) => a.id)
+    for (const a of t.audio) expect(ids).toContain(a.id) // same ids as the streaming engine
+    const sub = t.subtitles.find((s: { source: string }) => s.source === 'sidecar')
+    expect(sub).toBeTruthy(); expect(sub.availableOffline).toBe(true); expect(sub.format).toBe('webvtt')
+    const vtt = await tapp.inject({ method: 'GET', url: sub.url, headers: bearer(d.accessToken) })
+    expect(vtt.statusCode).toBe(200); const v = vtt.json().data; expect(v.format).toBe('webvtt'); expect(v.vtt.startsWith('WEBVTT')).toBe(true); expect(v.vtt).toContain('Hello there'); expect(v.id).toBe(sub.id)
+    expect(JSON.stringify(t)).not.toContain(tdir) // no filesystem paths
+    // a track that is not part of this lease's file cannot be fetched, and a bogus id is a plain 404
+    expect((await tapp.inject({ method: 'GET', url: `/api/v1/downloads/${lease.leaseId}/subtitles/${crypto.randomUUID()}`, headers: bearer(d.accessToken) })).statusCode).toBe(404)
+    // another household member cannot read this lease's tracks or subtitles
+    const o = await dev('other')
+    expect((await tapp.inject({ method: 'GET', url: sub.url, headers: bearer(o.accessToken) })).statusCode).toBe(404)
+    expect((await tapp.inject({ method: 'GET', url: `/api/v1/downloads/${lease.leaseId}/tracks`, headers: bearer(o.accessToken) })).statusCode).toBe(404)
+    // an image-based track is reported unsupported rather than silently dropped
+    const [file] = await tdb.select().from(mediaFiles)
+    await tdb.insert(mediaStreams).values({ id: crypto.randomUUID(), media_file_id: file.id, stream_index: 9, kind: 'subtitle', type_index: 9, codec: 'hdmv_pgs_subtitle', language: 'fra', is_default: 0, is_forced: 0, is_hearing_impaired: 0, source: 'embedded', created_at: new Date().toISOString() })
+    const t2 = (await tapp.inject({ method: 'GET', url: `/api/v1/downloads/${lease.leaseId}/tracks`, headers: bearer(d.accessToken) })).json().data
+    const pgs = t2.subtitles.find((s: { language: string }) => s.language === 'fra')
+    expect(pgs).toMatchObject({ availableOffline: false, unsupportedReason: 'image_based', url: null })
+  }, 90000)
+
+  it('subtitle access ends with the lease', async () => {
+    const d = await dev('viewer')
+    const lease = (await tapp.inject({ method: 'POST', url: '/api/v1/downloads/authorize', headers: bearer(d.accessToken), payload: { mediaItemId: item } })).json().data
+    const sub = (await tapp.inject({ method: 'GET', url: `/api/v1/downloads/${lease.leaseId}/tracks`, headers: bearer(d.accessToken) })).json().data.subtitles.find((s: { source: string }) => s.source === 'sidecar')
+    await tapp.inject({ method: 'DELETE', url: `/api/v1/downloads/${lease.leaseId}`, headers: bearer(d.accessToken) })
+    expect((await tapp.inject({ method: 'GET', url: sub.url, headers: bearer(d.accessToken) })).statusCode).toBe(403)
+  }, 60000)
 })
 
 describe('tier policy (no ffmpeg needed)', () => {

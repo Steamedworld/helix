@@ -37,7 +37,11 @@ class DownloadManager(
     private fun part(r: DownloadRecord) = File(dir, "${r.localId}.part")
     private fun bin(r: DownloadRecord) = File(dir, "${r.localId}.bin")
     private fun inside(f: File) = f.canonicalPath.startsWith(root.canonicalPath + File.separator)
-    private fun deleteFiles(r: DownloadRecord) { listOf(part(r), bin(r)).forEach { if (inside(it)) it.delete() } }
+    private fun deleteFiles(r: DownloadRecord) {
+        listOf(part(r), bin(r)).forEach { if (inside(it)) it.delete() }
+        // Subtitles saved with the copy live under the same private directory and go with it.
+        dir.listFiles()?.filter { it.name.startsWith("${r.localId}.") && it.name.endsWith(".vtt") }?.forEach { if (inside(it)) it.delete() }
+    }
     private fun save(r: DownloadRecord): DownloadRecord { store.put(r); return r }
 
     fun list(): List<DownloadRecord> = store.list(profileId).sortedBy { it.createdAt }
@@ -120,7 +124,7 @@ class DownloadManager(
             }
             val current = get(r.localId) ?: return                           // removed while downloading
             if (!done) { if (current.status == DownloadStatus.DOWNLOADING) save(current.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED, bytesDownloaded = part(r).length())); return }
-            finish(current)
+            if (finish(current)) saveTracks(get(current.localId) ?: current)
         } catch (e: CancellationException) { throw e
         } catch (e: ApiException) { handleApiFailure(r, e)
         } catch (e: IOException) {
@@ -136,17 +140,49 @@ class DownloadManager(
         return null
     }
 
-    private fun finish(r: DownloadRecord) {
+    private fun finish(r: DownloadRecord): Boolean {
         save(r.copy(status = DownloadStatus.VERIFYING, bytesDownloaded = r.sizeBytes))
         val p = part(r)
         val ok = p.isFile && p.length() == r.sizeBytes && sha256(p) == r.sha256
         if (!ok) {
             p.delete()
             save(r.copy(status = if (r.attempts + 1 >= policy.maxAttempts) DownloadStatus.FAILED else DownloadStatus.QUEUED, reason = Reason.CORRUPT, attempts = r.attempts + 1, bytesDownloaded = 0))
-            return
+            return false
         }
         java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         save(r.copy(status = DownloadStatus.COMPLETED, reason = null, completedAt = clock(), bytesDownloaded = r.sizeBytes))
+        return true
+    }
+
+    /**
+     * Save the copy's text subtitles (WebVTT, app-private, same lifetime as the media) and remember which audio/subtitle
+     * tracks exist. Best effort: a Home that is unreachable here simply leaves the copy without extra tracks, and
+     * tracks that cannot be used offline are listed with the reason instead of being silently dropped.
+     */
+    private suspend fun saveTracks(r: DownloadRecord) {
+        val lease = r.leaseId ?: return
+        val t = try { api.tracks(lease) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        val audio = t.audio.filter { it.availableOffline }.map { OfflineAudioTrack(it.id, it.language, it.title, it.channels, it.isDefault, it.offlineIndex ?: 0) }
+        val unsupported = t.audio.filter { !it.availableOffline }.map { UnsupportedTrack(it.id, "audio", it.language, it.unsupportedReason ?: "unsupported") } +
+            t.subtitles.filter { !it.availableOffline }.map { UnsupportedTrack(it.id, "subtitle", it.language, it.unsupportedReason ?: "unsupported") }
+        val saved = mutableListOf<OfflineSubtitleTrack>()
+        for ((i, s) in t.subtitles.filter { it.availableOffline }.take(MAX_SUBTITLES).withIndex()) {
+            val payload = try { api.subtitle(lease, s.id) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
+            if (payload.vtt.length > MAX_SUBTITLE_CHARS || !payload.vtt.startsWith("WEBVTT")) continue
+            val name = "${r.localId}.$i.vtt"; val f = File(dir, name)
+            if (!inside(f)) continue
+            f.writeText(payload.vtt)
+            saved += OfflineSubtitleTrack(s.id, s.language, s.title, s.isDefault, s.isForced, s.isHearingImpaired, name)
+        }
+        save(r.copy(audioTracks = audio, subtitleTracks = saved, unsupportedTracks = unsupported))
+    }
+
+    /** Subtitle text of a saved track, only for a playable copy of this member. */
+    fun subtitleText(r: DownloadRecord, trackId: String): String? {
+        if (!playable(r)) return null
+        val s = r.subtitleTracks.firstOrNull { it.id == trackId } ?: return null
+        val f = File(dir, s.fileName)
+        return if (inside(f) && f.isFile) f.readText() else null
     }
 
     private suspend fun handleApiFailure(r: DownloadRecord, e: ApiException) {
@@ -213,7 +249,7 @@ class DownloadManager(
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    companion object { private val ACTIVE = setOf(DownloadStatus.QUEUED, DownloadStatus.AUTHORIZING, DownloadStatus.DOWNLOADING, DownloadStatus.VERIFYING) }
+    companion object { private const val MAX_SUBTITLES = 24; private const val MAX_SUBTITLE_CHARS = 2_000_000; private val ACTIVE = setOf(DownloadStatus.QUEUED, DownloadStatus.AUTHORIZING, DownloadStatus.DOWNLOADING, DownloadStatus.VERIFYING) }
 }
 
 data class SyncReport(val renewed: Int, val removed: Int, val offline: Boolean)
