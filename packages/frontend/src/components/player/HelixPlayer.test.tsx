@@ -5,7 +5,7 @@
  * buffered, error) is driven by the test and media events are fired by hand.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
-import { render, fireEvent, screen, cleanup } from '@testing-library/react'
+import { render, fireEvent, screen, cleanup, act } from '@testing-library/react'
 import { HelixPlayer, formatClock } from './HelixPlayer'
 
 interface FakeMedia {
@@ -220,5 +220,31 @@ describe('formatClock', () => {
     expect(formatClock(3725)).toBe('1:02:05')
     expect(formatClock(NaN)).toBe('0:00')
     expect(formatClock(null)).toBe('0:00')
+  })
+
+  it('a parent-handled recovery that never resumes ends in a fatal error so another copy can be offered', () => {
+    const onRecover = vi.fn()
+    const onFatalError = vi.fn()
+    const { video, media } = setup({ onRecover, onFatalError })
+    startPlaying(video, media, 40)
+    media.errorCode = 2
+    fireEvent.error(video)
+    expect(onFatalError).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(10_500) })
+    expect(onFatalError).toHaveBeenCalledWith(40)
+    expect(screen.queryByText('Reconnecting…')).toBeNull()
+  })
+
+  it('a parent-handled recovery that resumes playback does not become fatal', () => {
+    const onRecover = vi.fn()
+    const onFatalError = vi.fn()
+    const { video, media } = setup({ onRecover, onFatalError })
+    startPlaying(video, media, 40)
+    media.errorCode = 2
+    fireEvent.error(video)
+    media.errorCode = null
+    fireEvent.playing(video)
+    vi.advanceTimersByTime(20_000)
+    expect(onFatalError).not.toHaveBeenCalled()
   })
 })

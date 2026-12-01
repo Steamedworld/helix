@@ -172,6 +172,8 @@ interface PlayerProps {
   isRefreshing?: boolean
   onManualRetry?: () => void
   onProxyError?: () => void
+  /** The viewer already chose this position (e.g. "Continue on another copy"), so do not ask again. */
+  resumeConfirmed?: boolean
   onSwitchToFallback?: () => void
 }
 
@@ -193,6 +195,7 @@ function DirectPlayer({
   refreshError,
   onManualRetry,
   onProxyError,
+  resumeConfirmed = false,
   onSwitchToFallback,
 }: PlayerProps) {
   const [fatalAt, setFatalAt] = useState<number | null>(null)
@@ -304,7 +307,8 @@ function DirectPlayer({
     <>
     <HelixPlayer
       src={source.streamUrl}
-      resumeChoice={initialPosition > 5 ? initialPosition : null}
+      resumeAt={resumeConfirmed ? initialPosition : 0}
+      resumeChoice={!resumeConfirmed && initialPosition > 5 ? initialPosition : null}
       onProgress={handleProgress}
       onEnded={handleEnded}
       onRecover={remote && remote.proxyStreamUrl && onProxyError ? () => onProxyError() : undefined}
@@ -1136,6 +1140,7 @@ export function MediaDetail() {
             mediaItemId={item.id}
             title={item.title}
             resumePosition={savedPosition}
+            askToResume={resumeOverride === null}
             onProgressSaved={setWatchState}
             onEnded={item.kind === 'episode' ? async () => {
               const res = await getNextEpisode(item.id)
@@ -1157,6 +1162,7 @@ export function MediaDetail() {
               refreshError={refreshError}
               onManualRetry={handleManualRetry}
               onProxyError={handleProxyError}
+              resumeConfirmed={resumeOverride !== null}
               onSwitchToFallback={
                 !usingFallback && playbackSource?.code === 'remote_direct' && playbackSource.directStreamUrl
                   ? handleSwitchToFallback

@@ -129,11 +129,13 @@ function runBrowserGate(repoRoot: string): ReleaseGate {
     cwd: repoRoot, encoding: 'utf8', timeout: 600000, env: { ...process.env, HELIX_BROWSER_EVIDENCE: evidence },
   })
   try {
-    const j = JSON.parse(readFileSync(evidence, 'utf8')) as { status: 'PASS' | 'FAIL' | 'NOT_RUN'; checks: Array<{ status: string }> }
+    const j = JSON.parse(readFileSync(evidence, 'utf8')) as { status: 'PASS' | 'FAIL' | 'NOT_RUN' | 'PASS_WITH_NOT_RUN'; checks: Array<{ status: string }> }
     rmSync(evidence, { force: true })
     if (j.status === 'NOT_RUN') return { name: 'browser_qualification', ok: true, skipped: true, detail: 'NOT_RUN: Playwright/Chromium unavailable' }
     const pass = j.checks.filter((c) => c.status === 'PASS').length
-    return { name: 'browser_qualification', ok: j.status === 'PASS' && res.status === 0, detail: `${j.status}: ${pass}/${j.checks.length} real-browser checks passed` }
+    const notRun = j.checks.filter((c) => c.status === 'NOT_RUN').length
+    // A check that did not run is not a pass: the gate must not report green while hiding it.
+    return { name: 'browser_qualification', ok: j.status === 'PASS' && notRun === 0 && res.status === 0, detail: `${j.status}: ${pass}/${j.checks.length} real-browser checks passed${notRun ? `, ${notRun} NOT_RUN` : ''}` }
   } catch {
     return { name: 'browser_qualification', ok: false, detail: `no evidence produced (exit=${res.status ?? 'signal'})` }
   }

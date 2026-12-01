@@ -17,6 +17,8 @@ import type { QualityPreference, TrackOption } from '../../api/playbackEngine'
 export const SAVE_INTERVAL_MS = 5000
 export const COMPLETION_THRESHOLD = 0.9
 const MAX_AUTO_RECOVERIES = 2
+/** How long a recovery handed to the parent (e.g. a relayed remote stream) may take before playback is treated as failed. */
+const RECOVERY_TIMEOUT_MS = 10000
 
 export type ProgressReason = 'tick' | 'pause' | 'ended' | 'seek'
 
@@ -115,6 +117,7 @@ export function HelixPlayer(props: HelixPlayerProps) {
   const lastAbsRef = useRef(resumeAt)
   const wasPlayingRef = useRef(false)
   const recoveriesRef = useRef(0)
+  const recoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const appliedSrcRef = useRef<string | null>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -205,6 +208,7 @@ export function HelixPlayer(props: HelixPlayerProps) {
     setPlaying(true)
     setBuffering(false)
     setReconnecting(false)
+    if (recoveryTimerRef.current) { clearTimeout(recoveryTimerRef.current); recoveryTimerRef.current = null }
     recoveriesRef.current = 0
     wasPlayingRef.current = true
     if (desiredAbsRef.current === null) {
@@ -257,8 +261,19 @@ export function HelixPlayer(props: HelixPlayerProps) {
       recoveriesRef.current += 1
       setReconnecting(true)
       desiredAbsRef.current = lastAbsRef.current
-      if (onRecover) onRecover(lastAbsRef.current)
-      else if (v) { v.load() }
+      if (onRecover) {
+        onRecover(lastAbsRef.current)
+        // A parent-handled recovery does not necessarily reload the media element, so no further error event may follow.
+        // Without a deadline the viewer would sit on "Reconnecting…" forever and never be offered another copy.
+        if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current)
+        recoveryTimerRef.current = setTimeout(() => {
+          recoveryTimerRef.current = null
+          setReconnecting(false)
+          setError(mediaErrorMessage(code))
+          onPlayStateChange?.('error')
+          onFatalError?.(lastAbsRef.current)
+        }, RECOVERY_TIMEOUT_MS)
+      } else if (v) { v.load() }
       return
     }
     setReconnecting(false)
@@ -266,6 +281,8 @@ export function HelixPlayer(props: HelixPlayerProps) {
     onPlayStateChange?.('error')
     onFatalError?.(lastAbsRef.current)
   }, [onRecover, onFatalError, onPlayStateChange])
+
+  useEffect(() => () => { if (recoveryTimerRef.current) clearTimeout(recoveryTimerRef.current) }, [])
 
   // ── Commands ──────────────────────────────────────────────────────────────
   const play = useCallback(() => {
@@ -367,6 +384,7 @@ export function HelixPlayer(props: HelixPlayerProps) {
   }, [onSelectSubtitle, subtitle, subtitleTracks])
 
   const retry = useCallback(() => {
+    if (recoveryTimerRef.current) { clearTimeout(recoveryTimerRef.current); recoveryTimerRef.current = null }
     recoveriesRef.current = 0
     setError(null)
     setReconnecting(true)

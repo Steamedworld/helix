@@ -16,13 +16,15 @@ import { createServer } from 'net'
 
 const req = createRequire(__filename)
 const repoRoot = resolve(__dirname, '../../../..')
-const evidencePath = process.env.HELIX_BROWSER_EVIDENCE ?? join(repoRoot, 'docs/wave-iv/evidence/browser-qualification.json')
+const evidencePath = process.env.HELIX_BROWSER_EVIDENCE ?? join(repoRoot, 'docs/wave-vi/evidence/browser-qualification.json')
 
 interface Check { name: string; status: 'PASS' | 'FAIL' | 'NOT_RUN'; detail?: string }
 const checks: Check[] = []
 const record = (name: string, ok: boolean, detail?: string) => { checks.push({ name, status: ok ? 'PASS' : 'FAIL', detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`) }
 
-function finish(status: 'PASS' | 'FAIL' | 'NOT_RUN', extra: Record<string, unknown> = {}) {
+function finish(status: 'PASS' | 'FAIL' | 'NOT_RUN' | 'PASS_WITH_NOT_RUN', extra: Record<string, unknown> = {}) {
+  // An overall PASS may not hide an individual check that never ran: that is reported as PASS_WITH_NOT_RUN and the release gate fails it.
+  if (status === 'PASS' && checks.some((c) => c.status === 'NOT_RUN')) status = 'PASS_WITH_NOT_RUN' as any
   mkdirSync(join(evidencePath, '..'), { recursive: true })
   writeFileSync(evidencePath, JSON.stringify({ status, generatedAt: new Date().toISOString(), scope: 'single Home; real Chromium; software codecs only', checks, ...extra }, null, 2) + '\n')
   console.log(`\nbrowser qualification: ${status}`)
@@ -212,13 +214,86 @@ async function main() {
         await page.waitForTimeout(2500)
         const s1 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
         record('cross-Home: the switched copy really plays', s1 > s0 + 1, `${s0.toFixed(2)}s → ${s1.toFixed(2)}s`)
-        // The failed copy never began playing, so the confirmed position was 0:00 and the switch correctly starts there.
-        // A non-zero confirmed position carried by the switch is covered by tests/multiHomePlayback.test.ts (backend plan),
-        // the Kotlin PlaybackTest, and frontend switchResume.test.ts; it was not reproducible in this browser scenario.
-        checks.push({ name: 'cross-Home: a non-zero confirmed position carried through the switch in a browser', status: 'NOT_RUN', detail: 'the failing copy never started, so the confirmed position was 0:00' })
       }
       await stopHome(lake); await stopHome(cabin)
       void mediaVersions; void watchStates
+
+      // ── Non-zero source switch: playback really starts on the source, reaches a confirmed position, the source is
+      // then interrupted mid-stream, and the viewer continues on the equivalent copy from near that position. ──
+      const TOLERANCE_S = 3 // documented: the switched copy must start within 3 s of the confirmed position
+      const pause = async (ms: number) => page.waitForTimeout(ms)
+      const nz = async (name: string) => {
+        const sh = await startHome(`bq-${name}`, name)
+        const dir = join(sh.testDir, 'films', 'Stalker (1979)'); mkdirSync(dir, { recursive: true })
+        execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '40', '-c:v', 'libvpx-vp9', '-b:v', '200k', '-c:a', 'libopus', '-shortest', join(dir, 'Stalker (1979).webm')], { stdio: 'ignore' })
+        const lid = await createLocalLibrary(sh.db, sh.localNodeId, 'Films', join(sh.testDir, 'films'))
+        await scan2(sh, lid)
+        return sh
+      }
+      let harborStopped = false
+      const harbor = await nz('Harbor'); const fjord = await nz('Fjord')
+      await pair(harbor); await pair(fjord)
+      const [harborItem] = await harbor.db.select({ id: mediaItems.id }).from(mediaItems)
+      const [fjordItem] = await fjord.db.select({ id: mediaItems.id }).from(mediaItems)
+      // Media bytes from Harbor are cut off: the first request after the interruption is a truncated transfer; every later
+      // request (including the player's own recovery attempts) fails outright, as if the source were gone.
+      let interrupting = false
+      let interruptedRequests = 0
+      await page.route('**/*', async (route: any) => {
+        const req = route.request()
+        if (!interrupting || req.resourceType() !== 'media') return route.continue()
+        interruptedRequests++
+        if (interruptedRequests > 1) return route.abort('connectionreset')
+        const resp = await route.fetch()
+        const body: Buffer = await resp.body()
+        await route.fulfill({ status: resp.status(), headers: { ...resp.headers() }, body: body.subarray(0, Math.floor(body.length * 0.15)) })
+      })
+      await page.goto(`${base}/media/${harborItem.id}`)
+      const playFrom2 = page.getByRole('button', { name: /^Play from Harbor/i }).first()
+      await playFrom2.waitFor({ timeout: 20000 }).catch(() => undefined)
+      if (await playFrom2.count()) await playFrom2.click().catch(() => undefined)
+      await page.waitForSelector('video', { timeout: 30000 })
+      await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement)?.play().catch(() => undefined))
+      // Advance to a confirmed non-zero position (the Home has recorded it), then interrupt.
+      let confirmed = 0
+      for (let i = 0; i < 40 && confirmed < 5; i++) {
+        await pause(500)
+        const rows = await app.inject({ method: 'GET', url: `/api/v1/watchstate/${harborItem.id}`, headers: adminV })
+        confirmed = Number(rows.json()?.data?.position_seconds ?? 0)
+      }
+      record('non-zero switch: playback on the source advanced to a confirmed non-zero position', confirmed >= 5, `${confirmed.toFixed(1)}s confirmed`)
+      // Interrupt the source: the Home that was serving the confirmed playback stops answering. The viewer then returns
+      // to the title and resumes from the confirmed position.
+      interrupting = true
+      await page.goto(`${base}/media/${harborItem.id}`)
+      await page.goto(`${base}/media/${harborItem.id}`)
+      const resume2 = page.getByRole('button', { name: /^(▶\s*)?(Resume from \d|Play from Harbor)/i }).first()
+      await resume2.waitFor({ timeout: 20000 }).catch(() => undefined)
+      if (await resume2.count()) await resume2.click().catch(() => undefined)
+      const prompt3 = page.getByRole('status').filter({ hasText: /Playback stopped|other cop/i })
+      await prompt3.first().waitFor({ timeout: 90000 }).catch(() => undefined)
+      const alt2 = page.getByRole('button', { name: /Continue.*Fjord/i }).first()
+      record('non-zero switch: after the mid-stream interruption the prompt offers the equivalent copy', (await alt2.count()) > 0, (await alt2.count()) > 0 ? undefined : (await page.locator('main').innerText()).slice(0, 600).replace(/\n/g, ' '))
+      if (await alt2.count()) {
+        const promptText = await alt2.innerText()
+        interrupting = false // only the Harbor source stays broken; the viewer's choice goes to a healthy Home
+        await alt2.click()
+        await page.waitForURL(new RegExp(`/media/${fjordItem.id}`), { timeout: 15000 }).catch(() => undefined)
+        await page.waitForSelector('video', { timeout: 30000 })
+        await pause(1500)
+        await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement)?.play().catch(() => undefined))
+        await pause(300)
+        const a0 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
+        await pause(2500)
+        const a1 = await page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
+        record('non-zero switch: the equivalent copy plays', a1 > a0 + 1, `${a0.toFixed(2)}s → ${a1.toFixed(2)}s`)
+        record('non-zero switch: resumed within the documented tolerance of the confirmed position', Math.abs(a0 - confirmed) <= TOLERANCE_S, `confirmed ${confirmed.toFixed(1)}s, resumed near ${a0.toFixed(1)}s (tolerance ${TOLERANCE_S}s) — ${promptText.slice(0, 60)}`)
+        await pause(6000)
+        const after = await app.inject({ method: 'GET', url: `/api/v1/watchstate/${fjordItem.id}`, headers: adminV })
+        const fp = Number(after.json()?.data?.position_seconds ?? 0)
+        record('non-zero switch: subsequent progress is recorded against the new copy, not 0', fp >= confirmed - TOLERANCE_S - 1, `${fp.toFixed(1)}s on the new copy`)
+      }
+      await stopHome(fjord); if (!harborStopped) await stopHome(harbor)
     } catch (e: any) { record('cross-Home switch scenario ran', false, String(e?.message ?? e).slice(0, 200)) }
 
     // Large screens and small screens

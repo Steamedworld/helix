@@ -1,0 +1,45 @@
+# Wave VI coordination
+
+Owner: cloud lane (this file). Local lane appends its own sections under "Local lane" only.
+Classifications: PASS / FAIL / BLOCKED / NOT_RUN. Compilation is not runtime qualification; JVM tests are not device qualification; a TV APK on a tablet is not Android TV qualification.
+
+## Branches
+| Lane | Branch | Base | Pushed |
+|---|---|---|---|
+| Cloud | `claude/wave-vi-reliability` | `a675e0d2` (Wave V, on origin) | no (owner authorization required) |
+| Local | `claude/project-thread-8gf792` (isolated worktree) | `a675e0d2` | no |
+
+Integration is by reviewed commits (cherry-pick or merge by the cloud lane); no force-push, no merge to master, no production deploy.
+
+## Ownership
+| Area | Owner | Files |
+|---|---|---|
+| Backend services, migrations, release gate | cloud | `packages/backend/**`, `packages/shared/**` |
+| Web frontend | cloud | `packages/frontend/**` |
+| Gradle wrapper checksum, dependency verification, locking | cloud | `clients/android/gradle/**`, `gradle-wrapper.properties`, `verification-metadata.xml` |
+| Offline, quality tiers, Connect (Kotlin modules) | cloud | `clients/android/core/**` (non-device parts) |
+| SDK/toolchain, APK builds, device runs, device-specific repairs | local | `clients/android/app*/**` targeted fixes, `docs/wave-vi/devices/**` |
+
+Rule: the local lane asks before editing a cloud-owned path and sends a defect report instead of a patch when a cloud module is actively changing.
+
+## Interface changes (cloud -> local)
+- None yet affecting Android builds. Gradle wrapper/verification changes will be announced here before commit.
+
+## Confirmed defects
+| # | Found by | Defect | Status |
+|---|---|---|---|
+| 1 | cloud | Relayed (proxied) remote playback that failed mid-stream stayed on "Reconnecting…" forever and never offered another copy (`HelixPlayer` recovery had no deadline) | repaired, unit-tested, browser-verified |
+| 2 | cloud | After "Continue on another copy" the new copy asked the viewer to confirm the resume position a second time and sat at 0:00 | repaired, browser-verified |
+| 3 | cloud | Release gate reported browser qualification as PASS while one check was NOT_RUN | repaired (gate now fails on any inner NOT_RUN) |
+
+## Qualification results
+| Item | Result | Evidence |
+|---|---|---|
+| Chromium outstanding check (non-zero source switch) | PASS after repair (was NOT_RUN) | `docs/wave-vi/evidence/browser-qualification.json` |
+| Physical phone / tablet / Fire / TV | NOT_RUN | local lane: Lenovo held by another session, Fire on another ADB server, Samsung not connected, no Android TV |
+
+## Pending integration
+- Local lane toolchain findings (SDK, exact-revision APK builds).
+
+## Blockers
+- Physical devices (above). Google Cast App ID (owner must register). Owner authorization for any push.
