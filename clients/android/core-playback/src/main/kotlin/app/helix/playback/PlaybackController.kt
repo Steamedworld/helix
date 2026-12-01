@@ -69,8 +69,12 @@ class PlaybackController(
     private fun abs(engineMs: Long) = offsetMs + engineMs
     var currentItemId: String? = null; private set
     val lastConfirmedSeconds: Double get() = confirmedMs / 1000.0
-    /** Absolute position in the title (accounts for converted streams that start at an offset). */
-    fun currentPositionMs(): Long = if (playingNow) abs(engine.positionMs) else confirmedMs
+    /**
+     * Where the player is now, for display and relative skips (accounts for converted streams that start at an
+     * offset). Follows a seek made while paused; what gets saved is still the confirmed position.
+     */
+    fun currentPositionMs(): Long =
+        if (startedPlaying && _state.value is PlaybackState.Active) abs(engine.positionMs) else confirmedMs
 
     init { engine.listener = ::onEngine }
 
@@ -125,7 +129,7 @@ class PlaybackController(
         val startMs = if (restartSeek) 0L else wanted
         if (startedPlaying.not()) confirmedMs = maxOf(confirmedMs, 0)
         val sub = d.subtitle?.takeIf { it.url.isNotEmpty() }
-        engine.prepare(url, startMs, api.media(sub?.url), sub?.forced == true)
+        engine.prepare(url, startMs, shiftedSubtitle(api.media(sub?.url)), sub?.forced == true)
         engine.play()
         _state.value = PlaybackState.Active(playing = false, buffering = true, positionMs = abs(startMs), durationMs = durationMs)
     }
@@ -137,8 +141,22 @@ class PlaybackController(
         if (restartSeek) scope.launch { prepare(target / 1000.0) }   // the Home restarts the conversion at the new point
         else engine.seekTo(target)
     }
-    fun selectAudio(index: Int) { audioIndex = index; engine.selectAudio(index) }
-    fun selectSubtitle(trackUrl: String?, id: String? = null) { subtitleId = id; engine.selectSubtitle(trackUrl) }
+    /**
+     * A directly played file carries every track, so the player switches itself. A converted stream carries only
+     * the track the Home put in it, so the Home has to build a new one.
+     */
+    fun selectAudio(index: Int) {
+        audioIndex = index
+        if (decision?.strategy == "direct_play") { engine.selectAudio(index); return }
+        val at = currentPositionMs() / 1000.0
+        val resumePlaying = playingNow
+        scope.launch { prepare(at); if (!resumePlaying) engine.pause() }
+    }
+    fun selectSubtitle(trackUrl: String?, id: String? = null) { subtitleId = id; engine.selectSubtitle(shiftedSubtitle(trackUrl)) }
+
+    /** A restarted stream's timeline begins at zero, so the Home must shift cue times by the same offset. */
+    private fun shiftedSubtitle(url: String?): String? =
+        if (url == null || offsetMs == 0L) url else "$url${if ('?' in url) '&' else '?'}offset=${offsetMs / 1000.0}"
     val audioTracks: List<TrackOption> get() = decision?.audioTracks.orEmpty()
     val subtitleTracks: List<TrackOption> get() = decision?.subtitleTracks.orEmpty()
     fun trackUrl(t: TrackOption): String? = api.media(t.url)
@@ -152,7 +170,11 @@ class PlaybackController(
                 _state.value = PlaybackState.Active(e.playing, false, pos, maxOf(durationMs, abs(engine.durationMs).takeIf { !restartSeek } ?: 0L))
             }
             EngineEvent.Buffering -> (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = true) }
-            EngineEvent.Ready -> (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = false, durationMs = maxOf(durationMs, engine.durationMs)) }
+            EngineEvent.Ready -> {
+                // Tracks are only known once ready; re-apply the viewer's choice to a directly played file.
+                if (decision?.strategy == "direct_play") audioIndex?.let(engine::selectAudio)
+                (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = false, durationMs = maxOf(durationMs, engine.durationMs)) }
+            }
             EngineEvent.Ended -> { playingNow = false; tickJob?.cancel(); scope.launch { confirmedMs = maxOf(confirmedMs, durationMs); save(final = true, ended = true); _state.value = PlaybackState.Ended } }
             is EngineEvent.Error -> scope.launch { recover(e) }
         }
@@ -168,12 +190,15 @@ class PlaybackController(
         }
     }
 
-    private suspend fun save(final: Boolean, ended: Boolean = false) {
+    private fun knownDurationMs() = maxOf(durationMs, engine.durationMs)
+
+    /** [totalMs] is a default argument so the engine is read on the caller's thread, before any suspension. */
+    private suspend fun save(final: Boolean, ended: Boolean = false, totalMs: Long = knownDurationMs()) {
         val id = itemId ?: return
         if (!startedPlaying) return                      // never started: do not touch stored progress
         if (_conflict.value != null) return              // another device moved on: wait for the viewer's choice
         if (!final && confirmedMs == lastSavedMs) return
-        val dur = maxOf(durationMs, engine.durationMs).takeIf { it > 0 }
+        val dur = totalMs.takeIf { it > 0 }
         val completed = ended || (dur != null && confirmedMs >= dur * config.completedFraction)
         try {
             when (val r = api.saveProgressChecked(id, confirmedMs / 1000.0, dur?.div(1000.0), completed, baseRevision)) {
@@ -211,11 +236,18 @@ class PlaybackController(
     }
 
     /** Stop and persist the last confirmed position (only if playback ever started). */
-    suspend fun stop() {
+    suspend fun stop() = detach().invoke()
+
+    /**
+     * Does everything that touches the engine now, on the calling (player) thread, and returns the remaining
+     * network save, which may run on any dispatcher.
+     */
+    fun detach(): suspend () -> Unit {
         tickJob?.cancel()
         if (startedPlaying && playingNow) confirmedMs = abs(engine.positionMs)
-        save(final = true)
+        val totalMs = knownDurationMs()
         engine.pause(); _state.value = PlaybackState.Idle
+        return { save(final = true, totalMs = totalMs) }
     }
 
     fun release() { tickJob?.cancel(); engine.listener = null; engine.release() }

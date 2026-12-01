@@ -8,11 +8,17 @@ import kotlin.test.*
 
 class FakeEngine : PlayerEngine {
     override var listener: ((EngineEvent) -> Unit)? = null
-    override var positionMs = 0L; override var durationMs = 8_000L
+    /** Like ExoPlayer: when set, any access from another thread fails. */
+    @Volatile var owner: Thread? = null
+    private fun checkThread() { owner?.let { check(Thread.currentThread() === it) { "Player is accessed on the wrong thread" } } }
+    override var positionMs = 0L
+        get() { checkThread(); return field }
+    override var durationMs = 8_000L
+        get() { checkThread(); return field }
     val prepared = mutableListOf<Pair<String, Long>>(); var played = 0; var released = false; var audio: Int? = null; var subtitle: String? = null
     override fun prepare(url: String, startMs: Long, subtitleUrl: String?, subtitleForced: Boolean) { prepared += url to startMs; positionMs = startMs }
     override fun play() { played++ }
-    override fun pause() {}
+    override fun pause() { checkThread() }
     override fun seekTo(ms: Long) { positionMs = ms }
     override fun selectAudio(index: Int) { audio = index }
     override fun selectSubtitle(url: String?) { subtitle = url }
@@ -48,6 +54,50 @@ class PlaybackTest {
     private val profile = { ClientProfile(listOf("mp4"), listOf("h264"), listOf("aac"), 1080) }
     private fun controller(cfg: PlaybackConfig = PlaybackConfig(progressIntervalMs = 40)) = PlaybackController(HelixApi(HelixHttp(server.url("/"))), engine, profile, scope, cfg)
     private suspend fun settle() = delay(150)
+
+    /** The app's teardown: detach on the player thread, then save on an I/O thread. */
+    @Test fun leavingSavesOffThePlayerThreadWithoutTouchingTheEngine() = runBlocking {
+        val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        engine.owner = Thread.currentThread()
+        val persist = c.detach()
+        withContext(Dispatchers.IO) { persist() }
+        assertTrue("\"position_seconds\":2.0" in home.saves.last(), home.saves.toString())
+    }
+
+    @Test fun skipsWhilePausedMoveTheShownPositionButNotTheConfirmedOne() = runBlocking {
+        val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        engine.emit(EngineEvent.IsPlaying(false, 2_000))
+        c.seekTo(c.currentPositionMs() + 3_000); assertEquals(5_000L, c.currentPositionMs())
+        c.seekTo(c.currentPositionMs() + 1_000); assertEquals(6_000L, c.currentPositionMs())
+        assertEquals(2.0, c.lastConfirmedSeconds)
+    }
+
+    @Test fun choosingAudioOnAConvertedStreamAsksTheHomeForThatTrack() = runBlocking {
+        home.strategy = "remux"; val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        c.selectAudio(1); settle()
+        assertEquals(2, home.decisions.size); assertTrue("\"audioTrack\":1" in home.decisions.last(), home.decisions.last())
+        assertEquals(2_000L, engine.prepared.last().second)
+        assertNull(engine.audio)
+    }
+
+    @Test fun choosingAudioOnADirectFileSwitchesInThePlayer() = runBlocking {
+        val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        c.selectAudio(1); settle()
+        assertEquals(1, home.decisions.size); assertEquals(1, engine.audio)
+    }
+
+    @Test fun subtitlesAreShiftedByARestartedStreamsOffset() = runBlocking {
+        home.seekMode = "restart"; home.startSeconds = 3.0
+        val c = controller(); c.start("m1")
+        c.selectSubtitle("http://h/s/2?token=T", "2")
+        assertEquals("http://h/s/2?token=T&offset=3.0", engine.subtitle)
+    }
+
+    @Test fun subtitlesAreUntouchedWhenTheTimelineIsTheTitles() = runBlocking {
+        home.startSeconds = 3.0; val c = controller(); c.start("m1")
+        c.selectSubtitle("http://h/s/2?token=T", "2")
+        assertEquals("http://h/s/2?token=T", engine.subtitle)
+    }
 
     @Test fun streamUrlsAreRebasedOnTheHomeAddress() = runBlocking {
         controller().start("m1")
