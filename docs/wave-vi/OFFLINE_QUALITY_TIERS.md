@@ -35,4 +35,4 @@ Backend tests (`downloadArtifacts.test.ts`, 8 incl. real ffmpeg) PASS. Client UI
 
 ## Encryption at rest and local resume (D-3, D-1)
 `core-offline` now has `MediaVault`: chunked AES-256-GCM (64 KiB chunks, per-file random key wrapped by the Keystore-backed cipher, bound to the copy id), random access so seeking works, tamper/reorder detection. `DownloadManager(vault = …)` verifies the plaintext SHA-256, then stores only ciphertext; `openMedia()` returns a seekable reader and `fileFor()` returns null so ciphertext is never played as a plain file. `LocalPositionStore` keeps the last position after a sync so offline replay resumes (D-1).
-Status: JVM tests PASS. **Not yet wired in the app**: the app must pass a vault and a Media3 `DataSource` that reads through `openMedia()` (player files are local-lane owned), so D-3 stays OPEN for the shipped app until then; physical playback of encrypted copies is NOT_RUN. Not DRM: the app decrypts for playback.
+Status: wired into the app (encrypting as bytes arrive, Media3 data source). JVM tests PASS; device runs NOT_RUN. See INTEGRATION.md.

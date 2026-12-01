@@ -14,7 +14,7 @@ Outputs in `dist/`: mobile and TV debug APKs, mobile and TV **unsigned** release
 
 ## Install / upgrade
 - Fresh: `adb install -r helix-mobile-<v>-debug.apk` (TV: `helix-tv-...`). A TV APK on a tablet is not TV qualification.
-- Upgrade: install the new APK with `-r` over the old one (same signing key required; debug builds share the local debug key). Sign-in and downloaded files are kept. Do not reset the device.
+- Upgrade: install the new APK with `-r` over the old one (same signing key required; debug builds share the local debug key). Sign-in and downloaded files are kept; copies from builds without encryption are encrypted on the next start (needs free space about the size of the copy). Do not reset the device.
 - Before upgrading a real Home, take a backup (see STAGING_UPGRADE_REHEARSAL.md).
 
 ## Owner-controlled signing

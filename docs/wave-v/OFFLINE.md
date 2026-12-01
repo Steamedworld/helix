@@ -20,6 +20,8 @@ A **download lease** authorizes one *device session* to hold one *copy of one fi
 - A *disconnected* device cannot be told. It keeps the bytes it already holds. The app refuses to play a copy after its lease expires (default ≤ 14 days offline) and deletes copies the Home refuses to renew when it next reconnects.
 - Already-copied media **cannot be remotely deleted** and there is no DRM: someone with full control of the device OS can copy the file. The protections are honest boundaries, not guarantees.
 
+> **Wave VI update.** Media, saved subtitles and the index are now encrypted at rest and downloads run in a background job. This page describes Wave V, where only the index was encrypted. See `docs/wave-vi/INTEGRATION.md`.
+
 ## Native download manager (`clients/android/core-offline`)
 Pure Kotlin/JVM so it is unit- and real-Home-tested without a device. Queue, pause/resume (HTTP Range), cancel, retry (bounded), interruption recovery, process-restart recovery (`recover()`), storage checks *before* the first byte (device free space + reserve, per-member cap), partial-file cleanup, SHA-256 + size verification, lease renewal on reconnect (`syncLeases`), expiry gating (`playable`).
 Storage: app-private `filesDir/offline/<member>/` only (never shared storage); the manager only ever deletes `*.part/*.bin` under its root and never unrelated files; index metadata is AES-GCM encrypted with the Android Keystore cipher; per-member isolation; sign-out **deletes** that member's copies by default (`SignOutPolicy.KEEP_DOWNLOADS` is explicit); uninstalling removes the private directory.
