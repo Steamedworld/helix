@@ -43,3 +43,9 @@ Rule: the local lane asks before editing a cloud-owned path and sends a defect r
 
 ## Blockers
 - Physical devices (above). Google Cast App ID (owner must register). Owner authorization for any push.
+
+## Cloud lane status (latest)
+Commits on `claude/wave-vi-reliability`: Phase 1 reconciliation (browser 30/30 PASS), Phase 2 offline tiers/artifacts (migration 0032), Phase 4 legacy retirement and upgrade tests (0033), Phase 3 Connect (c23d3c03), credential-scope tests, Phase 5 release gate and docs (e9ee7309).
+Backend 1408 tests (3 fixed after the full run, re-verified), frontend 118, Kotlin core-cast/offline JVM passing. Lint and typecheck clean.
+Local lane open items (cloud cannot do): physical devices, player exit crash and paused-seek fixes (cherry-pick when landed), APK builds from final HEAD (no SDK in cloud), Downloads UI/WorkManager, signing by owner.
+Blocker: Google Cast App ID (owner registration). No push has been made.
