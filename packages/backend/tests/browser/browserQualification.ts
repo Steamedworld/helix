@@ -80,7 +80,8 @@ async function main() {
   const base = `http://127.0.0.1:${webPort}`
 
   const axeSource = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8')
-  const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
+  // A machine without Playwright's own build can point at an installed Chromium instead of downloading one.
+  const browser = await pw.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'], executablePath: process.env.HELIX_CHROMIUM_PATH || undefined })
   const browserVersion = browser.version()
   console.log(`Chromium ${browserVersion}`)
 
