@@ -47,10 +47,16 @@ class DownloadManager(
     fun usedBytes(): Long = list().sumOf { if (it.status == DownloadStatus.COMPLETED) it.sizeBytes else it.bytesDownloaded }
 
     /** Queue a title. One live copy per title: asking again returns the existing record. */
-    fun enqueue(mediaItemId: String, title: String, baseRevision: Int? = null): DownloadRecord {
-        list().firstOrNull { it.mediaItemId == mediaItemId && it.status != DownloadStatus.FAILED }?.let { return it }
+    fun enqueue(mediaItemId: String, title: String, baseRevision: Int? = null, quality: String = "original"): DownloadRecord {
+        list().firstOrNull { it.mediaItemId == mediaItemId && it.status != DownloadStatus.FAILED }?.let { existing ->
+            // Asking for another quality while the first has not finished replaces it; a finished copy is kept until the user removes it.
+            if (existing.quality == quality || existing.status == DownloadStatus.COMPLETED) return existing
+            deleteFiles(existing); store.remove(profileId, existing.localId)
+            existing.leaseId?.let { id -> runCatching { kotlinx.coroutines.runBlocking { api.release(id) } } }
+            return save(DownloadRecord(UUID.randomUUID().toString(), profileId, homeUrl, mediaItemId, title, createdAt = clock(), baseRevision = baseRevision, quality = quality))
+        }
         list().firstOrNull { it.mediaItemId == mediaItemId }?.let { deleteFiles(it); store.remove(profileId, it.localId) }
-        return save(DownloadRecord(UUID.randomUUID().toString(), profileId, homeUrl, mediaItemId, title, createdAt = clock(), baseRevision = baseRevision))
+        return save(DownloadRecord(UUID.randomUUID().toString(), profileId, homeUrl, mediaItemId, title, createdAt = clock(), baseRevision = baseRevision, quality = quality))
     }
 
     fun pause(localId: String) { stops[localId] = true; get(localId)?.takeIf { it.status in ACTIVE }?.let { save(it.copy(status = DownloadStatus.PAUSED, reason = Reason.USER_PAUSED)) } }
@@ -81,7 +87,8 @@ class DownloadManager(
     /** Process queued downloads one after another. Returns when the queue is empty or nothing can progress. */
     suspend fun runQueue() {
         while (true) {
-            val next = list().firstOrNull { it.status == DownloadStatus.QUEUED } ?: return
+            // A copy being prepared on the Home waits for its poll time instead of blocking the queue or spinning.
+            val next = list().firstOrNull { it.status == DownloadStatus.QUEUED && (it.nextPollAt ?: 0) <= clock() } ?: return
             process(next)
         }
     }
@@ -90,13 +97,19 @@ class DownloadManager(
         var r = save(start.copy(status = DownloadStatus.AUTHORIZING, reason = null))
         try {
             if (r.leaseId == null || r.fileUrl == null || (r.expiresAt ?: 0) <= clock()) {
-                val lease = api.authorize(r.mediaItemId)
+                val lease = when (val out = api.authorizeOrPrepare(r.mediaItemId, r.quality)) {
+                    is AuthorizeOutcome.Preparing -> {
+                        // Optimized copy not finished on the Home yet: park it as queued with a poll time (no busy-wait).
+                        save(r.copy(status = DownloadStatus.QUEUED, reason = Reason.PREPARING, nextPollAt = clock() + out.retryAfterSeconds * 1000L)); return
+                    }
+                    is AuthorizeOutcome.Ready -> out.lease
+                }
                 // The size is known only now: check storage before a single byte is requested.
                 val reasonNoRoom = noRoomReason(lease.sizeBytes, existing = part(r).takeIf { it.isFile }?.length() ?: 0)
                 if (reasonNoRoom != null) { runCatching { api.release(lease.leaseId) }; save(r.copy(status = DownloadStatus.FAILED, reason = reasonNoRoom)); return }
                 if (r.sha256 != null && r.sha256 != lease.sha256) { deleteFiles(r); r = r.copy(bytesDownloaded = 0) } // the file changed on the Home
                 r = save(r.copy(leaseId = lease.leaseId, fileUrl = lease.fileUrl ?: "/api/v1/downloads/${lease.leaseId}/file", sizeBytes = lease.sizeBytes, sha256 = lease.sha256,
-                    expiresAt = lease.expiresAt, maxExpiresAt = lease.maxExpiresAt))
+                    expiresAt = lease.expiresAt, maxExpiresAt = lease.maxExpiresAt, reason = null, nextPollAt = null))
             }
             dir.mkdirs()
             r = save(r.copy(status = DownloadStatus.DOWNLOADING, bytesDownloaded = part(r).takeIf { it.isFile }?.length() ?: 0))
@@ -142,7 +155,9 @@ class DownloadManager(
             is ApiException.Offline, is ApiException.Timeout, is ApiException.RateLimited, is ApiException.Server ->
                 save(r.copy(status = DownloadStatus.PAUSED, reason = Reason.WAITING_FOR_NETWORK, bytesDownloaded = p))
             is ApiException.SessionEnded, is ApiException.Unauthorized -> save(r.copy(status = DownloadStatus.PAUSED, reason = Reason.SIGNED_OUT, bytesDownloaded = p))
-            is ApiException.Client -> if (e.status == 410 || e.code == "lease_expired") {
+            is ApiException.Client -> if (e.code == "artifact_storage_full" || e.status == 507) save(r.copy(status = DownloadStatus.FAILED, reason = Reason.STORAGE_FULL_HOME))
+            else if (e.code == "artifact_failed" || e.code == "artifact_encoder_unavailable" || e.code == "artifact_unsupported_source") save(r.copy(status = DownloadStatus.FAILED, reason = Reason.PREPARE_FAILED))
+            else if (e.status == 410 || e.code == "lease_expired") {
                 // Expired mid-queue: renew once, else the user must re-authorize.
                 val renewed = r.leaseId?.let { runCatching { api.renew(it) }.getOrNull() }
                 if (renewed != null) save(r.copy(status = DownloadStatus.QUEUED, expiresAt = renewed.expiresAt, bytesDownloaded = p))

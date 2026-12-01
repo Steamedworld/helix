@@ -16,6 +16,9 @@ object Reason {
     const val CORRUPT = "verification_failed"
     const val SIGNED_OUT = "signed_out"
     const val FILE_MISSING = "file_missing"
+    const val PREPARING = "preparing_on_home"           // the Home is preparing an optimized copy; the download starts when it is ready
+    const val STORAGE_FULL_HOME = "home_storage_full"   // the Home has no room to prepare that quality
+    const val PREPARE_FAILED = "prepare_failed"
 }
 
 /**
@@ -43,6 +46,10 @@ data class DownloadRecord(
     val completedAt: Long? = null,
     /** Revision of the Home's progress for this title when the copy was made / last synced. Basis for reconciliation. */
     val baseRevision: Int? = null,
+    /** Wave VI: requested quality tier (`original`, `high`, `balanced`, `saver`). */
+    val quality: String = "original",
+    /** When a copy is being prepared on the Home: do not ask again before this time (epoch ms). */
+    val nextPollAt: Long? = null,
 )
 
 @Serializable
@@ -52,9 +59,31 @@ data class Lease(
     val fileUrl: String? = null,
 )
 
+/** Result of asking the Home for a download: a lease now, or "being prepared" for optimized qualities. */
+sealed class AuthorizeOutcome {
+    data class Ready(val lease: Lease) : AuthorizeOutcome()
+    data class Preparing(val artifactId: String, val retryAfterSeconds: Int) : AuthorizeOutcome()
+}
+
+/** Wire shape of `POST /downloads/authorize`: a lease (200) or `{state:"preparing"}` (202). */
+@Serializable
+data class AuthorizeReply(
+    val state: String = "active", val artifactId: String? = null, val retryAfterSeconds: Int = 10,
+    val leaseId: String? = null, val mediaItemId: String? = null, val quality: String = "original", val sizeBytes: Long = 0, val sha256: String = "",
+    val issuedAt: Long = 0, val expiresAt: Long = 0, val maxExpiresAt: Long = 0, val renewAfter: Long = 0, val fileUrl: String? = null,
+) {
+    fun toOutcome(): AuthorizeOutcome =
+        if (state == "preparing" && artifactId != null) AuthorizeOutcome.Preparing(artifactId, retryAfterSeconds.coerceIn(2, 120))
+        else AuthorizeOutcome.Ready(Lease(leaseId!!, mediaItemId ?: "", quality, sizeBytes, sha256, issuedAt, expiresAt, maxExpiresAt, renewAfter, state, fileUrl))
+}
+
+@Serializable data class QualityOption(val id: String, val label: String = "", val available: Boolean = true, val maxHeight: Int? = null, val note: String = "")
+@Serializable data class TierEstimate(val id: String, val estimatedBytes: Long? = null, val ready: Boolean = false, val actualBytes: Long? = null)
+@Serializable data class DownloadEstimate(val downloadable: Boolean = false, val tiers: List<TierEstimate> = emptyList())
+
 @Serializable data class AuthorizeBody(val mediaItemId: String, val quality: String = "original")
 @Serializable data class Released(val released: Boolean = true)
-@Serializable data class DownloadCapabilities(val enabled: Boolean = true, val federatedDownloads: Boolean = false, val notice: String = "")
+@Serializable data class DownloadCapabilities(val enabled: Boolean = true, val federatedDownloads: Boolean = false, val notice: String = "", val qualities: List<QualityOption> = emptyList())
 
 /** Storage rules. [maxTotalBytes] caps all offline copies of a profile; [reserveFreeBytes] is left free on the device. */
 data class StoragePolicy(val maxTotalBytes: Long? = null, val reserveFreeBytes: Long = 512L * 1024 * 1024, val maxAttempts: Int = 3)

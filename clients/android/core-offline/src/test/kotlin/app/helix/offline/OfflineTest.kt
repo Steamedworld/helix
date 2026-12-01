@@ -19,11 +19,17 @@ private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).j
 
 private class FakeApi(val content: ByteArray) : LeaseApi {
     var authorizeError: ApiException? = null; var renewError: ApiException? = null
+    var preparingFor = 0; var lastQuality = ""; var qualityCalls = mutableListOf<String>()
     val released = mutableListOf<String>(); var n = 0; var sizeOverride: Long? = null; var shaOverride: String? = null; var expiresIn = 14L * 86_400_000; var now = { 1_000L }
     override suspend fun capabilities() = DownloadCapabilities()
     override suspend fun authorize(mediaItemId: String, quality: String): Lease {
         authorizeError?.let { throw it }; n++
         return Lease("lease-$n", mediaItemId, "original", sizeOverride ?: content.size.toLong(), shaOverride ?: sha(content), now(), now() + expiresIn, now() + 90L * 86_400_000, now() + expiresIn - 3L * 86_400_000, "active", "/api/v1/downloads/lease-$n/file")
+    }
+    override suspend fun authorizeOrPrepare(mediaItemId: String, quality: String): AuthorizeOutcome {
+        qualityCalls += quality
+        if (preparingFor > 0) { preparingFor--; authorizeError?.let { throw it }; return AuthorizeOutcome.Preparing("art-1", 10) }
+        return AuthorizeOutcome.Ready(authorize(mediaItemId, quality))
     }
     override suspend fun renew(leaseId: String): Lease { renewError?.let { throw it }; return Lease(leaseId, "m", "original", content.size.toLong(), sha(content), now(), now() + expiresIn, now() + 90L * 86_400_000) }
     override suspend fun release(leaseId: String) { released += leaseId }
@@ -62,6 +68,27 @@ class DownloadManagerTest {
         val done = m.get(r.localId)!!
         assertEquals(DownloadStatus.COMPLETED, done.status); assertTrue(m.playable(done)); assertContentEquals(content, m.fileFor(done)!!.readBytes())
         assertFalse(File(dir, "alice/${r.localId}.part").exists(), "no partial file is left behind")
+    }
+    @Test fun optimizedQualityWaitsForTheHomeThenDownloadsWithoutBlockingTheQueue() = runBlocking<Unit> {
+        api.preparingFor = 1; val m = mgr(); val big = m.enqueue("m1", "Long film", quality = "balanced"); val small = m.enqueue("m2", "Short film")
+        m.runQueue()
+        val waiting = m.get(big.localId)!!
+        assertEquals(DownloadStatus.QUEUED, waiting.status); assertEquals(Reason.PREPARING, waiting.reason); assertEquals(1_000L + 10_000L, waiting.nextPollAt)
+        assertEquals(DownloadStatus.COMPLETED, m.get(small.localId)!!.status, "an unrelated download is not held up while the Home prepares a copy")
+        assertEquals(0, tr.calls.let { if (m.get(big.localId)!!.bytesDownloaded == 0L) 0 else 1 }, "no bytes are requested before the copy is ready")
+        now += 5_000; m.runQueue(); assertEquals(DownloadStatus.QUEUED, m.get(big.localId)!!.status, "not asked again before the poll time")
+        now += 6_000; m.runQueue()
+        val done = m.get(big.localId)!!; assertEquals(DownloadStatus.COMPLETED, done.status); assertEquals("balanced", done.quality); assertNull(done.nextPollAt); assertNull(done.reason)
+        assertTrue(api.qualityCalls.contains("balanced") && api.qualityCalls.contains("original"))
+    }
+    @Test fun homeCannotPrepareOptimizedCopyIsAClearFailureNotAnEndlessRetry() = runBlocking<Unit> {
+        api.preparingFor = 1; api.authorizeError = ApiException.Client(507, "no room", "artifact_storage_full")
+        val m = mgr(); val r = m.enqueue("m1", "Film", quality = "high"); m.runQueue()
+        val f = m.get(r.localId)!!; assertEquals(DownloadStatus.FAILED, f.status); assertEquals(Reason.STORAGE_FULL_HOME, f.reason)
+    }
+    @Test fun choosingAnotherQualityBeforeCompletionReplacesTheRequest() = runBlocking<Unit> {
+        val m = mgr(); val a = m.enqueue("m1", "Film", quality = "high"); val b = m.enqueue("m1", "Film", quality = "saver")
+        assertNotEquals(a.localId, b.localId); assertEquals(1, m.list().size); assertEquals("saver", m.list().single().quality)
     }
     @Test fun queueIsDedupedPerTitle() { val m = mgr(); assertEquals(m.enqueue("m1", "A").localId, m.enqueue("m1", "A").localId) }
 

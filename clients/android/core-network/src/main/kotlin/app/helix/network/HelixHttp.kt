@@ -166,6 +166,8 @@ class HelixHttp(
             status == 404 -> ApiException.NotFound(msg)
             status == 409 -> ApiException.Conflict(env?.code, msg, text.take(8_000))
             status == 429 -> ApiException.RateLimited(retryAfter)
+            // The Home's definitive refusals to prepare an optimized copy (e.g. 507 no room) are not transient server faults.
+            env?.code?.startsWith("artifact_") == true -> ApiException.Client(status, msg, env.code)
             status >= 500 -> ApiException.Server(status, msg)
             else -> ApiException.Client(status, msg, env?.code)
         }
