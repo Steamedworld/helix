@@ -46,3 +46,10 @@ Do not edit what the cloud lane owns (backend, shared, release gate) without ask
 
 ## Known limitations
 See `KNOWN_LIMITATIONS.md`.
+
+## Verification record
+- Qualified candidate: `5999e39f` (tested by the full release gate at `9a092068`; the only later commit changes docs). Gate result: RELEASE CHECK PASS, 26 Wave V gates preserved plus 6 Wave VI gates (offline_quality_artifacts, connect_receivers_and_adapters, legacy_credential_retirement, migration_upgrade_integrity, credential_scope_separation, gradle_dependency_integrity).
+- Included in that run: typecheck, lint, production build, full backend suite, full frontend suite (118), Kotlin JVM suites, real-Home client tests, Android build (mobile and TV assembleDebug, lintDebug, Android unit tests), Chromium qualification 30/30, Trusted Home smoke harness (12 checks), log-leakage scan.
+- Dependency tamper (wrong checksum) test: NOT_RUN (blocker: the Gradle worker was killed on restart in this container). Verification metadata and wrapper checksum are present and enforced on every build here.
+- Physical beta admission P1-P9: NOT_RUN. No physical device was used by the cloud lane.
+- Unsigned/debug APKs built from the clean tree at `5999e39f` (do not contain the local lane fixes or the vault wiring): /mnt/project-files/helix-wave-vi/apks/ (SHA256SUMS, BUILD_INFO). These are cloud-candidate artifacts, not the integrated candidate; rebuild after integration.
