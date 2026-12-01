@@ -48,12 +48,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null); val error: StateFlow<String?> = _error
     private var watcher: Job? = null
 
-    init { viewModelScope.launch { restore() } }
+    init {
+        viewModelScope.launch { restore() }
+        // Every way of becoming a member (restore, sign-in, switch, TV pairing) rebinds offline data to that member,
+        // and leaving removes it from view, so one member never sees another's downloads.
+        viewModelScope.launch { state.collect { if (it is AppState.Ready) c.offline.start() else c.offline.hide() } }
+    }
 
     private suspend fun restore() {
         val m = c.manager() ?: run { _state.value = AppState.NeedsHome; return }
         val s = m.restore()
-        if (s is AuthState.SignedIn) c.offline.start()
         _state.value = if (s is AuthState.SignedIn) AppState.Ready(s.user, s.homeUrl) else AppState.NeedsSignIn(m.baseUrl.toString(), m.members())
         watch()
     }

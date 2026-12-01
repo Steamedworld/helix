@@ -61,8 +61,12 @@ class OfflineHub(private val context: Context, private val container: AppContain
 
     fun refresh() { _items.value = currentUserId()?.let { manager(it)?.list() }.orEmpty() }
 
-    /** Call when a member is signed in (app start, member switch): recover interrupted work, renew leases, reconcile progress. */
+    /** Forget what is on screen: another member must not see it, even before their own list is loaded. */
+    fun hide() { _items.value = emptyList(); _conflicts.value = emptyList() }
+
+    /** Call when a member is signed in (app start, sign-in, member switch): recover interrupted work, renew leases, reconcile progress. */
     fun start() {
+        hide()
         val uid = currentUserId() ?: return; val dm = manager(uid) ?: return
         refresh()
         scope.launch {
@@ -82,7 +86,7 @@ class OfflineHub(private val context: Context, private val container: AppContain
     private suspend fun reconcile(uid: String) {
         val api = container.api() ?: return
         val outcomes = runCatching { OfflineSync(uid, queue, api, positions).syncAll() }.getOrDefault(emptyList())
-        _conflicts.value = outcomes.filterIsInstance<SyncOutcome.NeedsChoice>()
+        if (currentUserId() == uid) _conflicts.value = outcomes.filterIsInstance<SyncOutcome.NeedsChoice>()
     }
 
     fun resolveConflict(c: SyncOutcome.NeedsChoice, choice: Choice) {
@@ -120,7 +124,8 @@ class OfflineHub(private val context: Context, private val container: AppContain
                 if (poll > until) break
                 delay((poll - System.currentTimeMillis()).coerceAtLeast(1_000)); dm.runQueue()
             }
-            dm.hasPendingWork()
+            // If the member changed while this ran, run again for whoever is signed in now.
+            dm.hasPendingWork() || currentUserId() != uid
         } finally {
             draining = false
             dm.recover()                                      // stopped mid-transfer (constraint lost): show it as waiting
