@@ -15,8 +15,10 @@
 import { createHash } from 'crypto'
 import { createReadStream, statSync } from 'fs'
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import { downloadLeases, deviceSessions, libraryPermissions, libraries, mediaFiles, mediaItems, users } from '../db/schema'
+import { downloadLeases, downloadArtifacts, deviceSessions, libraryPermissions, libraries, mediaFiles, mediaItems, users } from '../db/schema'
 import type { DrizzleDB } from '../db/client'
+import { detectTools } from './playback/tools'
+import { OPTIMIZED_TIERS, TIER_POLICY, estimateTierBytes, isOptimizedTier, requestArtifact, sourceInfo, touchArtifact, type ArtifactDenied } from './downloadArtifacts'
 
 const DAY = 24 * 60 * 60 * 1000
 export const LEASE_TTL_MS = Math.max(1, Number(process.env.HELIX_DOWNLOAD_LEASE_DAYS ?? 14)) * DAY
@@ -24,22 +26,54 @@ export const LEASE_MAX_MS = 90 * DAY
 export const MAX_ACTIVE_LEASES_PER_DEVICE = 200
 export const MAX_CONCURRENT_TRANSFERS_PER_DEVICE = 3
 export const MAX_CONCURRENT_TRANSFERS_HOME = 8
-export const QUALITIES = ['original', 'optimized', 'reduced'] as const
+export const QUALITIES = ['original', ...OPTIMIZED_TIERS] as const
 export type DownloadQuality = (typeof QUALITIES)[number]
 
-export function qualityCapabilities() {
+export async function qualityCapabilities() {
+  const tools = await detectTools()
+  const encoder = tools.ffmpeg.available
   return [
-    { id: 'original', available: true, note: 'The file exactly as stored on the Home. Check the size before downloading.' },
-    // Offline-optimised/reduced copies need a finished, seekable file; the existing live conversion path streams
-    // fragmented output and is deliberately not reused for durable copies (no new unbounded encoding workload).
-    { id: 'optimized', available: false, note: 'Not available in this release.' },
-    { id: 'reduced', available: false, note: 'Not available in this release.' },
+    { id: 'original', label: 'Original', available: true, note: 'The file exactly as stored on the Home. Check the size before downloading.' },
+    ...OPTIMIZED_TIERS.map((id) => ({
+      id, label: TIER_POLICY[id].label, available: encoder, maxHeight: TIER_POLICY[id].maxHeight,
+      videoKbps: TIER_POLICY[id].videoKbps, audioKbps: TIER_POLICY[id].audioKbps,
+      note: encoder
+        ? 'Prepared on the Home as a complete, seekable MP4 before download; this can take a while for long titles.'
+        : 'Unavailable: this Home has no video converter installed.',
+    })),
   ]
+}
+
+/** Estimated size per tier for one title the user may see. Estimates are upper bounds from the tier caps. */
+export async function estimateDownloads(db: DrizzleDB, localNodeId: string, userId: string, mediaItemId: string) {
+  const [item] = await db.select({ id: mediaItems.id, library_id: mediaItems.library_id }).from(mediaItems).where(eq(mediaItems.id, mediaItemId)).limit(1)
+  if (!item) return null
+  const [vis] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
+  if (vis?.role !== 'admin') {
+    const [perm] = await db.select().from(libraryPermissions).where(and(eq(libraryPermissions.library_id, item.library_id), eq(libraryPermissions.user_id, userId))).limit(1)
+    if (!perm?.can_view) return null
+  }
+  const files = await db.select().from(mediaFiles).where(and(eq(mediaFiles.media_item_id, item.id), eq(mediaFiles.node_id, localNodeId), isNull(mediaFiles.missing_at)))
+  const file = files.sort((a, b) => (b.size_bytes ?? 0) - (a.size_bytes ?? 0))[0]
+  if (!file) return { downloadable: false, tiers: [] as Array<{ id: string; estimatedBytes: number | null; ready: boolean; actualBytes: number | null }> }
+  let size: number; try { size = statSync(file.path).size } catch { return { downloadable: false, tiers: [] } }
+  const src = await sourceInfo(db, file)
+  const ready = await db.select().from(downloadArtifacts).where(and(eq(downloadArtifacts.media_file_id, file.id), eq(downloadArtifacts.status, 'ready')))
+  return {
+    downloadable: await mayDownload(db, userId, item.library_id),
+    tiers: [
+      { id: 'original', estimatedBytes: size, ready: true, actualBytes: size },
+      ...OPTIMIZED_TIERS.map((id) => {
+        const r = ready.find((x) => x.tier === id)
+        return { id, estimatedBytes: estimateTierBytes(id, src.durationSeconds, size), ready: !!r, actualBytes: r?.size_bytes ?? null }
+      }),
+    ],
+  }
 }
 
 export type LeaseDenied =
   | 'not_found' | 'download_not_permitted' | 'federated_download_disabled' | 'file_unavailable'
-  | 'quality_unavailable' | 'too_many_leases' | 'lease_expired' | 'lease_revoked' | 'lease_not_found'
+  | 'quality_unavailable' | ArtifactDenied | 'too_many_leases' | 'lease_expired' | 'lease_revoked' | 'lease_not_found'
 
 const digestCache = new Map<string, string>()
 export async function sha256File(path: string): Promise<string> {
@@ -60,12 +94,17 @@ export async function mayDownload(db: DrizzleDB, userId: string, libraryId: stri
   return !!p && p.can_view === true && p.can_play === true && p.can_download === true
 }
 
+export type AuthorizeResult =
+  | { ok: true; lease: typeof downloadLeases.$inferSelect; subtitleFileIds: string[] }
+  | { ok: false; code: LeaseDenied }
+  | { ok: 'preparing'; artifact: typeof downloadArtifacts.$inferSelect }
+
 export async function authorizeDownload(
   db: DrizzleDB, localNodeId: string,
   p: { userId: string; deviceSessionId: string; mediaItemId: string; quality: string },
-): Promise<{ ok: true; lease: typeof downloadLeases.$inferSelect; subtitleFileIds: string[] } | { ok: false; code: LeaseDenied }> {
+  dataDir = './data',
+): Promise<AuthorizeResult> {
   if (!(QUALITIES as readonly string[]).includes(p.quality)) return { ok: false, code: 'quality_unavailable' }
-  if (p.quality !== 'original') return { ok: false, code: 'quality_unavailable' }
   const [item] = await db.select({ id: mediaItems.id, library_id: mediaItems.library_id }).from(mediaItems).where(eq(mediaItems.id, p.mediaItemId)).limit(1)
   if (!item) return { ok: false, code: 'not_found' }
   const [lib] = await db.select({ node_id: libraries.node_id }).from(libraries).where(eq(libraries.id, item.library_id)).limit(1)
@@ -85,6 +124,17 @@ export async function authorizeDownload(
   let size: number
   try { size = statSync(file.path).size } catch { return { ok: false, code: 'file_unavailable' } }
 
+  // Optimized tiers: the bytes must exist as a finished artifact first. Until then the caller is told it is being prepared.
+  let artifact: typeof downloadArtifacts.$inferSelect | null = null
+  if (isOptimizedTier(p.quality)) {
+    const r = await requestArtifact(db, dataDir, { mediaItemId: item.id, libraryId: item.library_id, file, tier: p.quality })
+    if (!r.ok) return { ok: false, code: r.code }
+    if (r.artifact.status === 'failed') return { ok: false, code: 'artifact_failed' }
+    if (r.artifact.status !== 'ready') return { ok: 'preparing', artifact: r.artifact }
+    artifact = r.artifact
+    await touchArtifact(db, artifact.id)
+  }
+
   const now = Date.now()
   // One live lease per (device, item): re-authorising refreshes it instead of piling up copies.
   const [existing] = await db.select().from(downloadLeases).where(and(eq(downloadLeases.device_session_id, p.deviceSessionId), eq(downloadLeases.media_item_id, item.id), isNull(downloadLeases.revoked_at))).limit(1)
@@ -94,11 +144,14 @@ export async function authorizeDownload(
   const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(downloadLeases).where(and(eq(downloadLeases.device_session_id, p.deviceSessionId), isNull(downloadLeases.revoked_at), sql`${downloadLeases.expires_at} > ${now}`))
   if (Number(n) >= MAX_ACTIVE_LEASES_PER_DEVICE) return { ok: false, code: 'too_many_leases' }
 
-  const sha = await sha256File(file.path)
+  // The lease binds to the identity of the bytes that will be served: the original file or the finished artifact.
+  const sha = artifact ? artifact.sha256! : await sha256File(file.path)
+  const leaseSize = artifact ? artifact.size_bytes! : size
   const lease = {
     id: crypto.randomUUID(), user_id: p.userId, device_session_id: p.deviceSessionId, media_item_id: item.id, media_file_id: file.id,
-    library_id: item.library_id, quality: p.quality, size_bytes: size, sha256: sha, issued_at: now, expires_at: now + LEASE_TTL_MS,
+    library_id: item.library_id, quality: p.quality, size_bytes: leaseSize, sha256: sha, issued_at: now, expires_at: now + LEASE_TTL_MS,
     max_expires_at: now + LEASE_MAX_MS, renewed_at: null, last_download_at: null, revoked_at: null, revoked_reason: null,
+    artifact_id: artifact ? artifact.id : null,
   }
   await db.insert(downloadLeases).values(lease)
   return { ok: true, lease, subtitleFileIds: [] }

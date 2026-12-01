@@ -123,6 +123,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1/downloads',
     db,
     localNodeId,
+    dataDir: resolvedDataDir,
   } as Parameters<typeof downloadRoutes>[1] & { prefix: string })
 
   // Local-first casting between a member's own devices

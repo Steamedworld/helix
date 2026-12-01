@@ -584,9 +584,32 @@ export const downloadLeases = sqliteTable('download_leases', {
   last_download_at: integer('last_download_at'),
   revoked_at: integer('revoked_at'),
   revoked_reason: text('revoked_reason'),
+  /** Wave VI: set when the lease covers a prepared optimized artifact instead of the original file. */
+  artifact_id: text('artifact_id'),
 }, (t) => ({
   idx_device: index('download_leases_device_idx').on(t.device_session_id),
   idx_user: index('download_leases_user_idx').on(t.user_id),
+}))
+
+/** Wave VI: a prepared, complete, seekable optimized copy of one file at one quality tier (server-private; fetched only through a lease). */
+export const downloadArtifacts = sqliteTable('download_artifacts', {
+  id: text('id').primaryKey(),
+  media_item_id: text('media_item_id').notNull(),
+  media_file_id: text('media_file_id').notNull(),
+  library_id: text('library_id').notNull(),
+  tier: text('tier').notNull(),
+  status: text('status', { enum: ['preparing', 'ready', 'failed'] }).notNull(),
+  source_size_bytes: integer('source_size_bytes').notNull(),
+  source_mtime_ms: integer('source_mtime_ms'),
+  size_bytes: integer('size_bytes'),
+  sha256: text('sha256'),
+  created_at: integer('created_at').notNull(),
+  ready_at: integer('ready_at'),
+  last_used_at: integer('last_used_at'),
+  error_code: text('error_code'),
+}, (t) => ({
+  idx_file_tier: index('download_artifacts_file_tier_idx').on(t.media_file_id, t.tier),
+  idx_status: index('download_artifacts_status_idx').on(t.status),
 }))
 
 /** Wave V Cast: a handoff of one title (and place) from a controller device to a receiver device of the same member. */
