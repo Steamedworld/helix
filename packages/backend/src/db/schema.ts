@@ -591,6 +591,16 @@ export const downloadLeases = sqliteTable('download_leases', {
   idx_user: index('download_leases_user_idx').on(t.user_id),
 }))
 
+/** Wave VI: durable record of retiring the Home-wide federation token (never holds the token or any hash of it). */
+export const legacyRetirements = sqliteTable('legacy_retirements', {
+  id: text('id').primaryKey(),
+  retired_at: integer('retired_at').notNull(),
+  verified_at: integer('verified_at'),
+  legacy_peers: integer('legacy_peers').notNull(),
+  migrated_peers: integer('migrated_peers').notNull(),
+  disconnected_peers: integer('disconnected_peers').notNull(),
+})
+
 /** Wave VI: a prepared, complete, seekable optimized copy of one file at one quality tier (server-private; fetched only through a lease). */
 export const downloadArtifacts = sqliteTable('download_artifacts', {
   id: text('id').primaryKey(),

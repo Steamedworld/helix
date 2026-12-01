@@ -232,6 +232,13 @@
       "when": 1750896000000,
       "tag": "0032_download_artifacts",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1750982400000,
+      "tag": "0033_legacy_retirements",
+      "breakpoints": true
     }
   ]
 }

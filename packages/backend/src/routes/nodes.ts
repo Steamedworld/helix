@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { eq, and, inArray, desc, sql } from 'drizzle-orm'
-import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users, trustedHomeAuditEvents, pendingRemoteRevocations } from '../db/schema'
+import { nodes, mediaItems, mediaFiles, libraries, libraryPermissions, users, trustedHomeAuditEvents, pendingRemoteRevocations, legacyRetirements } from '../db/schema'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin, makeRequireAuth } from '../middleware/auth'
@@ -20,7 +20,7 @@ import {
 } from '../services/federation/playbackRefreshToken'
 import { COOKIE_NAME } from '../middleware/auth'
 import { recordAuditEvent } from '../services/federation/auditEvents'
-import { revokeRelationship } from '../services/federation/relationships'
+import { revokeRelationship, authenticateFederationCredential } from '../services/federation/relationships'
 import { listGrants, setGrant, removeGrant } from '../services/federation/sharing'
 import { rotateCredential, revokeAtSource, retryRevocation } from '../services/federation/credentialLifecycle'
 
@@ -167,33 +167,91 @@ export async function nodeRoutes(
   const requireAuth = makeRequireAuth(db)
 
   // GET / — list all nodes
-  // GET /legacy-migration — operator view of Home-wide (legacy) credentials and their scoped replacements.
-  // Read-only: it never changes or retires anything. No tokens, hashes or addresses are returned.
-  app.get('/legacy-migration', { preHandler: requireAdmin }, async () => {
+  // ── Legacy (Home-wide token) retirement workflow ──────────────────────────────────────────────────────────────
+  // The Home-wide federation token is one shared credential: it can reach every library this Home serves and cannot be
+  // limited or revoked per peer. Retiring it is an explicit, confirmed, audited step that is VERIFIED afterwards by
+  // proving the old token no longer authenticates. A generated report alone never marks the migration complete.
+  type LegacyPeer = { nodeId: string; name: string; status: string; replacementVerified: boolean; replacementSharesLibraries: boolean; effectiveAccess: string }
+  async function legacyReport() {
     const all = await db.select().from(nodes).where(eq(nodes.kind, 'remote'))
     const key = (n: { name: string }) => n.name.trim().toLowerCase()
     const legacy = all.filter((n) => credentialStateOf(n) === 'legacy')
-    const peers = legacy.map((n) => {
+    const peers: LegacyPeer[] = legacy.map((n) => {
       const repl = all.filter((m) => m.id !== n.id && key(m) === key(n) && m.pairing_origin === 'inbound_invite' && m.relationship_revoked_at === null)
       const verified = repl.some((m) => m.credential_confirmed_at !== null)
       const sharing = repl.some((m) => listGrants(db, m.id).length > 0)
       const status = repl.length === 0 ? 'needs_repairing' : !verified ? 'replacement_awaiting_first_use' : !sharing ? 'replacement_verified_no_shares' : 'replacement_verified'
-      return { nodeId: n.id, name: n.name, status, replacementVerified: verified, replacementSharesLibraries: sharing }
+      return {
+        nodeId: n.id, name: n.name, status, replacementVerified: verified, replacementSharesLibraries: sharing,
+        // What the old credential can do, in words. The replacement shows only what you have explicitly shared.
+        effectiveAccess: 'Home-wide token: every library on this Home is reachable by whoever holds it; it cannot be narrowed or revoked for this peer alone.',
+      }
     })
+    const [local] = await db.select({ h: nodes.federation_token_hash }).from(nodes).where(eq(nodes.id, localNodeId)).limit(1)
+    const tokenActive = !!local?.h
+    const [latest] = await db.select().from(legacyRetirements).orderBy(desc(legacyRetirements.retired_at)).limit(1)
+    const retired = latest ?? null
+    const verifiedEv = latest?.verified_at ?? null
     const migrated = peers.filter((p) => p.status === 'replacement_verified').length
+    const state: 'not_needed' | 'in_progress' | 'ready_to_retire' | 'retired_unverified' | 'complete' =
+      !tokenActive && retired ? (verifiedEv ? 'complete' : 'retired_unverified')
+      : !tokenActive ? 'not_needed'
+      : peers.length > 0 && migrated === peers.length ? 'ready_to_retire' : 'in_progress'
+    return { peers, migrated, tokenActive, state, retiredAt: retired ? new Date(retired.retired_at).toISOString() : null, verifiedAt: verifiedEv ? new Date(verifiedEv).toISOString() : null }
+  }
+
+  // GET /legacy-migration — operator view of Home-wide (legacy) credentials and their scoped replacements.
+  // Read-only: it never changes or retires anything. No tokens, hashes or addresses are returned.
+  app.get('/legacy-migration', { preHandler: requireAdmin }, async () => {
+    const r = await legacyReport()
     return ok({
-      legacyCount: peers.length,
-      migratedCount: migrated,
-      warning: peers.length === 0 ? null : 'Legacy connections use a Home-wide token: they cannot be limited to specific libraries and cannot be revoked individually. Re-pair each one with an invitation.',
-      peers,
+      legacyCount: r.peers.length,
+      migratedCount: r.migrated,
+      state: r.state, tokenActive: r.tokenActive, retiredAt: r.retiredAt, verifiedAt: r.verifiedAt,
+      warning: r.peers.length === 0 ? null : 'Legacy connections use a Home-wide token: they cannot be limited to specific libraries and cannot be revoked individually. Re-pair each one with an invitation.',
+      peers: r.peers,
       guidance: [
         'Create a Trusted Home invitation for the peer and have its admin accept it.',
         'Share only the libraries the peer should see, with play permission only where intended.',
         'Ask the peer to confirm playback through the new relationship (status becomes replacement_verified).',
-        'When every legacy peer shows replacement_verified, revoke the Home-wide token under Settings > Trusted Homes. This disconnects all remaining legacy peers at once and cannot be undone except by re-pairing.',
+        'When every legacy peer shows replacement_verified, retire the Home-wide token (POST /nodes/legacy-migration/retire). This disconnects all remaining legacy peers at once and cannot be undone except by re-pairing.',
+        'After retiring, prove it: POST /nodes/legacy-migration/verify-retired with the old token. The migration is complete only when that check passes.',
       ],
-      canRetireNow: peers.length > 0 && migrated === peers.length,
+      canRetireNow: r.tokenActive && r.peers.length > 0 && r.migrated === r.peers.length,
     })
+  })
+
+  // POST /legacy-migration/retire — explicit retirement of the Home-wide token. Never silent: it needs `confirm: true`, and any
+  // legacy peer that has no verified replacement must be listed in `acknowledgeUnmigrated` (so no install is cut off by surprise).
+  app.post<{ Body: { confirm?: unknown; acknowledgeUnmigrated?: unknown } }>('/legacy-migration/retire', { preHandler: requireAdmin }, async (req, reply) => {
+    if (req.body?.confirm !== true) { reply.status(400); return { ...err('Retiring the Home-wide token needs explicit confirmation.'), code: 'confirmation_required' } }
+    const r = await legacyReport()
+    if (!r.tokenActive) { reply.status(409); return { ...err('There is no Home-wide token to retire.'), code: 'nothing_to_retire' } }
+    const unmigrated = r.peers.filter((p) => p.status !== 'replacement_verified')
+    const ack = Array.isArray(req.body?.acknowledgeUnmigrated) ? (req.body!.acknowledgeUnmigrated as unknown[]).filter((x): x is string => typeof x === 'string') : []
+    const missing = unmigrated.filter((p) => !ack.includes(p.nodeId))
+    if (missing.length > 0) {
+      reply.status(409)
+      return { ...err('Some connections have no verified replacement yet. Retiring now would disconnect them. Acknowledge each one to continue.'), code: 'unmigrated_peers', unmigrated: missing.map((p) => ({ nodeId: p.nodeId, name: p.name, status: p.status })) }
+    }
+    await db.update(nodes).set({ federation_token_hash: null, updated_at: new Date().toISOString() }).where(eq(nodes.id, localNodeId))
+    await db.insert(legacyRetirements).values({ id: crypto.randomUUID(), retired_at: Date.now(), verified_at: null, legacy_peers: r.peers.length, migrated_peers: r.migrated, disconnected_peers: unmigrated.length })
+    return ok({ retired: true, disconnectedPeers: unmigrated.length, state: 'retired_unverified', next: 'POST /api/v1/nodes/legacy-migration/verify-retired with the old token' })
+  })
+
+  // POST /legacy-migration/verify-retired — proves the old token no longer authenticates. The token is only compared, never stored or logged.
+  app.post<{ Body: { token?: unknown } }>('/legacy-migration/verify-retired', { preHandler: requireAdmin }, async (req, reply) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : ''
+    if (token.length < 16 || token.length > 512) { reply.status(400); return { ...err('Provide the old Home-wide token to check.'), code: 'token_required' } }
+    const r = await legacyReport()
+    if (r.tokenActive || !r.retiredAt) { reply.status(409); return { ...err('The Home-wide token has not been retired yet.'), code: 'not_retired' } }
+    const stillWorks = authenticateFederationCredential(db, localNodeId, token) !== null
+    if (!stillWorks) {
+      const [latest] = await db.select().from(legacyRetirements).orderBy(desc(legacyRetirements.retired_at)).limit(1)
+      if (latest) await db.update(legacyRetirements).set({ verified_at: Date.now() }).where(eq(legacyRetirements.id, latest.id))
+    }
+    if (stillWorks) { reply.status(409); return { ...err('That token still authenticates. The Home-wide credential has not been retired.'), code: 'still_authenticates', verified: false } }
+    return ok({ verified: true, state: 'complete' })
   })
 
   app.get('/', { preHandler: requireAdmin }, async () => {
