@@ -117,6 +117,17 @@ class DownloadManagerTest {
         api.trackReply = LeaseTracks("l", emptyList(), listOf(LeaseSubtitleTrack("s1", "eng", availableOffline = true))); api.subtitleBodies["s1"] = "<html>not a subtitle</html>"
         val m = mgr(); val r = m.enqueue("m1", "Movie"); m.runQueue(); assertTrue(m.get(r.localId)!!.subtitleTracks.isEmpty())
     }
+    @Test fun anInterruptedTransferIsRequeuedWhenTheConnectionReturnsButAUserPauseIsNot() = runBlocking<Unit> {
+        tr.failAfterChunks = 3; val m = mgr(); val lost = m.enqueue("m1", "A"); m.runQueue()
+        assertEquals(DownloadStatus.PAUSED, m.get(lost.localId)!!.status); assertTrue(m.hasPendingWork())
+        val held = m.enqueue("m2", "B"); m.pause(held.localId)
+        tr.failAfterChunks = null; m.requeueInterrupted(); m.runQueue()
+        assertEquals(DownloadStatus.COMPLETED, m.get(lost.localId)!!.status); assertEquals(DownloadStatus.PAUSED, m.get(held.localId)!!.status); assertFalse(m.hasPendingWork())
+    }
+    @Test fun aCopyBeingPreparedSaysWhenToAskAgain() = runBlocking<Unit> {
+        api.preparingFor = 1; val m = mgr(); m.enqueue("m1", "Long film", quality = "saver"); m.runQueue()
+        assertEquals(11_000L, m.nextPreparationPoll()); assertTrue(m.hasPendingWork())
+    }
     @Test fun queueIsDedupedPerTitle() { val m = mgr(); assertEquals(m.enqueue("m1", "A").localId, m.enqueue("m1", "A").localId) }
 
     @Test fun pauseResumeAndInterruptionContinueFromWhereTheyStopped() = runBlocking<Unit> {

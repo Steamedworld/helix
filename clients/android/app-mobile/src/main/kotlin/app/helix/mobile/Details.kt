@@ -124,9 +124,17 @@ private fun DownloadControl(id: String, title: String) {
     val hub = Helix.container.offline
     val items by hub.items.collectAsState()
     val rec = items.firstOrNull { it.mediaItemId == id }
+    var choosing by remember { mutableStateOf(false) }
+    val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { choosing = true }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (choosing) QualityDialog(id, hub, onPick = { q -> choosing = false; hub.quality = q; hub.download(id, title, q) }, onDismiss = { choosing = false })
     Column(verticalArrangement = Arrangement.spacedBy(HelixSpacing.S2.dp)) {
         when {
-            rec == null -> OutlinedButton({ hub.download(id, title) }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(8.dp)); Text("Download to watch offline") }
+            rec == null -> OutlinedButton({
+                // Asked at the moment it matters; downloading works either way, only the progress notification needs it.
+                if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) else choosing = true
+            }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(8.dp)); Text("Download to watch offline") }
             rec.status == app.helix.offline.DownloadStatus.COMPLETED -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Filled.DownloadDone, null, tint = HelixPalette.Ok); Text(if (hub.expired(id)) "Downloaded · reconnect to renew" else "Downloaded · plays without a connection", color = HelixPalette.Ink2)
                 TextButton({ hub.remove(rec.localId) }) { Text("Remove") }
@@ -134,6 +142,30 @@ private fun DownloadControl(id: String, title: String) {
             else -> DownloadStatusRow(rec, hub)
         }
     }
+}
+
+private val FALLBACK_QUALITIES = listOf(app.helix.offline.QualityOption("original", "Original"))
+
+/** Quality choice with the Home's own size estimates. Tiers the Home cannot make are shown with the reason. */
+@Composable
+private fun QualityDialog(id: String, hub: OfflineHub, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    var offers by remember { mutableStateOf<Pair<List<app.helix.offline.QualityOption>, app.helix.offline.DownloadEstimate?>?>(null) }
+    LaunchedEffect(id) { offers = hub.offers(id) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Download quality") }, confirmButton = { TextButton(onDismiss) { Text("Cancel") } }, text = {
+        val o = offers
+        if (o == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else Column {
+            o.first.ifEmpty { FALLBACK_QUALITIES }.forEach { q ->
+                val tier = o.second?.tiers?.firstOrNull { it.id == q.id }
+                val size = tier?.actualBytes ?: tier?.estimatedBytes
+                val label = q.label.ifBlank { q.id.replaceFirstChar { c -> c.uppercase() } }
+                val detail = listOfNotNull(size?.let { (if (tier?.actualBytes == null && q.id != "original") "about " else "") + it.mb() }, q.maxHeight?.let { "up to ${it}p" }, q.note.takeIf { !q.available && it.isNotBlank() }).joinToString(" · ")
+                TextButton({ onPick(q.id) }, enabled = q.available, modifier = Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) {
+                    Text(label + (if (q.id == hub.quality) " (last used)" else "") + if (detail.isBlank()) "" else " · $detail")
+                }
+            }
+        }
+    })
 }
 
 @Composable
@@ -154,7 +186,7 @@ internal fun DownloadStatusRow(rec: app.helix.offline.DownloadRecord, hub: Offli
 }
 
 internal fun statusText(r: app.helix.offline.DownloadRecord): String = when (r.status) {
-    app.helix.offline.DownloadStatus.QUEUED -> "Waiting"
+    app.helix.offline.DownloadStatus.QUEUED -> if (r.reason == app.helix.offline.Reason.PREPARING) "Preparing on your Home" else "Waiting"
     app.helix.offline.DownloadStatus.AUTHORIZING -> "Asking your Home"
     app.helix.offline.DownloadStatus.DOWNLOADING -> "Downloading ${r.bytesDownloaded.mb()} of ${r.sizeBytes.mb()}"
     app.helix.offline.DownloadStatus.VERIFYING -> "Checking the copy"
@@ -166,6 +198,9 @@ internal fun statusText(r: app.helix.offline.DownloadRecord): String = when (r.s
         app.helix.offline.Reason.OVER_LIMIT -> "Over your download storage limit"
         app.helix.offline.Reason.AUTHORIZATION_EXPIRED -> "Authorization expired. Retry while connected."
         app.helix.offline.Reason.CORRUPT -> "The copy didn't verify. Retry."
+        app.helix.offline.Reason.STORAGE_FULL_HOME -> "Your Home has no room to prepare that quality"
+        app.helix.offline.Reason.PREPARE_FAILED -> "Your Home couldn't prepare that quality"
+        app.helix.offline.Reason.WAITING_FOR_NETWORK -> "Waiting for a connection"
         else -> "Failed"
     }
 }
@@ -188,10 +223,11 @@ private fun CastControl(id: String, positionSeconds: Double) {
     Column(verticalArrangement = Arrangement.spacedBy(HelixSpacing.S2.dp)) {
         val h = handoff
         if (h == null) {
-            OutlinedButton({ scope.launch { receivers = runCatching { controller.receivers() }.getOrDefault(emptyList()); note = null } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Tv, null); Spacer(Modifier.width(8.dp)); Text("Play on TV") }
+            OutlinedButton({ scope.launch { receivers = runCatching { controller.pickerReceivers() }.recoverCatching { controller.receivers() }.getOrDefault(emptyList()); note = null } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Icon(Icons.Filled.Tv, null); Spacer(Modifier.width(8.dp)); Text("Play on TV") }
             receivers?.let { list ->
                 if (list.isEmpty()) Text("No TV is ready. On your TV, open Account and turn on \"Play from my other devices\".", color = HelixPalette.Ink3, style = MaterialTheme.typography.bodySmall)
-                list.forEach { r -> TextButton({ scope.launch { runCatching { controller.handOff(r, id, positionSeconds) }.onSuccess { handoff = it; receivers = null; note = "Waiting for ${r.name}…" }.onFailure { note = "Couldn't reach ${r.name}." } } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp)) { Text(r.name) } }
+                list.forEach { r -> TextButton({ scope.launch { runCatching { controller.handOff(r, id, positionSeconds) }.onSuccess { handoff = it; receivers = null; note = "Waiting for ${r.name}…" }.onFailure { note = "Couldn't reach ${r.name}." } } }, Modifier.heightIn(min = HelixA11y.MinTouchTargetDp.dp), enabled = r.available) {
+                    Text(r.name + (if (!r.available) " · not available" else r.activePlayback?.let { " · playing now" } ?: "") + if (r.available && !r.autoAccept) " · asks on the TV" else "") } }
             }
         } else {
             Text(when (h.state) { "pending" -> note ?: "Waiting for the TV…"; "paused" -> "Paused on TV"; else -> "Playing on TV" } + (h.positionSeconds?.let { " · ${formatTime((it * 1000).toLong())}" } ?: ""), color = HelixPalette.Ink2)

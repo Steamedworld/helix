@@ -14,8 +14,8 @@ import java.io.File
  * Keystore-wrapped keys; queued progress and resume places (title ids and times) are not. Each household member gets
  * their own manager, store directory and progress queue. This is protection at rest, not DRM.
  *
- * Honest limits: downloads run while the app process is alive (queue state survives process death and resumes on next
- * launch via [start]); there is no background service yet. Uninstalling the app removes private storage with it.
+ * Transfers run in [DownloadWorker], so they continue after the app is left and resume after process death. Only the
+ * signed-in member's queue runs. Uninstalling the app removes private storage with it.
  */
 class OfflineHub(private val context: Context, private val container: AppContainer) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -34,9 +34,21 @@ class OfflineHub(private val context: Context, private val container: AppContain
     private val _conflicts = MutableStateFlow<List<SyncOutcome.NeedsChoice>>(emptyList())
     val conflicts: StateFlow<List<SyncOutcome.NeedsChoice>> = _conflicts
 
+    private val settings = context.getSharedPreferences("helix", Context.MODE_PRIVATE)
     var limitBytes: Long?
-        get() = context.getSharedPreferences("helix", Context.MODE_PRIVATE).getLong("offline_limit", 0L).takeIf { it > 0 }
-        set(v) { context.getSharedPreferences("helix", Context.MODE_PRIVATE).edit().putLong("offline_limit", v ?: 0L).apply(); managers.clear() }
+        get() = settings.getLong("offline_limit", 0L).takeIf { it > 0 }
+        set(v) { settings.edit().putLong("offline_limit", v ?: 0L).apply(); synchronized(this) { if (!draining) managers.clear() } }
+    var wifiOnly: Boolean
+        get() = settings.getBoolean("offline_wifi_only", true)
+        set(v) { settings.edit().putBoolean("offline_wifi_only", v).apply(); reschedule() }
+    var chargingOnly: Boolean
+        get() = settings.getBoolean("offline_charging_only", false)
+        set(v) { settings.edit().putBoolean("offline_charging_only", v).apply(); reschedule() }
+    var quality: String
+        get() = settings.getString("offline_quality", "original")!!
+        set(v) { settings.edit().putString("offline_quality", v).apply() }
+
+    @Volatile private var draining = false
 
     @Synchronized private fun manager(userId: String): DownloadManager? {
         val m = container.manager() ?: return null
@@ -47,7 +59,7 @@ class OfflineHub(private val context: Context, private val container: AppContain
     }
     private fun currentUserId(): String? = (container.manager()?.state?.value as? app.helix.auth.AuthState.SignedIn)?.user?.id
 
-    private fun refresh() { _items.value = currentUserId()?.let { manager(it)?.list() }.orEmpty() }
+    fun refresh() { _items.value = currentUserId()?.let { manager(it)?.list() }.orEmpty() }
 
     /** Call when a member is signed in (app start, member switch): recover interrupted work, renew leases, reconcile progress. */
     fun start() {
@@ -55,7 +67,7 @@ class OfflineHub(private val context: Context, private val container: AppContain
         refresh()
         scope.launch {
             dm.recover(); refresh()                         // may encrypt copies made by an earlier build
-            dm.runQueue(); refresh()
+            if (dm.hasPendingWork()) reschedule()
             try { dm.syncLeases() } catch (_: ApiException) {}
             reconcile(uid); refresh()
         }
@@ -75,16 +87,48 @@ class OfflineHub(private val context: Context, private val container: AppContain
         scope.launch { OfflineSync(uid, queue, api, positions).resolve(c.device, choice, c.home); _conflicts.value = _conflicts.value - c }
     }
 
-    fun download(itemId: String, title: String) {
+    fun download(itemId: String, title: String, quality: String = this.quality) {
         val uid = currentUserId() ?: return; val dm = manager(uid) ?: return
         scope.launch {
             // The Home's progress revision now is the baseline that later offline progress is reconciled against.
             val rev = runCatching { container.api()?.watchState(itemId)?.revision }.getOrNull()
-            dm.enqueue(itemId, title, rev); refresh(); dm.runQueue(); refresh()
+            dm.enqueue(itemId, title, rev, quality); refresh(); kick()
         }
     }
+    /** What the Home can offer for a title; empty when it cannot be asked. */
+    suspend fun offers(itemId: String): Pair<List<QualityOption>, DownloadEstimate?> = withContext(Dispatchers.IO) {
+        val api = container.manager()?.let { HttpLeaseApi(it.http) } ?: return@withContext emptyList<QualityOption>() to null
+        runCatching { api.capabilities().qualities }.getOrDefault(emptyList()) to runCatching { api.estimate(itemId) }.getOrNull()
+    }
+    /** Start the background run, or leave it to the run already working (it picks up new items itself). */
+    private fun kick() { if (!draining) reschedule() }
+    private fun reschedule() { DownloadWorker.schedule(context, wifiOnly, chargingOnly) }
+
+    /** The background run: continue the signed-in member's queue. True if it should be run again later. */
+    suspend fun drain(): Boolean = withContext(Dispatchers.IO) {
+        val uid = currentUserId() ?: return@withContext false; val dm = manager(uid) ?: return@withContext false
+        draining = true
+        try {
+            dm.recover(); dm.requeueInterrupted(); dm.runQueue()
+            // A copy being prepared on the Home is asked about again within this run, for a while.
+            val until = System.currentTimeMillis() + 8 * 60_000
+            while (true) {
+                val poll = dm.nextPreparationPoll() ?: break
+                if (poll > until) break
+                delay((poll - System.currentTimeMillis()).coerceAtLeast(1_000)); dm.runQueue()
+            }
+            dm.hasPendingWork()
+        } finally {
+            draining = false
+            dm.recover()                                      // stopped mid-transfer (constraint lost): show it as waiting
+        }
+    }
+
+    /** Progress of the transfer under way, for the notification. */
+    fun activePercent(): Int? = _items.value.firstOrNull { it.status == DownloadStatus.DOWNLOADING && it.sizeBytes > 0 }?.let { (it.bytesDownloaded * 100 / it.sizeBytes).toInt().coerceIn(0, 100) }
+
     fun pause(localId: String) { currentUserId()?.let { manager(it)?.pause(localId) }; refresh() }
-    fun resume(localId: String) { val uid = currentUserId() ?: return; val dm = manager(uid) ?: return; dm.resume(localId); refresh(); scope.launch { dm.runQueue(); refresh() } }
+    fun resume(localId: String) { val uid = currentUserId() ?: return; val dm = manager(uid) ?: return; dm.resume(localId); refresh(); kick() }
     fun remove(localId: String) { val uid = currentUserId() ?: return; scope.launch { manager(uid)?.remove(localId); refresh() } }
     fun usedBytes(): Long = currentUserId()?.let { manager(it)?.usedBytes() } ?: 0
     fun recordFor(itemId: String): DownloadRecord? = items.value.firstOrNull { it.mediaItemId == itemId }
@@ -142,6 +186,7 @@ class OfflineHub(private val context: Context, private val container: AppContain
     /** Sign-out of a member: their copies are deleted unless the viewer chose to keep them (default: delete). */
     fun onSignOut(userId: String?, policy: SignOutPolicy = SignOutPolicy.DELETE_DOWNLOADS) {
         val uid = userId ?: return; val dm = manager(uid) ?: return
-        scope.launch { dm.signOut(policy); managers.remove(uid); refresh() }
+        DownloadWorker.cancel(context)
+        scope.launch { dm.signOut(policy); synchronized(this@OfflineHub) { managers.remove(uid) }; refresh() }
     }
 }

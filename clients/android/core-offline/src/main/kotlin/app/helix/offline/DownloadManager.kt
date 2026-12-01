@@ -138,6 +138,18 @@ class DownloadManager(
         } catch (e: IOException) { enc.delete(); save(r.copy(reason = Reason.NEEDS_SECURING)) }
     }
 
+    /** Put transfers that stopped only because the Home could not be reached back in the queue. User pauses stay paused. */
+    fun requeueInterrupted() {
+        list().filter { it.reason == Reason.WAITING_FOR_NETWORK && (it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED) }
+            .forEach { save(it.copy(status = DownloadStatus.QUEUED, reason = null)) }
+    }
+
+    /** True while something will progress without the viewer: queued, mid-flight, being prepared or waiting for a connection. */
+    fun hasPendingWork(): Boolean = list().any { it.status in ACTIVE || it.reason == Reason.WAITING_FOR_NETWORK }
+
+    /** When the earliest copy being prepared on the Home should be asked about again, or null if none. */
+    fun nextPreparationPoll(): Long? = list().filter { it.status == DownloadStatus.QUEUED && it.reason == Reason.PREPARING }.mapNotNull { it.nextPollAt }.minOrNull()
+
     /** Process queued downloads one after another. Returns when the queue is empty or nothing can progress. */
     suspend fun runQueue() {
         if (!running.tryLock()) return                       // another caller is already draining the queue
