@@ -26,6 +26,9 @@ interface ByteSink : java.io.Closeable {
 /** The Home sent more bytes than it authorized; nothing past the authorized size is ever stored. */
 class SinkOverflow : IOException("media_oversize")
 
+/** This device could not store the bytes (usually no space left). Not a network problem, so not retried by itself. */
+class SinkFailure(cause: IOException) : IOException("media_write_failed: ${cause.message}", cause)
+
 /** Plaintext sink, used only where no vault is configured (JVM tests and tools). */
 class FileSink(file: File, private val expected: Long) : ByteSink {
     private val out = RandomAccessFile(file.apply { parentFile.mkdirs() }, "rw").apply { seek(length()) }
@@ -79,7 +82,8 @@ class OkHttpTransport(private val base: HttpUrl, private val bearer: BearerProvi
                                 coroutineContext.ensureActive()
                                 if (shouldStop()) return@withContext false
                                 val n = src.read(buf); if (n < 0) break
-                                sink.write(buf, 0, n); onBytes(n.toLong())
+                                try { sink.write(buf, 0, n) } catch (e: SinkOverflow) { throw e } catch (e: IOException) { throw SinkFailure(e) }
+                                onBytes(n.toLong())
                             }
                             return@withContext sink.length >= expectedSize
                         }
@@ -89,6 +93,7 @@ class OkHttpTransport(private val base: HttpUrl, private val bearer: BearerProvi
             } catch (e: SocketTimeoutException) { throw ApiException.Timeout(e) }
             catch (e: ApiException) { throw e }
             catch (e: SinkOverflow) { throw e }
+            catch (e: SinkFailure) { throw e }
             catch (e: IOException) { if (e.message == "unexpected range") throw e; throw ApiException.Offline(e) }
         }
         false

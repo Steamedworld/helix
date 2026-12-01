@@ -217,6 +217,14 @@ class DownloadManagerTest {
 }
 
 class OkHttpTransportTest {
+    @Test fun aWriteErrorIsNotMistakenForALostConnection() = runBlocking<Unit> {
+        MockWebServer().use { srv ->
+            srv.enqueue(MockResponse().setBody("abc"))
+            val broken = object : ByteSink { override val length = 0L; override fun restart() {}; override fun write(b: ByteArray, off: Int, len: Int) { throw java.io.IOException("ENOSPC") }; override fun close() {} }
+            assertFailsWith<SinkFailure> { OkHttpTransport(srv.url("/"), bearer).fetch("/x", broken, 3, { false }) {} }
+        }
+    }
+
     private val content = ByteArray(300_000) { (it % 253).toByte() }
     private val bearer = object : BearerProvider { override suspend fun accessToken() = "tok"; override suspend fun refreshAfterUnauthorized(rejected: String): String? = null }
 
@@ -419,6 +427,25 @@ class EncryptedMediaTest {
         val after = manager(FakeApi(content), tr, store); after.recover(); assertFalse(containsPlaintext(part))
         tr.failAfterChunks = null; after.resume(r.localId); after.runQueue()
         assertEquals(3L * MediaVault.CHUNK, tr.startedAt.last()); assertEquals(DownloadStatus.COMPLETED, after.get(r.localId)!!.status)
+    }
+    @Test fun aFullDeviceStopsWithAStorageReasonAndKeepsWhatItHas() = runBlocking<Unit> {
+        val full = object : DownloadTransport { override suspend fun fetch(fileUrl: String, sink: ByteSink, expectedSize: Long, shouldStop: () -> Boolean, onBytes: (Long) -> Unit): Boolean {
+            sink.write(content, 0, 2 * MediaVault.CHUNK); throw SinkFailure(java.io.IOException("write failed: ENOSPC")) } }
+        val m = manager(FakeApi(content), full); val r = m.enqueue("m1", "Movie"); m.runQueue()
+        val got = m.get(r.localId)!!
+        assertEquals(DownloadStatus.FAILED, got.status); assertEquals(Reason.NO_SPACE, got.reason); assertEquals(2L * MediaVault.CHUNK, got.bytesDownloaded)
+        m.requeueInterrupted(); assertEquals(DownloadStatus.FAILED, m.get(r.localId)!!.status, "storage trouble is not retried as if it were the network")
+    }
+    @Test fun aCutShortEncryptedCopyIsMarkedDamagedNotShownAsReady() = runBlocking<Unit> {
+        val m = manager(FakeApi(content), FakeTransport(content)); val r = m.enqueue("m1", "Movie"); m.runQueue()
+        val bin = File(dir, "alice/${r.localId}.bin"); java.io.RandomAccessFile(bin, "rw").use { it.setLength(bin.length() - 100) }
+        m.recover()
+        assertEquals(Reason.CORRUPT, m.get(r.localId)!!.reason); assertTrue(bin.isFile, "kept until the viewer removes or retries it")
+    }
+    @Test fun theHomesTrackChoicesSeedTheDevice() {
+        assertEquals(TrackPreferences("fra", null, SubtitleMode.OFF), trackPreferencesFromHome("fra", null, "off"))
+        assertEquals(SubtitleMode.ON, trackPreferencesFromHome(null, "eng", "always").subtitleMode)
+        assertEquals(SubtitleMode.FORCED_ONLY, trackPreferencesFromHome(null, null, "auto").subtitleMode)
     }
     @Test fun savedSubtitlesAreEncryptedToo() = runBlocking<Unit> {
         val api = FakeApi(content).apply { trackReply = LeaseTracks(subtitles = listOf(LeaseSubtitleTrack("s1", "en", availableOffline = true))); subtitleBodies["s1"] = "WEBVTT\n\n00:00.000 --> 00:01.000\nsecret line" }

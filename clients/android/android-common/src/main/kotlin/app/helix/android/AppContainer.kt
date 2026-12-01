@@ -56,6 +56,9 @@ class AppContainer(
 
     val offline: OfflineHub by lazy { OfflineHub(context, this) }
 
+    /** True once this member has picked tracks on this device (or the Home's choices were copied). */
+    fun hasTrackChoice(profileId: String) = prefs.contains("sub_mode_$profileId")
+
     /** Preferred audio and subtitle languages, per household member, on this device. */
     val trackPreferences: app.helix.offline.TrackPreferenceStore = object : app.helix.offline.TrackPreferenceStore {
         override fun get(profileId: String) = app.helix.offline.TrackPreferences(

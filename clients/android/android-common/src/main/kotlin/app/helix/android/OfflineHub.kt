@@ -69,6 +69,9 @@ class OfflineHub(private val context: Context, private val container: AppContain
             dm.recover(); refresh()                         // may encrypt copies made by an earlier build
             if (dm.hasPendingWork()) kick()            // never interrupts a run already under way
             try { dm.syncLeases() } catch (_: ApiException) {}
+            if (!container.hasTrackChoice(uid)) runCatching { container.api()?.preferences() }.getOrNull()?.let {
+                container.trackPreferences.put(uid, trackPreferencesFromHome(it.audioLanguage, it.subtitleLanguage, it.subtitleMode))
+            }
             reconcile(uid); refresh()
         }
     }

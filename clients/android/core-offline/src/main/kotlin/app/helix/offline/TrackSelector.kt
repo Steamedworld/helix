@@ -37,6 +37,11 @@ object TrackSelector {
     }
 }
 
+/** The member's choices on the Home, used on a device where they have not picked anything yet. */
+fun trackPreferencesFromHome(audioLanguage: String?, subtitleLanguage: String?, subtitleMode: String) = TrackPreferences(
+    audioLanguage, subtitleLanguage, when (subtitleMode) { "off" -> SubtitleMode.OFF; "always" -> SubtitleMode.ON; else -> SubtitleMode.FORCED_ONLY },
+)
+
 /** Per-member track preferences. The Android layer persists them with the member's other settings. */
 interface TrackPreferenceStore {
     fun get(profileId: String): TrackPreferences

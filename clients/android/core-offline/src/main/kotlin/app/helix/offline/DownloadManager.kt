@@ -101,7 +101,12 @@ class DownloadManager(
         if (!running.tryLock()) return
         try {
             list().filter { it.status in ACTIVE }.forEach { save(it.copy(status = DownloadStatus.QUEUED, reason = null)) }
-            if (vault != null) list().forEach { secure(it, vault) }
+            if (vault != null) {
+                list().forEach { secure(it, vault) }
+                // An encrypted copy that is cut short or has an unreadable header would never open: say so now.
+                list().filter { it.status == DownloadStatus.COMPLETED && bin(it).let { f -> f.isFile && vault.isVaultFile(f) } && vault.plainLength(bin(it), vaultId(it)) != it.sizeBytes }
+                    .forEach { save(it.copy(status = DownloadStatus.FAILED, reason = Reason.CORRUPT, bytesDownloaded = 0)) }
+            }
             val known = list()
             known.filter { it.status == DownloadStatus.COMPLETED && !bin(it).isFile }.forEach { save(it.copy(status = DownloadStatus.FAILED, reason = Reason.FILE_MISSING)) }
             val live = known.map { it.localId }.toSet()   // includes damaged copies: they are only removed by the viewer
@@ -195,6 +200,7 @@ class DownloadManager(
         } catch (e: CancellationException) { throw e
         } catch (e: ApiException) { handleApiFailure(r, e)
         } catch (e: SinkOverflow) { part(r).delete(); save(r.copy(status = DownloadStatus.FAILED, reason = Reason.CORRUPT, bytesDownloaded = 0))
+        } catch (e: SinkFailure) { save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NO_SPACE, bytesDownloaded = held(r)))
         } catch (e: IOException) {
             save(r.copy(status = DownloadStatus.FAILED, reason = if (e.message?.contains("space", true) == true) Reason.NO_SPACE else Reason.WAITING_FOR_NETWORK, bytesDownloaded = held(r)))
         }
