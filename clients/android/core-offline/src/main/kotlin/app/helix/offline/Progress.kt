@@ -47,8 +47,14 @@ class FileProgressQueue(private val root: File) : ProgressQueueStore {
 }
 
 /** Records offline playback locally. The latest position wins WITHIN this device; the base revision of the first entry is kept. */
-class OfflineProgressRecorder(private val queue: ProgressQueueStore, private val clock: () -> Long = System::currentTimeMillis) {
+class OfflineProgressRecorder(private val queue: ProgressQueueStore, private val positions: LocalPositionStore? = null, private val clock: () -> Long = System::currentTimeMillis) {
+    /** Where to resume an offline title: the last position reached on this device, even after the queue entry synced. A finished or reset title restarts at 0. */
+    fun resumePosition(profileId: String, mediaItemId: String): Double =
+        queue.list(profileId).firstOrNull { it.mediaItemId == mediaItemId }?.let { if (it.completed || it.reset) 0.0 else it.positionSeconds }
+            ?: positions?.get(profileId, mediaItemId) ?: 0.0
+
     fun record(profileId: String, mediaItemId: String, positionSeconds: Double, durationSeconds: Double?, completed: Boolean, knownRevision: Int?, reset: Boolean = false) {
+        if (reset || completed) positions?.remove(profileId, mediaItemId) else positions?.put(profileId, mediaItemId, positionSeconds)
         val prev = queue.list(profileId).firstOrNull { it.mediaItemId == mediaItemId }
         queue.put(OfflineProgress(profileId, mediaItemId, positionSeconds, durationSeconds, completed,
             baseRevision = prev?.baseRevision ?: knownRevision, playedAt = clock(), reset = (prev?.reset ?: false) || reset))

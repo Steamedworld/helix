@@ -288,3 +288,63 @@ class TrackSelectorTest {
         assertEquals(TrackChoice(null, null), TrackSelector.choose(copy(emptyList(), emptyList()), TrackPreferences(subtitleMode = SubtitleMode.ON, subtitleLanguage = "en")))
     }
 }
+
+class EncryptedMediaTest {
+    private val content = ByteArray(300_000) { (it * 13 % 251).toByte() }   // several 64 KiB chunks plus a partial one
+    private lateinit var dir: File
+    private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private fun vault() = MediaVault(AesGcmCipher(key))
+    @BeforeTest fun setup() { dir = Files.createTempDirectory("helix-vault").toFile() }
+    @AfterTest fun cleanup() { dir.deleteRecursively() }
+
+    private fun enc(id: String = "f1"): File { val p = File(dir, "p"); p.writeBytes(content); val o = File(dir, "o"); vault().encryptFile(p, o, id); return o }
+
+    @Test fun ciphertextDoesNotContainThePlaintextAndRoundTrips() {
+        val o = enc(); val raw = o.readBytes()
+        assertFalse(raw.toList().windowed(32).any { it == content.take(32) }, "plaintext must not appear on disk")
+        val out = java.io.ByteArrayOutputStream(); vault().decryptTo(o, "f1", out); assertContentEquals(content, out.toByteArray())
+        assertEquals(content.size.toLong(), vault().plainLength(o, "f1"))
+    }
+    @Test fun seekingReadsTheRightBytesAcrossChunkBoundaries() {
+        val o = enc(); vault().open(o, "f1").use { r ->
+            for (pos in listOf(0L, 65_535L, 65_536L, 131_000L, 299_990L)) {
+                val b = ByteArray(40); val n = r.readAt(pos, b, 0, 40)
+                assertEquals(minOf(40L, content.size - pos).toInt(), n); assertContentEquals(content.copyOfRange(pos.toInt(), pos.toInt() + n), b.copyOf(n))
+            }
+            assertEquals(-1, r.readAt(content.size.toLong(), ByteArray(4), 0, 4))
+        }
+    }
+    @Test fun tamperingReorderingAndWrongFileAreDetected() {
+        val o = enc(); val raw = o.readBytes()
+        val bad = raw.copyOf().also { it[it.size - 100] = (it[it.size - 100] + 1).toByte() }; val f = File(dir, "bad").also { it.writeBytes(bad) }
+        assertFailsWith<java.io.IOException> { vault().decryptTo(f, "f1", java.io.ByteArrayOutputStream()) }
+        assertNull(vault().plainLength(o, "other-file"), "the key is bound to its file id")
+        assertFailsWith<java.io.IOException> { vault().open(o, "other-file") }
+        val otherKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        assertNull(MediaVault(AesGcmCipher(otherKey)).plainLength(o, "f1"), "another key cannot read it")
+    }
+    @Test fun managerStoresOnlyEncryptedBytesAndStillSeeksVerifiesAndDeletes() = runBlocking<Unit> {
+        val api = FakeApi(content); val tr = FakeTransport(content, chunk = 50_000); var now = 1_000L; api.now = { now }
+        val m = DownloadManager("alice", "https://home", dir, InMemoryDownloadStore(), api, tr, StoragePolicy(reserveFreeBytes = 0), { Long.MAX_VALUE / 2 }, { now }, vault())
+        val r = m.enqueue("m1", "Movie"); m.runQueue(); val done = m.get(r.localId)!!
+        assertEquals(DownloadStatus.COMPLETED, done.status); assertTrue(m.playable(done)); assertTrue(m.encrypted)
+        assertNull(m.fileFor(done), "ciphertext is never handed out as a plain file")
+        assertFalse(File(dir, "alice/${r.localId}.bin").readBytes().toList().windowed(32).any { it == content.take(32) })
+        assertFalse(File(dir, "alice/${r.localId}.part").exists())
+        m.openMedia(done)!!.use { rd -> val b = ByteArray(100); rd.readAt(200_000, b, 0, 100); assertContentEquals(content.copyOfRange(200_000, 200_100), b) }
+        now += 15L * 86_400_000; assertNull(m.openMedia(m.get(r.localId)!!), "expired copies do not open")
+        now = 1_000L; m.remove(r.localId); assertFalse(File(dir, "alice/${r.localId}.bin").exists())
+    }
+    @Test fun replayResumesWhereItStoppedEvenAfterTheQueueSynced() {
+        val q = InMemoryProgressQueue(); val pos = InMemoryLocalPositions(); val rec = OfflineProgressRecorder(q, pos) { 5L }
+        assertEquals(0.0, rec.resumePosition("alice", "m1"))
+        rec.record("alice", "m1", 812.0, 3600.0, false, 2); assertEquals(812.0, rec.resumePosition("alice", "m1"))
+        q.remove("alice", "m1")                                   // the queue entry synced to the Home
+        assertEquals(812.0, rec.resumePosition("alice", "m1"), "D-1: replay must not restart at 0:00")
+        assertEquals(0.0, rec.resumePosition("bob", "m1"), "positions are per member")
+        rec.record("alice", "m1", 3590.0, 3600.0, true, 2); q.remove("alice", "m1"); assertEquals(0.0, rec.resumePosition("alice", "m1"), "a finished title restarts")
+    }
+    @Test fun filePositionsSurviveRestartAndAreRemovedWithTheCopy() {
+        val a = FileLocalPositions(dir); a.put("alice", "m1", 42.5); assertEquals(42.5, FileLocalPositions(dir).get("alice", "m1")); a.remove("alice", "m1"); assertNull(FileLocalPositions(dir).get("alice", "m1"))
+    }
+}

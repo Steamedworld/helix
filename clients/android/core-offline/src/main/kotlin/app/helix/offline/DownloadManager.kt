@@ -30,6 +30,9 @@ class DownloadManager(
     private val policy: StoragePolicy = StoragePolicy(),
     private val freeSpace: FreeSpace = FreeSpace { it.usableSpace },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Wave VI: when set, finished copies are encrypted at rest (seekable). Use [openMedia]; [fileFor] then returns null so ciphertext is never handed to a player as a plain file. */
+    private val vault: MediaVault? = null,
+    private val positions: LocalPositionStore? = null,
 ) {
     private val dir = File(root, profileId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "_" })
     private val stops = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -38,7 +41,8 @@ class DownloadManager(
     private fun bin(r: DownloadRecord) = File(dir, "${r.localId}.bin")
     private fun inside(f: File) = f.canonicalPath.startsWith(root.canonicalPath + File.separator)
     private fun deleteFiles(r: DownloadRecord) {
-        listOf(part(r), bin(r)).forEach { if (inside(it)) it.delete() }
+        listOf(part(r), bin(r), File(dir, "${r.localId}.enc")).forEach { if (inside(it)) it.delete() }
+        positions?.remove(profileId, r.mediaItemId)
         // Subtitles saved with the copy live under the same private directory and go with it.
         dir.listFiles()?.filter { it.name.startsWith("${r.localId}.") && it.name.endsWith(".vtt") }?.forEach { if (inside(it)) it.delete() }
     }
@@ -149,7 +153,13 @@ class DownloadManager(
             save(r.copy(status = if (r.attempts + 1 >= policy.maxAttempts) DownloadStatus.FAILED else DownloadStatus.QUEUED, reason = Reason.CORRUPT, attempts = r.attempts + 1, bytesDownloaded = 0))
             return false
         }
-        java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        if (vault != null) {
+            // Verified plaintext -> encrypted copy; the plaintext part file is removed either way.
+            val tmp = File(dir, "${r.localId}.enc")
+            try { vault!!.encryptFile(p, tmp, r.localId); java.nio.file.Files.move(tmp.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+            catch (e: Exception) { tmp.delete(); p.delete(); save(r.copy(status = DownloadStatus.FAILED, reason = Reason.NO_SPACE, bytesDownloaded = 0)); return false }
+            p.delete()
+        } else java.nio.file.Files.move(p.toPath(), bin(r).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         save(r.copy(status = DownloadStatus.COMPLETED, reason = null, completedAt = clock(), bytesDownloaded = r.sizeBytes))
         return true
     }
@@ -209,9 +219,13 @@ class DownloadManager(
      * its authorization window. An expired copy stays on disk (so renewing does not re-download) but will not play.
      */
     fun playable(r: DownloadRecord): Boolean =
-        r.status == DownloadStatus.COMPLETED && bin(r).let { it.isFile && it.length() == r.sizeBytes } && (r.expiresAt ?: 0) > clock()
+        r.status == DownloadStatus.COMPLETED && bin(r).let { it.isFile && (if (vault != null) vault.plainLength(it, r.localId) == r.sizeBytes else it.length() == r.sizeBytes) } && (r.expiresAt ?: 0) > clock()
 
-    fun fileFor(r: DownloadRecord): File? = if (playable(r)) bin(r) else null
+    fun fileFor(r: DownloadRecord): File? = if (vault == null && playable(r)) bin(r) else null
+    /** True when copies are encrypted and must be read through [openMedia]. */
+    val encrypted: Boolean get() = vault != null
+    /** Seekable plaintext reader for a playable copy, whether or not it is encrypted at rest. Caller closes it. */
+    fun openMedia(r: DownloadRecord): MediaVault.Reader? = if (vault != null && playable(r)) runCatching { vault!!.open(bin(r), r.localId) }.getOrNull() else null
     fun isExpired(r: DownloadRecord) = r.status == DownloadStatus.COMPLETED && (r.expiresAt ?: 0) <= clock()
 
     /**
