@@ -188,7 +188,9 @@ describe.skipIf(!HAS_FFMPEG)('real ffmpeg: HDR probe, tone-mapping and burn-in (
   const probeBytes = (b: Buffer) => { const f = join(dir, `out-${createHash('md5').update(b).digest('hex')}.mp4`); writeFileSync(f, b); return probeOut(f) }
 
   it('generates and probes a 10-bit PQ clip as hdr10', async () => {
-    const r = run(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10', '-t', '2', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le', '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc', hdrFile])
+    const r = run(['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10', '-t', '2', '-c:v', 'libx265', '-pix_fmt', 'yuv420p10le',
+      // setparams tags the frames themselves; ffmpeg 8 ignores the output -color_trc / -color_primaries flags.
+      '-vf', 'setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc', hdrFile])
     expect(r.status, r.stderr).toBe(0)
     const p = await probeFile(hdrFile)
     expect(p.status).toBe('ok')

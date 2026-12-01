@@ -115,7 +115,7 @@ async function ffmpegFilters(): Promise<Set<string>> {
   if (filterListCache) return filterListCache
   const set = new Set<string>()
   const res = await runTool(FFMPEG_BIN, ['-hide_banner', '-filters'], 10000)
-  if (res.ok) for (const line of res.stdout.split('\n')) { const m = /^\s[A-Z.]{3}\s+(\S+)\s/.exec(line); if (m) set.add(m[1]) }
+  if (res.ok) for (const line of res.stdout.split('\n')) { const m = /^\s[A-Z.|]{2,3}\s+(\S+)\s/.exec(line); if (m) set.add(m[1]) }
   filterListCache = set
   return set
 }

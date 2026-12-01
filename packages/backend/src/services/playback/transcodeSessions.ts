@@ -40,7 +40,9 @@ export function buildConversionArgs(r: ConversionRequest): string[] {
   if (burn !== null) {
     const graph = [
       `[0:v:0]${tonemap ? TONEMAP_FILTERS.join(',') : 'null'}[v0]`,
-      `[v0][0:s:${burn}]overlay=format=auto[v1]`,
+      // When the subtitle stream ends, pass the picture through: repeating the last overlay frame past the end
+      // makes ffmpeg 8's MP4 muxer fail the whole conversion.
+      `[v0][0:s:${burn}]overlay=format=auto:eof_action=pass:repeatlast=0[v1]`,
       `[v1]${enc.filters.length ? enc.filters.join(',') : 'null'}[v]`,
     ].join(';')
     args.push('-filter_complex', graph, '-map', '[v]', ...enc.codec)
