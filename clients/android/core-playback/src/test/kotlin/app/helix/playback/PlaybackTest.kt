@@ -86,6 +86,19 @@ class PlaybackTest {
         assertEquals(1, home.decisions.size); assertEquals(1, engine.audio)
     }
 
+    @Test fun subtitlesAreShiftedByARestartedStreamsOffset() = runBlocking {
+        home.seekMode = "restart"; home.startSeconds = 3.0
+        val c = controller(); c.start("m1")
+        c.selectSubtitle("http://h/s/2?token=T", "2")
+        assertEquals("http://h/s/2?token=T&offset=3.0", engine.subtitle)
+    }
+
+    @Test fun subtitlesAreUntouchedWhenTheTimelineIsTheTitles() = runBlocking {
+        home.startSeconds = 3.0; val c = controller(); c.start("m1")
+        c.selectSubtitle("http://h/s/2?token=T", "2")
+        assertEquals("http://h/s/2?token=T", engine.subtitle)
+    }
+
     @Test fun streamUrlsAreRebasedOnTheHomeAddress() = runBlocking {
         controller().start("m1")
         val (url, _) = engine.prepared.single(); assertTrue(url.startsWith(server.url("/").toString().trimEnd('/')), url); assertFalse("other-host" in url)

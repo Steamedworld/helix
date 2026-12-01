@@ -129,7 +129,7 @@ class PlaybackController(
         val startMs = if (restartSeek) 0L else wanted
         if (startedPlaying.not()) confirmedMs = maxOf(confirmedMs, 0)
         val sub = d.subtitle?.takeIf { it.url.isNotEmpty() }
-        engine.prepare(url, startMs, api.media(sub?.url), sub?.forced == true)
+        engine.prepare(url, startMs, shiftedSubtitle(api.media(sub?.url)), sub?.forced == true)
         engine.play()
         _state.value = PlaybackState.Active(playing = false, buffering = true, positionMs = abs(startMs), durationMs = durationMs)
     }
@@ -152,7 +152,11 @@ class PlaybackController(
         val resumePlaying = playingNow
         scope.launch { prepare(at); if (!resumePlaying) engine.pause() }
     }
-    fun selectSubtitle(trackUrl: String?, id: String? = null) { subtitleId = id; engine.selectSubtitle(trackUrl) }
+    fun selectSubtitle(trackUrl: String?, id: String? = null) { subtitleId = id; engine.selectSubtitle(shiftedSubtitle(trackUrl)) }
+
+    /** A restarted stream's timeline begins at zero, so the Home must shift cue times by the same offset. */
+    private fun shiftedSubtitle(url: String?): String? =
+        if (url == null || offsetMs == 0L) url else "$url${if ('?' in url) '&' else '?'}offset=${offsetMs / 1000.0}"
     val audioTracks: List<TrackOption> get() = decision?.audioTracks.orEmpty()
     val subtitleTracks: List<TrackOption> get() = decision?.subtitleTracks.orEmpty()
     fun trackUrl(t: TrackOption): String? = api.media(t.url)
