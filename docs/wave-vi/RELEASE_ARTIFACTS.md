@@ -1,6 +1,6 @@
 # Wave VI release artifacts
 
-**Status: NOT_RUN in the cloud lane.** This environment has no Android SDK, so no APK was built here. Artifacts must be built from the exact committed HEAD on the owner's workstation (local lane) and never relabelled from older binaries.
+**Correction:** the cloud environment does have an Android SDK (`~/android-sdk`, platform 35) and the Android build gate (`assembleDebug` for mobile and TV, lintDebug, Android unit tests) PASSED there. Earlier notes saying the SDK was missing were wrong. Compilation and JVM/Android unit tests are not device qualification. Artifacts are built from the exact committed HEAD and never relabelled from older binaries; see the verification record in CLOUD_HANDOFF.md for the revision and checksums.
 
 ## Build (owner workstation)
 ```

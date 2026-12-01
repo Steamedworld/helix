@@ -5,7 +5,7 @@
 - Federated (Trusted Home) downloads stay disabled.
 - Connect: Helix TV handoff only. Google Cast is BLOCKED on an owner-registered Application ID and has no sender in this build. DLNA is deferred (SSRF and plain-HTTP risks).
 - Gradle dependency verification is trust-on-first-use; the tamper negative test is NOT_RUN.
-- Release APKs are unsigned and not built in the cloud lane (no SDK).
+- Release APKs are unsigned (owner signs). Build-from-HEAD output and checksums are in CLOUD_HANDOFF.md.
 - Legacy Home-wide federation credential is retired only by an admin after verified replacements.
 - Deferred to Wave VII: Helix Intelligence, semantic discovery, AI recommendations.
 
