@@ -146,3 +146,38 @@ describe('external receiver grant (foundation)', () => {
     expect((await post(cph.accessToken, '/external-grant', { mediaItemId: itemId })).statusCode).toBe(404)
   })
 })
+
+describe('Helix Connect (Wave VI): receiver details, adapters, interruption recovery', () => {
+  it('describes only the member\'s own TV with availability, capabilities and confirmation mode; stale TVs show as unavailable on request', async () => {
+    await post(tv.accessToken, '/receiver', { enabled: true }); await get(tv.accessToken, '/inbox')
+    const list = (await get(phone.accessToken, '/receivers?details=1')).json().data
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ kind: 'helix_tv', deviceType: 'television', available: true, confirmation: 'on_screen', activePlayback: null })
+    expect(list[0].capabilities).toEqual(['play', 'pause', 'seek', 'stop', 'return'])
+    expect(JSON.stringify(list)).not.toMatch(/token|hash|bob/i)
+    const { deviceSessions } = await import('../src/db/schema')
+    await db.update(deviceSessions).set({ cast_seen_at: Date.now() - 60_000 }).where(eq(deviceSessions.id, tv.deviceSessionId))
+    expect((await get(phone.accessToken, '/receivers?details=1')).json().data).toEqual([])
+    const all = (await get(phone.accessToken, '/receivers?includeUnavailable=1')).json().data
+    expect(all).toHaveLength(1); expect(all[0].available).toBe(false)
+    await get(tv.accessToken, '/inbox')
+  })
+  it('adapters are reported honestly: Google Cast needs an owner-registered App ID and is unqualified, DLNA is deferred', async () => {
+    const a = (await get(phone.accessToken, '/adapters')).json().data as Array<{ kind: string; state: string; implemented: boolean; qualifiedOnHardware: boolean; blocker: string | null }>
+    expect(a.map((x) => x.kind)).toEqual(['helix_tv', 'google_cast', 'dlna'])
+    expect(a.every((x) => x.qualifiedOnHardware === false)).toBe(true)
+    expect(a.find((x) => x.kind === 'google_cast')).toMatchObject({ state: 'not_configured', implemented: false, blocker: 'cast_app_id_not_configured' })
+    expect(a.find((x) => x.kind === 'dlna')).toMatchObject({ state: 'deferred', implemented: false })
+    const { adapterStatuses, castAppIdFromEnv } = await import('../src/services/cast')
+    expect(castAppIdFromEnv({ HELIX_CAST_APP_ID: 'not-an-id' } as NodeJS.ProcessEnv)).toBeNull() // never accepts or invents an id
+    expect(adapterStatuses({ HELIX_CAST_APP_ID: 'ab12cd34' } as NodeJS.ProcessEnv).find((x) => x.kind === 'google_cast')).toMatchObject({ state: 'available', implemented: false, blocker: 'cast_sender_not_implemented' })
+  })
+  it('an external grant for an unconfigured or deferred receiver family is refused; a plain grant still works', async () => {
+    const mid = (await db.select().from((await import('../src/db/schema')).mediaItems))[0].id
+    for (const kind of ['google_cast', 'dlna', 'helix_tv', 'airplay']) {
+      const r = await post(phone.accessToken, '/external-grant', { mediaItemId: mid, receiverKind: kind })
+      expect(r.statusCode, kind).toBe(409); expect(r.json().code).toBe('receiver_not_configured')
+    }
+    expect((await post(phone.accessToken, '/external-grant', { mediaItemId: mid })).statusCode).toBe(200)
+  })
+})

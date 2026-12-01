@@ -90,7 +90,7 @@ describe.each(BASELINES)('upgrade from a populated $wave database', ({ wave, idx
     expect(db.get<{ federation_token_hash: string }>(sql`SELECT federation_token_hash FROM nodes WHERE id='peer-legacy'`)?.federation_token_hash).toBe('H-legacy')
     if (idx >= 29) expect(db.get<{ revision: number }>(sql`SELECT revision FROM watch_states WHERE id='w1'`)?.revision).toBe(3)
     // device sessions and download leases (Wave IV/V) keep their identity; the Wave VI artifact link starts empty
-    if (idx >= 27) expect(db.get<{ refresh_token_hash: string }>(sql`SELECT refresh_hash FROM device_sessions WHERE id='d1'`)?.refresh_hash).toBe('RH')
+    if (idx >= 27) expect(db.get<{ refresh_token_hash: string }>(sql`SELECT refresh_token_hash FROM device_sessions WHERE id='d1'`)?.refresh_token_hash).toBe('RH')
     if (idx >= 31) expect(db.get<{ size_bytes: number; sha256: string; artifact_id: string | null }>(sql`SELECT size_bytes, sha256, artifact_id FROM download_leases WHERE id='dl1'`)).toEqual({ size_bytes: 4242, sha256: 'a'.repeat(64), artifact_id: null })
     // every table added since is present and empty
     const addedSince = ['download_artifacts', 'legacy_retirements', ...(idx < 31 ? ['cast_handoffs'] : []), ...(idx < 29 ? ['device_pairings'] : [])]

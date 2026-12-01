@@ -7,7 +7,7 @@ import { makeRequireAuth } from '../middleware/auth'
 import { canPlayLibrary } from '../lib/permissions'
 import { signStreamToken } from '../lib/signedTokens'
 import { Throttle } from '../lib/throttle'
-import { setReceiver, listReceivers, createHandoff, pendingFor, ensureLive, handoffView, COMMANDS, ACTIVE_STATES, type CastCommand } from '../services/cast'
+import { setReceiver, listReceivers, describeReceivers, adapterStatuses, createHandoff, pendingFor, ensureLive, handoffView, COMMANDS, ACTIVE_STATES, type CastCommand } from '../services/cast'
 import { existsSync } from 'fs'
 
 const EXTERNAL_GRANT_TTL_S = 10 * 60
@@ -34,7 +34,14 @@ export async function castRoutes(app: FastifyInstance, opts: { db: DrizzleDB; lo
     return ok({ enabled: req.body?.enabled === true })
   })
 
-  app.get('/receivers', { preHandler: nativeOnly }, async (req) => ok(await listReceivers(db, req.user!.id, req.deviceSessionId!)))
+  // `?details=1` adds kind, availability, capabilities and active playback (Helix Connect picker); `?includeUnavailable=1` also lists opted-in TVs not seen recently.
+  app.get<{ Querystring: { details?: string; includeUnavailable?: string } }>('/receivers', { preHandler: nativeOnly }, async (req) => {
+    if (req.query?.details === '1' || req.query?.includeUnavailable === '1') return ok(await describeReceivers(db, req.user!.id, req.deviceSessionId!, { includeUnavailable: req.query?.includeUnavailable === '1' }))
+    return ok(await listReceivers(db, req.user!.id, req.deviceSessionId!))
+  })
+
+  // What each receiver family can do in this build (Helix TV, Google Cast, DLNA). Nothing here reveals devices.
+  app.get('/adapters', { preHandler: nativeOnly }, async () => ok(adapterStatuses()))
 
   app.post<{ Body: { receiverId?: unknown; mediaItemId?: unknown; positionSeconds?: unknown; audioLanguage?: unknown; subtitleLanguage?: unknown } }>('/handoffs', { preHandler: nativeOnly }, async (req, reply) => {
     if (!createByDevice.hit(req.deviceSessionId!)) { reply.status(429).header('Retry-After', '600'); return err('Too many cast requests. Try again later.') }
@@ -111,8 +118,13 @@ export async function castRoutes(app: FastifyInstance, opts: { db: DrizzleDB; lo
 
   // Foundation for external receivers (e.g. Google Cast): a short-lived, file-scoped, session-bound stream URL.
   // Nothing about the member's identity, no persistent credential and no federation credential is included.
-  app.post<{ Body: { mediaItemId?: unknown } }>('/external-grant', { preHandler: nativeOnly }, async (req, reply) => {
+  app.post<{ Body: { mediaItemId?: unknown; receiverKind?: unknown } }>('/external-grant', { preHandler: nativeOnly }, async (req, reply) => {
     if (!grantByDevice.hit(req.deviceSessionId!)) { reply.status(429); return err('Too many requests.') }
+    // A grant for a named external receiver family is issued only when that family is configured. DLNA is deferred: never.
+    if (req.body?.receiverKind !== undefined) {
+      const a = adapterStatuses().find((x) => x.kind === req.body!.receiverKind)
+      if (!a || a.kind === 'helix_tv' || a.state !== 'available') return fail(reply, 409, 'receiver_not_configured', 'That kind of screen is not set up on this Home.')
+    }
     const id = typeof req.body?.mediaItemId === 'string' ? req.body.mediaItemId : ''
     if (!/^[0-9a-f-]{36}$/.test(id)) return fail(reply, 400, 'bad_request', 'mediaItemId is required')
     const [item] = await db.select({ library_id: mediaItems.library_id }).from(mediaItems).where(eq(mediaItems.id, id)).limit(1)

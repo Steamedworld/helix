@@ -52,3 +52,14 @@ class CastTest {
         assertEquals(ReturnPlace(777.0, true), CastController(api).returnToThisDevice(h))
     }
 }
+
+class ConnectModelTest {
+    @org.junit.Test fun olderHomeReceiverJsonStillDecodes() {
+        val r = app.helix.model.HelixJson.decodeFromString(Receiver.serializer(), """{"id":"a","name":"Den TV","platform":"android_tv","autoAccept":true}""")
+        org.junit.Assert.assertEquals("helix_tv", r.kind); org.junit.Assert.assertEquals("automatic", r.confirmation); org.junit.Assert.assertTrue(r.available)
+    }
+    @org.junit.Test fun adapterStatusDecodesWithBlocker() {
+        val a = app.helix.model.HelixJson.decodeFromString(AdapterStatus.serializer(), """{"kind":"google_cast","state":"not_configured","implemented":false,"qualifiedOnHardware":false,"note":"x","blocker":"cast_app_id_not_configured"}""")
+        org.junit.Assert.assertEquals("cast_app_id_not_configured", a.blocker); org.junit.Assert.assertFalse(a.qualifiedOnHardware)
+    }
+}

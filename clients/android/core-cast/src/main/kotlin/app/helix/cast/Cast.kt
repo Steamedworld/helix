@@ -7,7 +7,16 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
-@Serializable data class Receiver(val id: String, val name: String, val platform: String = "android_tv", val autoAccept: Boolean = false)
+@Serializable data class ActivePlayback(val state: String, val title: String = "")
+/** Wave VI: [kind] is "helix_tv" for native receivers; the extra fields arrive with `?details=1` and default safely for older Homes. */
+@Serializable data class Receiver(
+    val id: String, val name: String, val platform: String = "android_tv", val autoAccept: Boolean = false,
+    val kind: String = "helix_tv", val deviceType: String = "television", val available: Boolean = true,
+    val confirmation: String = if (autoAccept) "automatic" else "on_screen",
+    val capabilities: List<String> = emptyList(), val activePlayback: ActivePlayback? = null,
+)
+/** What a receiver family can do on this Home. Google Cast is optional and needs an owner-registered App ID; DLNA is deferred. */
+@Serializable data class AdapterStatus(val kind: String, val state: String, val implemented: Boolean = false, val qualifiedOnHardware: Boolean = false, val note: String = "", val blocker: String? = null)
 @Serializable data class Command(val seq: Int, val type: String? = null, val value: Double? = null)
 @Serializable data class Handoff(
     val id: String, val mediaItemId: String, val state: String, val startSeconds: Double = 0.0,
@@ -27,6 +36,8 @@ import kotlinx.serialization.builtins.ListSerializer
 interface CastApi {
     suspend fun setReceiver(enabled: Boolean, autoAccept: Boolean)
     suspend fun receivers(): List<Receiver>
+    suspend fun receiverDetails(includeUnavailable: Boolean = false): List<Receiver> = receivers()
+    suspend fun adapters(): List<AdapterStatus> = emptyList()
     suspend fun start(receiverId: String, mediaItemId: String, positionSeconds: Double, audio: String?, subtitle: String?): Handoff
     suspend fun inbox(): Inbox
     suspend fun get(id: String): Handoff
@@ -40,6 +51,8 @@ class HttpCastApi(private val http: HelixHttp) : CastApi {
     private fun body(s: String) = s
     override suspend fun setReceiver(enabled: Boolean, autoAccept: Boolean) { http.post("api/v1/cast/receiver", HelixJson.encodeToString(Enable.serializer(), Enable(enabled, autoAccept)), Enabled.serializer()) }
     override suspend fun receivers() = http.get("api/v1/cast/receivers", ListSerializer(Receiver.serializer()))
+    override suspend fun receiverDetails(includeUnavailable: Boolean) = http.get(if (includeUnavailable) "api/v1/cast/receivers?includeUnavailable=1" else "api/v1/cast/receivers?details=1", ListSerializer(Receiver.serializer()))
+    override suspend fun adapters() = http.get("api/v1/cast/adapters", ListSerializer(AdapterStatus.serializer()))
     override suspend fun start(receiverId: String, mediaItemId: String, positionSeconds: Double, audio: String?, subtitle: String?) =
         http.post("api/v1/cast/handoffs", HelixJson.encodeToString(Start.serializer(), Start(receiverId, mediaItemId, positionSeconds, audio, subtitle)), Handoff.serializer())
     override suspend fun inbox() = http.get("api/v1/cast/inbox", Inbox.serializer())
@@ -54,6 +67,9 @@ class HttpCastApi(private val http: HelixHttp) : CastApi {
 /** Controller side (phone/tablet). Nothing starts on a TV without the receiver accepting (or its owner's explicit auto-accept). */
 class CastController(private val api: CastApi) {
     suspend fun receivers(): List<Receiver> = api.receivers()
+    /** Picker list with availability and active playback; unavailable TVs are shown (greyed) rather than hidden. */
+    suspend fun pickerReceivers(): List<Receiver> = api.receiverDetails(includeUnavailable = true)
+    suspend fun adapters(): List<AdapterStatus> = api.adapters()
     /** [positionSeconds] must be the viewer's CONFIRMED position. The caller pauses its own player when the handoff is accepted. */
     suspend fun handOff(receiver: Receiver, mediaItemId: String, positionSeconds: Double, audio: String? = null, subtitle: String? = null) = api.start(receiver.id, mediaItemId, positionSeconds, audio, subtitle)
     suspend fun play(h: Handoff) = api.command(h.id, "play")

@@ -96,3 +96,60 @@ export async function pendingFor(db: DrizzleDB, receiverSessionId: string, now =
   }
   return out
 }
+
+// ── Wave VI: Helix Connect — receiver descriptions and the adapter registry ─────────────────────────────────────────
+
+export type ReceiverKind = 'helix_tv' | 'google_cast' | 'dlna'
+
+/**
+ * Receivers of the signed-in member, described for a "Connect" picker. Same privacy rules as [listReceivers]: only the
+ * member's own opted-in TVs, no tokens, hashes or other members' devices. With `includeUnavailable`, opted-in TVs that
+ * have not been seen recently are listed as `available: false` so the picker can say so instead of hiding them.
+ */
+export async function describeReceivers(db: DrizzleDB, userId: string, exceptSessionId: string, opts: { includeUnavailable?: boolean } = {}, now = Date.now()) {
+  const rows = await db.select().from(deviceSessions).where(and(eq(deviceSessions.user_id, userId), eq(deviceSessions.cast_receiver, 1), isNull(deviceSessions.revoked_at), ne(deviceSessions.id, exceptSessionId)))
+  const live = rows.filter((r) => r.absolute_expires_at > now)
+  const out = []
+  for (const r of live) {
+    const available = (r.cast_seen_at ?? 0) > now - RECEIVER_FRESH_MS
+    if (!available && !opts.includeUnavailable) continue
+    const [h] = await db.select().from(castHandoffs).where(and(eq(castHandoffs.receiver_session_id, r.id), eq(castHandoffs.user_id, userId), inArray(castHandoffs.state, [...ACTIVE_STATES]))).limit(1)
+    let active: { state: string; title: string } | null = null
+    if (h && !(h.state === 'pending' && h.expires_at <= now)) {
+      const [it] = await db.select({ title: mediaItems.title }).from(mediaItems).where(eq(mediaItems.id, h.media_item_id)).limit(1)
+      active = { state: h.state, title: it?.title ?? '' }
+    }
+    out.push({
+      id: r.id, kind: 'helix_tv' as ReceiverKind, name: r.device_name, platform: r.platform, deviceType: 'television', available,
+      autoAccept: r.cast_auto_accept === 1, confirmation: r.cast_auto_accept === 1 ? 'automatic' : 'on_screen',
+      capabilities: ['play', 'pause', 'seek', 'stop', 'return'], activePlayback: active,
+    })
+  }
+  return out
+}
+
+export type AdapterState = 'available' | 'not_configured' | 'deferred'
+export interface AdapterStatus { kind: ReceiverKind; state: AdapterState; implemented: boolean; qualifiedOnHardware: boolean; note: string; blocker: string | null }
+
+/** Google Cast Application IDs are 8 hex characters assigned by Google. Helix never invents or registers one. */
+export function castAppIdFromEnv(env: NodeJS.ProcessEnv = process.env): string | null {
+  const v = (env.HELIX_CAST_APP_ID ?? '').trim().toUpperCase()
+  return /^[A-F0-9]{8}$/.test(v) ? v : null
+}
+
+/** What each receiver family can honestly do in this build. Used by clients to show or hide options and by the release evidence. */
+export function adapterStatuses(env: NodeJS.ProcessEnv = process.env): AdapterStatus[] {
+  const appId = castAppIdFromEnv(env)
+  return [
+    { kind: 'helix_tv', state: 'available', implemented: true, qualifiedOnHardware: false,
+      note: 'Same-member Helix TV handoff through this Home. Protocol tested; physical TV qualification is separate.', blocker: null },
+    { kind: 'google_cast', state: appId ? 'available' : 'not_configured', implemented: false, qualifiedOnHardware: false,
+      note: appId
+        ? 'A Cast Application ID is configured, so short-lived external grants may be issued for Google Cast. The sender (Cast SDK) is not part of this build: no Chromecast has been tested.'
+        : 'Optional. Needs a Google Cast Application ID registered by the Home owner (HELIX_CAST_APP_ID). Core playback never needs Google services.',
+      blocker: appId ? 'cast_sender_not_implemented' : 'cast_app_id_not_configured' },
+    { kind: 'dlna', state: 'deferred', implemented: false, qualifiedOnHardware: false,
+      note: 'Deferred: renderer addresses come from unauthenticated network discovery (SSRF risk), and renderers fetch media over plain HTTP with a bearer-like URL. Helix will not add an insecure compatibility mode.',
+      blocker: 'security_boundaries_not_met' },
+  ]
+}
