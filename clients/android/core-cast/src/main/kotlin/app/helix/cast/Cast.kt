@@ -51,7 +51,9 @@ class HttpCastApi(private val http: HelixHttp) : CastApi {
     private fun body(s: String) = s
     override suspend fun setReceiver(enabled: Boolean, autoAccept: Boolean) { http.post("api/v1/cast/receiver", HelixJson.encodeToString(Enable.serializer(), Enable(enabled, autoAccept)), Enabled.serializer()) }
     override suspend fun receivers() = http.get("api/v1/cast/receivers", ListSerializer(Receiver.serializer()))
-    override suspend fun receiverDetails(includeUnavailable: Boolean) = http.get(if (includeUnavailable) "api/v1/cast/receivers?includeUnavailable=1" else "api/v1/cast/receivers?details=1", ListSerializer(Receiver.serializer()))
+    // Query parameters go in the map: written into the path they are escaped and the Home answers 404.
+    override suspend fun receiverDetails(includeUnavailable: Boolean) = http.get("api/v1/cast/receivers", ListSerializer(Receiver.serializer()),
+        if (includeUnavailable) mapOf("details" to "1", "includeUnavailable" to "1") else mapOf("details" to "1"))
     override suspend fun adapters() = http.get("api/v1/cast/adapters", ListSerializer(AdapterStatus.serializer()))
     override suspend fun start(receiverId: String, mediaItemId: String, positionSeconds: Double, audio: String?, subtitle: String?) =
         http.post("api/v1/cast/handoffs", HelixJson.encodeToString(Start.serializer(), Start(receiverId, mediaItemId, positionSeconds, audio, subtitle)), Handoff.serializer())

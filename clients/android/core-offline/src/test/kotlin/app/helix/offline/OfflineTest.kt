@@ -216,6 +216,18 @@ class DownloadManagerTest {
     }
 }
 
+class LeaseApiRequestTest {
+    @Test fun theEstimateQueryReachesTheHomeAsAQuery() = runBlocking<Unit> {
+        MockWebServer().use { srv ->
+            srv.enqueue(MockResponse().setBody("""{"ok":true,"data":{"downloadable":true,"tiers":[{"id":"original","estimatedBytes":7}]}}"""))
+            val got = HttpLeaseApi(app.helix.network.HelixHttp(srv.url("/"))).estimate("abc-1")
+            assertEquals(7, got.tiers.single().estimatedBytes)
+            val url = srv.takeRequest().requestUrl!!
+            assertEquals("/api/v1/downloads/estimate", url.encodedPath); assertEquals("abc-1", url.queryParameter("mediaItemId"))
+        }
+    }
+}
+
 class OkHttpTransportTest {
     @Test fun aWriteErrorIsNotMistakenForALostConnection() = runBlocking<Unit> {
         MockWebServer().use { srv ->

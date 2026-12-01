@@ -25,7 +25,7 @@ class HttpLeaseApi(private val http: HelixHttp) : LeaseApi {
     override suspend fun authorizeOrPrepare(mediaItemId: String, quality: String): AuthorizeOutcome =
         http.post("api/v1/downloads/authorize", HelixJson.encodeToString(AuthorizeBody.serializer(), AuthorizeBody(mediaItemId, quality)), AuthorizeReply.serializer()).toOutcome()
     override suspend fun estimate(mediaItemId: String) =
-        http.get("api/v1/downloads/estimate?mediaItemId=${java.net.URLEncoder.encode(mediaItemId, "UTF-8")}", DownloadEstimate.serializer())
+        http.get("api/v1/downloads/estimate", DownloadEstimate.serializer(), mapOf("mediaItemId" to mediaItemId))
     override suspend fun tracks(leaseId: String) = http.get("api/v1/downloads/${enc(leaseId)}/tracks", LeaseTracks.serializer())
     override suspend fun subtitle(leaseId: String, streamId: String) = http.get("api/v1/downloads/${enc(leaseId)}/subtitles/${enc(streamId)}", SubtitlePayload.serializer())
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")

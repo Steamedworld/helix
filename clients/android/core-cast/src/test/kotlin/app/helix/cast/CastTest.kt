@@ -29,6 +29,15 @@ private class FakeApi : CastApi {
 }
 
 class CastTest {
+    @Test fun thePickerAsksForDetailsWithARealQuery() = runBlocking<Unit> {
+        okhttp3.mockwebserver.MockWebServer().use { srv ->
+            srv.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"ok":true,"data":[{"id":"r1","name":"TV","available":false}]}"""))
+            val list = CastController(HttpCastApi(app.helix.network.HelixHttp(srv.url("/")))).pickerReceivers()
+            assertFalse(list.single().available)
+            val url = srv.takeRequest().requestUrl!!
+            assertEquals("/api/v1/cast/receivers", url.encodedPath); assertEquals("1", url.queryParameter("includeUnavailable"))
+        }
+    }
     @Test fun acceptLoadsTheHandedOffTitleAtTheConfirmedPlaceWithPreferences() = runBlocking<Unit> {
         val api = FakeApi(); val p = FakePlayer(); val r = CastReceiver(api, p)
         r.accept(r.poll().handoffs.single()); assertEquals(listOf<Any?>("m1", 42.0, "de", "en"), p.loaded); assertTrue(p.playing)
