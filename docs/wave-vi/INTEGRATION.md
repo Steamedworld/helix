@@ -59,6 +59,12 @@ preferences, TV picker showing availability. All **NOT_RUN** on a device.
 Limits: only the signed-in member's queue runs; there is no separate preferred-language setting (the last track
 picked is remembered); the release (R8) build has never run on a device.
 
+## Faults found on review before any device run
+
+- A full device was reported as a lost connection and retried for ever; it now stops with a storage reason.
+- A cut-short encrypted copy was still listed as ready; it is now marked damaged.
+- A device with no track choice now starts from the member's choices on the Home.
+
 ## Server faults found during qualification
 
 On ffmpeg 8: no filter was detected so HDR was never tone-mapped, and subtitle burn-in failed. Both fixed.
@@ -68,8 +74,9 @@ On ffmpeg 8: no filter was detected so HDR was never tone-mapped, and subtitle b
 Run `release-check:trusted-home`. On this workstation it needs Node 22 (5 web tests fail under Node 24 with a jsdom
 `AbortSignal` error) and, without Playwright's own build, `HELIX_CHROMIUM_PATH` (used here: headless shell 1228).
 Three gates were added: `offline_encryption_at_rest`, `offline_resume_continuity`, `device_playback_repairs`.
-Dependency tamper test (one wrong hash): PASS, the build failed with "Dependency verification failed".
-Instrumented Android tests: none exist (NOT_RUN). Staging upgrade rehearsal: NOT_RUN.
+Dependency integrity: clean-clone build with an empty cache PASS; tamper tests PASS (see `DEPENDENCY_VERIFICATION.md`).
+Upgrade and restore rehearsal on synthetic Homes: PASS (see `STAGING_UPGRADE_REHEARSAL.md`).
+Instrumented Android tests: none exist (NOT_RUN).
 
 ## Physical regression to run on the final APK
 
