@@ -69,8 +69,12 @@ class PlaybackController(
     private fun abs(engineMs: Long) = offsetMs + engineMs
     var currentItemId: String? = null; private set
     val lastConfirmedSeconds: Double get() = confirmedMs / 1000.0
-    /** Absolute position in the title (accounts for converted streams that start at an offset). */
-    fun currentPositionMs(): Long = if (playingNow) abs(engine.positionMs) else confirmedMs
+    /**
+     * Where the player is now, for display and relative skips (accounts for converted streams that start at an
+     * offset). Follows a seek made while paused; what gets saved is still the confirmed position.
+     */
+    fun currentPositionMs(): Long =
+        if (startedPlaying && _state.value is PlaybackState.Active) abs(engine.positionMs) else confirmedMs
 
     init { engine.listener = ::onEngine }
 
@@ -168,12 +172,15 @@ class PlaybackController(
         }
     }
 
-    private suspend fun save(final: Boolean, ended: Boolean = false) {
+    private fun knownDurationMs() = maxOf(durationMs, engine.durationMs)
+
+    /** [totalMs] is a default argument so the engine is read on the caller's thread, before any suspension. */
+    private suspend fun save(final: Boolean, ended: Boolean = false, totalMs: Long = knownDurationMs()) {
         val id = itemId ?: return
         if (!startedPlaying) return                      // never started: do not touch stored progress
         if (_conflict.value != null) return              // another device moved on: wait for the viewer's choice
         if (!final && confirmedMs == lastSavedMs) return
-        val dur = maxOf(durationMs, engine.durationMs).takeIf { it > 0 }
+        val dur = totalMs.takeIf { it > 0 }
         val completed = ended || (dur != null && confirmedMs >= dur * config.completedFraction)
         try {
             when (val r = api.saveProgressChecked(id, confirmedMs / 1000.0, dur?.div(1000.0), completed, baseRevision)) {
@@ -211,11 +218,18 @@ class PlaybackController(
     }
 
     /** Stop and persist the last confirmed position (only if playback ever started). */
-    suspend fun stop() {
+    suspend fun stop() = detach().invoke()
+
+    /**
+     * Does everything that touches the engine now, on the calling (player) thread, and returns the remaining
+     * network save, which may run on any dispatcher.
+     */
+    fun detach(): suspend () -> Unit {
         tickJob?.cancel()
         if (startedPlaying && playingNow) confirmedMs = abs(engine.positionMs)
-        save(final = true)
+        val totalMs = knownDurationMs()
         engine.pause(); _state.value = PlaybackState.Idle
+        return { save(final = true, totalMs = totalMs) }
     }
 
     fun release() { tickJob?.cancel(); engine.listener = null; engine.release() }

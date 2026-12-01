@@ -107,7 +107,10 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
     override fun onCleared() {
         poll?.cancel()
         // Best-effort final save outside the (cancelled) viewModelScope.
-        if (isOffline) offlineRecorder?.invoke(false) else runBlocking(Dispatchers.IO) { withTimeoutOrNull(2_000) { controller.stop() } }
+        if (isOffline) offlineRecorder?.invoke(false) else {
+            val persist = controller.detach()      // ExoPlayer may only be touched here, on the main thread
+            runBlocking(Dispatchers.IO) { withTimeoutOrNull(2_000) { persist() } }
+        }
         session.release(); controller.release()
     }
 }
