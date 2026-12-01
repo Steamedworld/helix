@@ -8,3 +8,8 @@
 - Release APKs are unsigned and not built in the cloud lane (no SDK).
 - Legacy Home-wide federation credential is retired only by an admin after verified replacements.
 - Deferred to Wave VII: Helix Intelligence, semantic discovery, AI recommendations.
+
+## Reported by the local lane (physical device, 2026-11-30)
+- **D-3 (security, open):** downloaded media bytes are stored unencrypted (identical to the source); only the offline index is encrypted. "Encrypted offline storage" must not be claimed for media files. Protection today is app-private storage plus lease checks; no DRM, no remote wipe.
+- D-1 (open): offline replay starts at 0:00 after offline progress syncs; core-offline needs a locally kept last position.
+- D-2 (open): detail and home screens are stale after playback (app-mobile).

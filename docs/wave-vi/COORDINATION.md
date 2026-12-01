@@ -49,3 +49,6 @@ Commits on `claude/wave-vi-reliability`: Phase 1 reconciliation (browser 30/30 P
 Backend 1408 tests (3 fixed after the full run, re-verified), frontend 118, Kotlin core-cast/offline JVM passing. Lint and typecheck clean.
 Local lane open items (cloud cannot do): physical devices, player exit crash and paused-seek fixes (cherry-pick when landed), APK builds from final HEAD (no SDK in cloud), Downloads UI/WorkManager, signing by owner.
 Blocker: Google Cast App ID (owner registration). No push has been made.
+
+## Local lane commits awaiting integration (branch claude/project-thread-8gf792, unpushed)
+6bc19799 player-exit crash and paused position; 877db6d0 audio switch on converted streams; 9173db54 subtitle offset on restarted streams; 0f3c7f5f offline playback data source; 8cfc246f device report. Touches PlaybackController.kt, PlaybackTest.kt, PlayerViewModel.kt, Media3Engine.kt. Cloud lane edited none of these. Integration needs a bundle transfer or an owner-authorized push.
