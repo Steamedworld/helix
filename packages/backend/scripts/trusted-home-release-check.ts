@@ -23,6 +23,9 @@ async function main() {
     process.stdout.write(`  ${mark} ${g.name} — ${g.detail}\n`)
   }
 
+  process.stdout.write('\nPhysical beta admission (separate from software gates; a passing run does NOT satisfy these)\n')
+  for (const a of report.physicalAdmission ?? []) process.stdout.write(`  ${a.status} ${a.id} — ${a.requirement}\n`)
+
   process.stdout.write(report.ok ? '\nRELEASE CHECK PASS\n' : '\nRELEASE CHECK FAIL\n')
   process.exit(report.ok ? 0 : 1)
 }
