@@ -141,7 +141,17 @@ class PlaybackController(
         if (restartSeek) scope.launch { prepare(target / 1000.0) }   // the Home restarts the conversion at the new point
         else engine.seekTo(target)
     }
-    fun selectAudio(index: Int) { audioIndex = index; engine.selectAudio(index) }
+    /**
+     * A directly played file carries every track, so the player switches itself. A converted stream carries only
+     * the track the Home put in it, so the Home has to build a new one.
+     */
+    fun selectAudio(index: Int) {
+        audioIndex = index
+        if (decision?.strategy == "direct_play") { engine.selectAudio(index); return }
+        val at = currentPositionMs() / 1000.0
+        val resumePlaying = playingNow
+        scope.launch { prepare(at); if (!resumePlaying) engine.pause() }
+    }
     fun selectSubtitle(trackUrl: String?, id: String? = null) { subtitleId = id; engine.selectSubtitle(trackUrl) }
     val audioTracks: List<TrackOption> get() = decision?.audioTracks.orEmpty()
     val subtitleTracks: List<TrackOption> get() = decision?.subtitleTracks.orEmpty()
@@ -156,7 +166,11 @@ class PlaybackController(
                 _state.value = PlaybackState.Active(e.playing, false, pos, maxOf(durationMs, abs(engine.durationMs).takeIf { !restartSeek } ?: 0L))
             }
             EngineEvent.Buffering -> (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = true) }
-            EngineEvent.Ready -> (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = false, durationMs = maxOf(durationMs, engine.durationMs)) }
+            EngineEvent.Ready -> {
+                // Tracks are only known once ready; re-apply the viewer's choice to a directly played file.
+                if (decision?.strategy == "direct_play") audioIndex?.let(engine::selectAudio)
+                (_state.value as? PlaybackState.Active)?.let { _state.value = it.copy(buffering = false, durationMs = maxOf(durationMs, engine.durationMs)) }
+            }
             EngineEvent.Ended -> { playingNow = false; tickJob?.cancel(); scope.launch { confirmedMs = maxOf(confirmedMs, durationMs); save(final = true, ended = true); _state.value = PlaybackState.Ended } }
             is EngineEvent.Error -> scope.launch { recover(e) }
         }

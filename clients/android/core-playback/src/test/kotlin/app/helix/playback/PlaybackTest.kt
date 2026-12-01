@@ -72,6 +72,20 @@ class PlaybackTest {
         assertEquals(2.0, c.lastConfirmedSeconds)
     }
 
+    @Test fun choosingAudioOnAConvertedStreamAsksTheHomeForThatTrack() = runBlocking {
+        home.strategy = "remux"; val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        c.selectAudio(1); settle()
+        assertEquals(2, home.decisions.size); assertTrue("\"audioTrack\":1" in home.decisions.last(), home.decisions.last())
+        assertEquals(2_000L, engine.prepared.last().second)
+        assertNull(engine.audio)
+    }
+
+    @Test fun choosingAudioOnADirectFileSwitchesInThePlayer() = runBlocking {
+        val c = controller(PlaybackConfig(progressIntervalMs = 60_000)); c.start("m1"); engine.startPlaying(2_000)
+        c.selectAudio(1); settle()
+        assertEquals(1, home.decisions.size); assertEquals(1, engine.audio)
+    }
+
     @Test fun streamUrlsAreRebasedOnTheHomeAddress() = runBlocking {
         controller().start("m1")
         val (url, _) = engine.prepared.single(); assertTrue(url.startsWith(server.url("/").toString().trimEnd('/')), url); assertFalse("other-host" in url)
