@@ -3,6 +3,7 @@ package app.helix.android
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.*
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -13,7 +14,8 @@ import okhttp3.OkHttpClient
 /** AndroidX Media3 implementation of the shared [PlayerEngine] seam. Direct, remuxed and converted streams all arrive as plain URLs. */
 class Media3Engine(context: Context, client: OkHttpClient) : PlayerEngine {
     val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
+        // DefaultDataSource reads downloaded copies (file://) itself and hands every http(s) URL to our OkHttp client.
+        .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(client))))
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), /* handleAudioFocus = */ true)
         .setHandleAudioBecomingNoisy(true)
         .build()
