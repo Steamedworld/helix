@@ -233,6 +233,13 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     ]))
     // Wave V: web/native progress revisions, playback after revocation, offline leases, cast handoffs, legacy migration report.
     const vt = (name: string, ...files: string[]) => gates.push(runCommandGate(name, repoRoot, ['--filter', '@helix/backend', 'exec', 'vitest', 'run', ...files]))
+    // Wave VI integration: downloads are never stored in plaintext, offline replay resumes where it stopped, and the
+    // five faults found on a physical tablet stay fixed at the layer unit tests can reach (the device run is separate).
+    const kt = (name: string, task: string, ...classes: string[]) => gates.push(runNativeCoreGate(name, repoRoot, 'sh', ['-c',
+      `cd clients/android && ./gradlew --no-daemon -q ${task} --rerun ${classes.map((c) => `--tests '${c}'`).join(' ')}`]))
+    kt('offline_encryption_at_rest', ':core-offline:test', 'app.helix.offline.EncryptedMediaTest')
+    kt('offline_resume_continuity', ':core-offline:test', 'app.helix.offline.OfflineResumeTest', 'app.helix.offline.ProgressReconciliationTest')
+    kt('device_playback_repairs', ':core-playback:test', 'app.helix.playback.PlaybackTest')
     vt('web_progress_revisions', 'tests/webNativeProgress.test.ts')
     vt('playback_revocation', 'tests/playbackRevocation.test.ts')
     vt('offline_authorization', 'tests/downloads.test.ts')
@@ -258,7 +265,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
