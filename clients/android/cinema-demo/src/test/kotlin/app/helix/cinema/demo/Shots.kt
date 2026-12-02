@@ -61,6 +61,8 @@ class PhoneShots : ShotBase() {
     @org.junit.Test fun conflict() = phone("ph-15-conflict", PhoneRoute.Downloads(conflict = true))
     @org.junit.Test fun you() = phone("ph-16-you", PhoneRoute.You)
     @org.junit.Test fun settings() = phone("ph-17-settings", PhoneRoute.Settings)
+    @org.junit.Test fun devicesScreen() = phone("ph-20-connect", PhoneRoute.Devices)
+    @org.junit.Test fun trustedHomes() = phone("ph-21-trusted-homes", PhoneRoute.TrustedHomes)
     @org.junit.Test fun remote() = phone("ph-19-remote", PhoneRoute.Remote("nightbus"))
 }
 
@@ -81,6 +83,9 @@ class TabletPortraitShots : ShotBase() {
     @org.junit.Test fun library() = phone("tp-07-library", PhoneRoute.Library())
     @org.junit.Test fun detail() = phone("tp-09-detail", PhoneRoute.Detail("harbour"))
     @org.junit.Test fun downloads() = phone("tp-13-downloads", PhoneRoute.Downloads())
+    @org.junit.Test fun settings() = phone("tp-17-settings", PhoneRoute.Settings)
+    @org.junit.Test fun connect() = phone("tp-20-connect", PhoneRoute.Devices)
+    @org.junit.Test fun trusted() = phone("tp-21-trusted-homes", PhoneRoute.TrustedHomes)
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -91,6 +96,8 @@ class TabletLandscapeShots : ShotBase() {
     @org.junit.Test fun library() = phone("tl-07-library", PhoneRoute.Library())
     @org.junit.Test fun explore() = phone("tl-05-explore", PhoneRoute.Explore())
     @org.junit.Test fun detail() = phone("tl-09-detail", PhoneRoute.Detail("harbour"))
+    @org.junit.Test fun downloads() = phone("tl-13-downloads", PhoneRoute.Downloads())
+    @org.junit.Test fun trusted() = phone("tl-21-trusted-homes", PhoneRoute.TrustedHomes)
 }
 
 @RunWith(RobolectricTestRunner::class)

@@ -36,7 +36,7 @@ fun PhoneReviewOverlay(nav: PhoneNav, source: CinemaSource) {
                 "Launch" to PhoneRoute.Launch, "Connect, sign in, member" to PhoneRoute.Connect, "Ambient" to PhoneRoute.Ambient, "Explore and search" to PhoneRoute.Explore(), "Library and collections" to PhoneRoute.Library(),
                 "Series detail and episodes" to PhoneRoute.Detail("harbour"), "Quality sheet" to PhoneRoute.Detail("glasshouse", "quality"), "Play on TV sheet" to PhoneRoute.Detail("perihelion", "connect"),
                 "Downloads" to PhoneRoute.Downloads(), "Progress conflict" to PhoneRoute.Downloads(conflict = true), "Screening" to PhoneRoute.Player("nightbus"), "Source interruption" to PhoneRoute.Player("nightbus", fail = true),
-                "Helix Connect remote" to PhoneRoute.Remote("nightbus"), "You" to PhoneRoute.You, "Settings" to PhoneRoute.Settings,
+                "Helix Connect remote" to PhoneRoute.Remote("nightbus"), "You" to PhoneRoute.You, "Helix Connect" to PhoneRoute.Devices, "Trusted Homes" to PhoneRoute.TrustedHomes, "Settings" to PhoneRoute.Settings,
             ).forEach { (l, r) -> Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { nav.top(r); open = false }.padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) { CosText(l, CosType.body(13, Cos.Text, FontWeight.Medium)) } }
             Label("Simulate", Modifier.padding(top = 10.dp, bottom = 6.dp))
             Key(if (nav.online) "Go offline" else "Go online", { nav.online = !nav.online }, Modifier.fillMaxWidth(), height = 44.dp, textSize = 13)

@@ -30,6 +30,8 @@ sealed interface PhoneRoute {
     data object Connect : PhoneRoute
     data object SignIn : PhoneRoute
     data object Members : PhoneRoute
+    data object Devices : PhoneRoute
+    data object TrustedHomes : PhoneRoute
     data object Ambient : PhoneRoute
     data class Explore(val query: String = "") : PhoneRoute
     data class Library(val tab: String = "all") : PhoneRoute
@@ -72,7 +74,7 @@ private val TABS = listOf(
 )
 private fun tabOf(r: PhoneRoute) = when (r) {
     is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore -> "explore"; is PhoneRoute.Library -> "library"
-    is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You -> "you"; else -> null
+    is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes -> "you"; else -> null
 }
 
 /**
@@ -147,6 +149,8 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Downloads -> DownloadsScreen(r.conflict, wide)
         is PhoneRoute.You -> YouScreen(wide)
         is PhoneRoute.Settings -> SettingsScreen(wide)
+        is PhoneRoute.Devices -> ConnectScreen(wide)
+        is PhoneRoute.TrustedHomes -> TrustedHomesScreen(wide)
         is PhoneRoute.Player -> PlayerScreen(r, wide)
         is PhoneRoute.Remote -> RemoteScreen(r, wide)
     }

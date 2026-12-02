@@ -1,0 +1,167 @@
+package app.helix.cinema.phone
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.helix.cinema.*
+
+private enum class Link { Idle, Pending, Active, Lost }
+
+@Composable
+private fun Dot(c: Color, hollow: Boolean = false) =
+    Box(Modifier.size(8.dp).let { if (hollow) it.border(1.dp, Cos.Dim, CircleShape) else it.background(c, CircleShape) })
+
+/** Helix Connect: move playback to your own televisions. Every state here is SIMULATED. */
+@Composable
+fun ConnectScreen(wide: Boolean) {
+    val s = LocalSource.current
+    var link by remember { mutableStateOf(Link.Idle) }
+    var target by remember { mutableStateOf("") }
+    var playing by remember { mutableStateOf(true) }
+    val tvs = s.devices().filter { it.kind == "Android TV" }
+    val name = tvs.firstOrNull { it.id == target }?.name ?: ""
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 8.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp).widthIn(max = 640.dp)) {
+        BackKey(Modifier.offset(x = (-8).dp), 44)
+        Label("Move playback between your own devices", Modifier.padding(top = 6.dp))
+        ScreenTitle("Helix Connect", Modifier.padding(top = 4.dp))
+        CosText("Phone to TV exists in software. No device testing yet.", CosType.body(12, Cos.Muted), Modifier.padding(top = 4.dp))
+        // status panel
+        val (kick, head, body) = when (link) {
+            Link.Idle -> Triple("READY", "Nothing is being sent", "Choose a receiver to move what you’re watching to it. Your place goes with it.")
+            Link.Pending -> Triple("WAITING FOR THE TELEVISION", "Asking $name…", "The television shows a confirmation on screen. Nothing starts until someone accepts it there.")
+            Link.Active -> Triple("PLAYING ON ${name.uppercase()}", "Controlling $name", "The television plays with its own sign-in. This phone only sends controls.")
+            Link.Lost -> Triple("CONNECTION LOST", "Lost contact with the television", "It may keep playing. Your place is kept.")
+        }
+        Column(Modifier.padding(top = 18.dp).fillMaxWidth().background(Cos.Panel).border(1.dp, if (link == Link.Lost) Cos.Attn.copy(alpha = .4f) else Cos.Line).padding(18.dp)) {
+            Label("$kick · SIMULATED", color = when (link) { Link.Lost -> Cos.Attn; Link.Active -> Cos.Accent; else -> Cos.Muted })
+            CosText(head, CosType.title(26), Modifier.padding(top = 8.dp))
+            CosText(body, CosType.body(14, Cos.Muted).copy(lineHeight = 20.sp), Modifier.padding(top = 6.dp))
+            if (link == Link.Active || link == Link.Lost) {
+                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CosText("29:12", CosType.mono.copy(color = Cos.Text)); Box(Modifier.weight(1f)) { Thread(.38f, ThreadState.Saved, showWords = false) }; CosText("−1:38:48", CosType.mono)
+                }
+            }
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (link == Link.Active) {
+                    Key("−10", {}, Modifier.width(64.dp), height = 44.dp)
+                    Key(if (playing) "Pause" else "Play", { playing = !playing }, Modifier.width(88.dp), KeyVariant.Primary, 44.dp, icon = { Glyph(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 18.dp, Cos.OnAccent) })
+                    Key("+10", {}, Modifier.width(64.dp), height = 44.dp)
+                }
+                if (link != Link.Idle) Key(if (link == Link.Pending) "Cancel" else "Return here", { link = Link.Idle }, height = 44.dp)
+                if (link == Link.Lost) Key("Keep waiting", { link = Link.Active }, height = 44.dp)
+            }
+            if (link == Link.Active) CosText("DEMO · LOSE CONNECTION", CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 12.dp).border(1.dp, Cos.Line).clickable { link = Link.Lost }.padding(horizontal = 10.dp, vertical = 8.dp))
+        }
+        Label("Your receivers", Modifier.padding(top = 26.dp, bottom = 8.dp)); HRule()
+        tvs.forEach { d ->
+            val ok = d.receiver == "ready"
+            Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Glyph(Icons.Outlined.Tv, 22.dp, Cos.Muted)
+                Column(Modifier.weight(1f)) {
+                    CosText(d.name, CosType.body(15, Cos.Text, FontWeight.SemiBold))
+                    Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Dot(if (ok) Cos.Ok else Cos.Attn)
+                        CosText(if (ok) "Ready to receive" else if (d.receiver == "off") "Receiving is switched off on the television" else "Not reachable", CosType.body(12, Cos.Muted))
+                    }
+                }
+                Key(if (ok) "Play here" else "Unavailable", { target = d.id; link = Link.Pending }, variant = if (ok) KeyVariant.Primary else KeyVariant.Default, height = 44.dp, enabled = ok && link == Link.Idle)
+            }
+            HRule()
+        }
+        CosText("Only televisions signed in as you appear here. A television must switch on “Play from my other devices” itself; nothing can turn that on remotely.", CosType.body(12, Cos.Muted).copy(lineHeight = 18.sp), Modifier.padding(top = 12.dp))
+        Label("Other kinds of receiver", Modifier.padding(top = 26.dp, bottom = 8.dp)); HRule()
+        listOf(Triple("Google Cast", "Optional. Not built and not qualified; Helix will never require it.", "NOT AVAILABLE"), Triple("DLNA", "Deferred. No date.", "DEFERRED")).forEach { (n, d, tag) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Glyph(Icons.Outlined.Cast, 22.dp, Cos.Dim)
+                Column(Modifier.weight(1f)) { CosText(n, CosType.body(15, Cos.Muted, FontWeight.SemiBold)); CosText(d, CosType.body(12, Cos.Muted).copy(lineHeight = 17.sp)) }
+                Label(tag, color = Cos.Muted)
+            }
+            HRule()
+        }
+    }
+}
+
+/** Trusted Homes: read-only on the phone. Inviting, sharing and ending connections stay in Helix Control. */
+@Composable
+fun TrustedHomesScreen(wide: Boolean) {
+    val s = LocalSource.current
+    val homes = s.homes().filter { it.id != "home" }
+    var sel by remember { mutableStateOf(homes.firstOrNull()?.id ?: "") }
+    val h = homes.firstOrNull { it.id == sel } ?: homes.firstOrNull()
+    val shared = homes.count { it.permission == Permission.Play || it.permission == Permission.View }
+    @Composable fun detail(h: Home) {
+        val legacy = h.status == "legacy"; val none = h.permission == Permission.None
+        val kick = if (legacy) "OLDER CONNECTION · NEEDS MIGRATION" else if (none) "CONNECTED · NOT YET AUTHORISED" else "CONNECTED AND SHARING"
+        val body = if (legacy) "This Home was paired the old way, with one token that opens everything. It can’t be limited to particular libraries. The owner can move it to an invitation in Helix Control, then retire the old token."
+        else if (none) "The two Homes trust each other, and that is all. Until its owner shares a library, this Home can’t see a single title there, and it can’t see yours."
+        else "Connected since ${h.since}. Its owner decides what this Home may see and play, and can change that at any time."
+        val facts = listOf(
+            "Playback" to (if (h.permission == Permission.Play) "Allowed for shared libraries" else if (h.permission == Permission.Legacy) "Allowed" else "Not allowed"),
+            "Downloads" to "Never from another Home",
+            "Progress exchange" to (if (h.sync == "Off") "Off" else "On, both Homes agreed"),
+            "Who you appear as" to (if (h.identity == "Per member") "An anonymous code per member" else if (h.identity == "Home aggregate") "One anonymous code for the whole Home" else "—"),
+            "Credential" to (if (legacy) "Home-wide token · can’t be renewed per Home" else "Active · renewed 12 Nov"),
+        )
+        Column(Modifier.fillMaxWidth().background(Cos.Panel).border(1.dp, Cos.Line).padding(18.dp)) {
+            Label(kick)
+            CosText(h.name, CosType.title(26), Modifier.padding(top = 8.dp))
+            CosText(body, CosType.body(14, if (legacy) Cos.Attn else Cos.Muted).copy(lineHeight = 20.sp), Modifier.padding(top = 6.dp))
+            Label("Shared with you", Modifier.padding(top = 20.dp, bottom = 6.dp)); HRule()
+            if (h.libraries.isEmpty()) CosText("Nothing yet. Its owner hasn’t shared a library with this Home.", CosType.body(13, Cos.Muted), Modifier.padding(vertical = 10.dp))
+            h.libraries.forEach { (n, a) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    CosText(n, CosType.body(14, Cos.Text, FontWeight.SemiBold), Modifier.weight(1f))
+                    Label(a, color = if (a == "Not shared") Cos.Muted else if (a.startsWith("Unscoped")) Cos.Attn else Cos.Remote)
+                }; HRule()
+            }
+            Label("This connection", Modifier.padding(top = 20.dp, bottom = 6.dp)); HRule()
+            facts.forEach { (k, v) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CosText(k, CosType.body(13, Cos.Muted), Modifier.weight(1f)); CosText(v, CosType.body(13, Cos.Text), Modifier.weight(1.3f))
+                }; HRule()
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 8.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp).widthIn(max = if (wide) 960.dp else 640.dp)) {
+        BackKey(Modifier.offset(x = (-8).dp), 44)
+        Label("${homes.size} connected · $shared sharing with you", Modifier.padding(top = 6.dp))
+        ScreenTitle("Trusted Homes", Modifier.padding(top = 4.dp))
+        CosText("Connecting to a Home and being shown its libraries are two separate decisions. A connected Home sees nothing until its owner chooses what to share.", CosType.body(13, Cos.Muted).copy(lineHeight = 19.sp), Modifier.padding(top = 8.dp))
+        val list: @Composable ColumnScope.() -> Unit = {
+            Label("Connected Homes", Modifier.padding(top = 20.dp, bottom = 8.dp)); HRule()
+            homes.forEach { x ->
+                val on = x.id == sel
+                val s1 = if (!x.reachable) "Connected · not responding" else if (x.status == "legacy") "Connected · older Home-wide token" else "Connected"
+                val s2 = when (x.permission) { Permission.Play -> "Sharing with you · browse and play"; Permission.View -> "Sharing with you · browse only"; Permission.Legacy -> "Sees everything · can’t be limited"; else -> "Nothing shared yet" }
+                Column(Modifier.fillMaxWidth().background(if (on) Color(0x0FFFFFFF) else Color.Transparent).clickable(role = Role.Button) { sel = x.id }.padding(vertical = 12.dp, horizontal = 10.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) { CosText(x.name, CosType.body(16, Cos.Text, FontWeight.SemiBold)); Label("Since ${x.since}", Modifier.weight(1f)) }
+                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Dot(if (!x.reachable || x.status == "legacy") Cos.Attn else Cos.Ok); CosText(s1, CosType.body(12, Cos.Text)) }
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Dot(Cos.Remote, hollow = x.permission == Permission.None); CosText(s2, CosType.body(12, if (x.permission == Permission.None) Cos.Muted else Cos.Text)) }
+                }
+                HRule()
+            }
+            CosText("Inviting a Home, choosing what it may see, renewing its credential and ending a connection are owner tasks and live in Helix Control on a computer.", CosType.body(12, Cos.Muted).copy(lineHeight = 18.sp), Modifier.padding(top = 12.dp))
+        }
+        if (wide && h != null) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Column(Modifier.weight(1f), content = list); Column(Modifier.weight(1f).padding(top = 20.dp)) { detail(h) }
+        } else { list(); if (h != null) Column(Modifier.padding(top = 20.dp)) { detail(h) } }
+    }
+}
