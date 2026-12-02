@@ -20,6 +20,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -155,8 +158,8 @@ fun TvRows(kind: String) {
                     LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 96.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                         items(lane.titleIds, key = { it }) { id ->
                             val t = s.title(id) ?: return@items
-                            if (rowLand) TvLandscapeTile(t, s.progress(id), 400, 225, { focus = id }, { nav.push(TvRoute.Detail(id)) }, caption = if (lane.id == "collections") s.collections().firstOrNull { it.titleIds.firstOrNull() == id }?.title else null)
-                            else TvPosterTile(t, s.progress(id), { focus = id }, { nav.push(TvRoute.Detail(id)) })
+                            if (rowLand) TvLandscapeTile(t, s.progress(id), 400, 225, { focus = id }, { nav.push(TvRoute.Detail(id)) }, if (lane === lanes.first() && id == lane.titleIds.first() && nav.dialog == null) Modifier.initialFocus() else Modifier, caption = if (lane.id == "collections") s.collections().firstOrNull { it.titleIds.firstOrNull() == id }?.title else null)
+                            else TvPosterTile(t, s.progress(id), { focus = id }, { nav.push(TvRoute.Detail(id)) }, if (lane === lanes.first() && id == lane.titleIds.first() && nav.dialog == null) Modifier.initialFocus() else Modifier)
                         }
                     }
                 }
@@ -253,7 +256,7 @@ fun TvDetail(id: String) {
     Box(Modifier.fillMaxSize()) {
         Stage(t, Modifier.fillMaxSize(), cardTop = 150.dp, cardWidthFraction = .5f, cardAlign = Alignment.End)
         Scrim(.9f)
-        Column(Modifier.padding(start = 96.dp, top = if (series) 100.dp else 190.dp).width(1100.dp)) {
+        Column(Modifier.padding(start = 96.dp, top = if (series) 100.dp else 100.dp).width(1100.dp)) {
             CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
             CosText(t.title, tvDisplay(if (series) 112 else 128), Modifier.padding(top = 16.dp, bottom = 18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -279,7 +282,7 @@ fun TvDetail(id: String) {
                 if (series) items(t.seasons.firstOrNull().orEmpty(), key = { it.number }) { e ->
                     val cur = p?.episode == (e.season to e.number)
                     TvLandscapeTile(t, if (cur) p else null, 400, 225, {}, { nav.push(TvRoute.Player(id)) }, title = "%02d · %s".format(e.number, e.title), caption = if (cur) "${p?.minutesLeft} min left" else "${e.runtimeMin} min")
-                } else items(s.library(LibraryQuery(genre = t.genre)).filter { it.id != id }.ifEmpty { s.titles().filter { it.id != id }.take(6) }, key = { it.id }) { o -> TvLandscapeTile(o, s.progress(o.id), 400, 225, {}, { nav.push(TvRoute.Detail(o.id)) }) }
+                } else items((s.library(LibraryQuery(genre = t.genre)).filter { it.id != id } + s.titles().filter { it.id != id }).distinctBy { it.id }.take(8), key = { it.id }) { o -> TvLandscapeTile(o, s.progress(o.id), 400, 225, {}, { nav.push(TvRoute.Detail(o.id)) }) }
             }
         }
         HintBar()
@@ -366,7 +369,7 @@ private fun SidePanel(kind: String, t: CinemaTitle, onClose: () -> Unit) {
     var sel by remember(kind) { mutableIntStateOf(0) }
     BackHandlerPanel(onClose)
     Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
-        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(640.dp).background(Cos.Panel).border(2.dp, Cos.Line).padding(48.dp).focusGroup()) {
+        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(640.dp).background(Cos.Panel).border(2.dp, Cos.Line).padding(48.dp).testTag("tv-panel").focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
             CosText(kind.uppercase(), tvLabel(22)); Spacer(Modifier.height(24.dp))
             rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().height(88.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ sel = i; onClose() }, scale = 1.02f).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 CosText(r, tvText(30, if (sel == i) FontWeight.SemiBold else FontWeight.Normal, if (sel == i) Cos.Text else Cos.Muted), Modifier.weight(1f)); if (sel == i) CosText("✓", tvText(30, color = Cos.Accent)) } }
@@ -387,7 +390,7 @@ fun TvDialogHost(d: TvDialog) {
         TvDialog.Handoff -> Quad("HELIX CONNECT · INES’S PHONE", "Ines’s phone wants to play Perihelion here", "It will start where the phone stopped, at 1:19:22. Nothing changes on this television until you accept.", listOf("Play here", "Not now"))
     }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(1180.dp).background(Cos.Panel, RoundedCornerShape(4.dp)).border(2.dp, if (d == TvDialog.Handoff) Cos.Line else Cos.AttnLine, RoundedCornerShape(4.dp)).padding(48.dp).focusGroup()) {
+        Column(Modifier.width(1180.dp).background(Cos.Panel, RoundedCornerShape(4.dp)).border(2.dp, if (d == TvDialog.Handoff) Cos.Line else Cos.AttnLine, RoundedCornerShape(4.dp)).padding(48.dp).testTag("tv-dialog").focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
             CosText(kick, tvLabel(22, if (d == TvDialog.Handoff) Cos.Accent else Cos.Attn).copy(letterSpacing = (0.1f * 22).sp))
             CosText(title, tvText(52, FontWeight.Light), Modifier.padding(top = 14.dp))
             CosText(body, tvText(26, color = Cos.Muted), Modifier.padding(top = 14.dp))

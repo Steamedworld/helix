@@ -26,11 +26,12 @@ abstract class ShotBase {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     val outDir = File(System.getenv("SHOT_DIR") ?: "build/shots").also { it.mkdirs() }
     fun source() = DemoSource(ApplicationProvider.getApplicationContext())
-    fun shot(name: String, content: @Composable () -> Unit) {
+    fun shot(name: String, before: () -> Unit = {}, content: @Composable () -> Unit) {
         // Screens contain demonstration clocks (delay loops), so the test clock is driven by hand instead of waiting for idle.
         rule.mainClock.autoAdvance = false
         rule.setContent { CompositionLocalProvider(LocalArtSync provides true) { content() } }
         rule.mainClock.advanceTimeBy(400)
+        before(); rule.mainClock.advanceTimeBy(400)
         val v = rule.activity.findViewById<android.view.View>(android.R.id.content)
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
@@ -105,7 +106,9 @@ class Tablet11LandscapeShots : TabletStates("t11l")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h588dp-xhdpi")
 class TvShots : ShotBase() {
-    fun tv(name: String, route: TvRoute, dialog: TvDialog? = null, query: String = "") = shot(name) { TvApp(source(), TvNav(route, dialog).also { it.query = query }) }
+    fun tv(name: String, route: TvRoute, dialog: TvDialog? = null, query: String = "") = shot(name) { KeyboardInput(); TvApp(source(), TvNav(route, dialog).also { it.query = query }) }
+    @org.junit.Test fun detailFilmPerihelion() = tv("tv-11b-detail-perihelion", TvRoute.Detail("perihelion"))
+    @org.junit.Test fun screeningPerihelion() = tv("tv-14b-screening-perihelion", TvRoute.Player("perihelion"))
     @org.junit.Test fun launch() = tv("tv-00-launch", TvRoute.Launch)
     @org.junit.Test fun pairing() = tv("tv-01-pairing", TvRoute.Pair)
     @org.junit.Test fun members() = tv("tv-02-members", TvRoute.Members)
