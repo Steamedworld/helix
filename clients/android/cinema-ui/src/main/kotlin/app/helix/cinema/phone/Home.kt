@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
+import androidx.compose.ui.semantics.selected
 
 private fun whereOf(t: CinemaTitle, s: CinemaSource) = if ("home" in t.sources) "This Home" else s.homes().firstOrNull { it.id in t.sources }?.name ?: "Remote"
 
@@ -43,56 +44,91 @@ fun AmbientScreen(wide: Boolean) {
     var idx by remember { mutableIntStateOf(0) }
     val fp = feat[idx.coerceIn(0, feat.lastIndex)]; val ft = s.title(fp.titleId)!!
     val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
-    val heroH = if (wide) 460.dp else 520.dp
-    val panel = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(heroH).background(tint(ft.hue))) {
-            Stage(ft, Modifier.fillMaxSize(), cardTop = top + 52.dp, cardWidthFraction = if (panel) .34f else if (wide) .6f else 1f, cardAlign = if (panel) Alignment.CenterHorizontally else if (wide) Alignment.End else Alignment.CenterHorizontally)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Cos.Bg.copy(alpha = .6f), .2f to Color.Transparent, .3f to Color.Transparent, .62f to Cos.Bg.copy(alpha = .72f), .98f to Cos.Bg)))
-            Row(Modifier.fillMaxSize()) { Box(Modifier.weight(.3f).fillMaxHeight(.5f).clickable { idx = (idx + feat.size - 1) % feat.size }); Spacer(Modifier.weight(.4f)); Box(Modifier.weight(.3f).fillMaxHeight(.5f).clickable { idx = (idx + 1) % feat.size }) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = top + 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { feat.indices.forEach { i -> Box(Modifier.weight(1f).height(2.dp).background(if (i <= idx) Cos.Text else Color(0x4DFFFFFF))) } }
-            if (panel) Column(Modifier.align(Alignment.TopEnd).padding(top = top + 22.dp, end = 24.dp).width(330.dp).background(Color(0xB3050506)).border(1.dp, Cos.Line).padding(14.dp)) {
-                Label("Continue watching")
-                feat.forEachIndexed { i, pr ->
-                    val pt = s.title(pr.titleId) ?: return@forEachIndexed
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp).clickable { idx = i }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(2.dp)).background(tint(pt.hue)).border(if (i == idx) 1.dp else 0.dp, Cos.Accent, RoundedCornerShape(2.dp))) { ArtImage(pt.art.thumb, Modifier.fillMaxSize(), decodeWidth = 320) }
-                        Column(Modifier.weight(1f)) {
-                            CosText(pt.title, CosType.body(13, Cos.Text, FontWeight.SemiBold), maxLines = 1)
-                            CosText((pr.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${pr.minutesLeft} min left", CosType.body(11, Cos.Muted), Modifier.padding(top = 2.dp))
-                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(2.dp).background(Color(0x26FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(pr.fraction).background(Cos.Accent)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Window classes by available width, never by device model: compact < 600, medium 600-899, expanded >= 900.
+        val availW = maxWidth
+        val expanded = maxWidth >= 900.dp
+        val medium = wide && !expanded
+        val landscape = maxWidth > maxHeight
+        val heroH = when { expanded -> maxHeight * .74f; medium -> maxHeight * .56f; else -> 520.dp }
+        val titleSize = when { expanded -> 72; medium -> 60; else -> 44 }
+        val gutter = if (wide) 28.dp else 20.dp
+        val panel = expanded
+        val feats = remember(s.version()) { feat }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(heroH).background(tint(ft.hue))) {
+                Stage(ft, Modifier.fillMaxSize(), cardTop = top + 52.dp, cardWidthFraction = if (panel) .34f else if (wide) .8f else 1f, cardAlign = Alignment.CenterHorizontally)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Cos.Bg.copy(alpha = .6f), .2f to Color.Transparent, .3f to Color.Transparent, .62f to Cos.Bg.copy(alpha = .72f), .98f to Cos.Bg)))
+                Row(Modifier.fillMaxSize()) { Box(Modifier.weight(.3f).fillMaxHeight(.5f).clickable { idx = (idx + feat.size - 1) % feat.size }); Spacer(Modifier.weight(.4f)); Box(Modifier.weight(.3f).fillMaxHeight(.5f).clickable { idx = (idx + 1) % feat.size }) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = top + if (expanded) 64.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { feat.indices.forEach { i -> Box(Modifier.weight(1f).height(2.dp).background(if (i <= idx) Cos.Text else Color(0x4DFFFFFF))) } }
+                if (expanded) AmbientTopNav(nav, Modifier.align(Alignment.TopStart).padding(top = top + 12.dp, start = gutter))
+                if (panel) Column(Modifier.align(Alignment.TopEnd).padding(top = top + 92.dp, end = gutter).width(360.dp).background(Color(0xB3050506)).border(1.dp, Cos.Line).padding(14.dp)) {
+                    Label("Continue watching")
+                    feats.forEachIndexed { i, pr ->
+                        val pt = s.title(pr.titleId) ?: return@forEachIndexed
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp).clickable { idx = i }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(116.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(2.dp)).background(tint(pt.hue)).border(if (i == idx) 1.dp else 0.dp, Cos.Accent, RoundedCornerShape(2.dp))) { ArtImage(pt.art.thumb, Modifier.fillMaxSize(), decodeWidth = 320) }
+                            Column(Modifier.weight(1f)) {
+                                CosText(pt.title, CosType.body(14, Cos.Text, FontWeight.SemiBold), maxLines = 1)
+                                CosText((pr.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${pr.minutesLeft} min left", CosType.body(12, Cos.Muted), Modifier.padding(top = 2.dp))
+                                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(2.dp).background(Color(0x26FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(pr.fraction).background(Cos.Accent)) }
+                            }
+                        }
+                    }
+                }
+                Column(Modifier.align(Alignment.BottomStart).padding(horizontal = gutter).padding(bottom = if (wide) 28.dp else 18.dp)) {
+                    CosText(if (fp.fraction > 0) "CONTINUE WATCHING" else "TONIGHT", CosType.label.copy(fontSize = 11.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
+                    CosText(ft.title, CosType.display(titleSize), Modifier.padding(vertical = 10.dp))
+                    CosText("${ft.year} · ${ft.genre} · ${runLabel(ft.runtimeMin)}".let { if (ft.kind == TitleKind.Series) "${ft.year} · ${ft.genre} · ${ft.seasons.sumOf { it.size }} episodes" else it }, CosType.body(if (wide) 15 else 13, Cos.Muted))
+                    if (fp.fraction > 0f) Box(Modifier.padding(top = 16.dp).then(if (wide) Modifier.widthIn(max = 420.dp) else Modifier)) { Thread(fp.fraction, fp.state, secondFraction = fp.secondFraction, minutesLeft = fp.minutesLeft) }
+                    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Key(if (fp.fraction > 0f) "Resume · ${fp.minutesLeft} min left" else "Play", { nav.push(PhoneRoute.Player(ft.id)) }, if (wide) Modifier.width(260.dp) else Modifier.weight(1f), KeyVariant.Primary, 52.dp, icon = { Glyph(Icons.Filled.PlayArrow, 20.dp, Cos.OnAccent) }, textSize = 15)
+                        if (wide) Key("Details", { nav.push(PhoneRoute.Detail(ft.id)) }, Modifier.width(120.dp), KeyVariant.Default, 52.dp, textSize = 15)
+                        else SquareKey(Icons.Outlined.Info, "Details") { nav.push(PhoneRoute.Detail(ft.id)) }
+                        val inList = ft.id in s.watchlist()
+                        if (!wide) SquareKey(if (inList) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Watchlist") { s.toggleWatchlist(ft.id) }
+                        else SquareKey(if (inList) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Watchlist") { s.toggleWatchlist(ft.id) }
+                    }
+                }
+            }
+            s.lanes().filter { !(panel && it.id == "continue") }.forEach { lane ->
+                val ids = lane.titleIds
+                val land = lane.id == "continue" || lane.id == "programme" || lane.id == "recent"
+                val poster = wide && (lane.id == "foryou")
+                Column(Modifier.padding(top = 22.dp)) {
+                    SectionLabel(lane.label, Modifier.padding(start = if (wide) 8.dp else 0.dp, bottom = 10.dp), count = "%02d".format(ids.size))
+                    if (medium && lane.id == "continue") {
+                        // Compact two-up arrangement: two landscape cards fill the row.
+                        val w = (availW - gutter * 2 - 12.dp) / 2
+                        Row(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ids.mapNotNull { s.title(it) }.take(2).forEach { t -> LandscapeTile(t, w, s.progress(t.id), t.id in onDevice, { nav.push(PhoneRoute.Detail(t.id)) }) }
+                        }
+                    } else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(if (wide) 14.dp else 10.dp)) {
+                        ids.mapNotNull { s.title(it) }.forEach { t ->
+                            if (lane.id == "collections") LandscapeTile(t, 200.dp, null, false, { nav.top(PhoneRoute.Library("collections")) }, caption = s.collections().firstOrNull { it.titleIds.firstOrNull() == t.id }?.title)
+                            else if (poster) PosterTile(t, s.progress(t.id), t.id in onDevice, { nav.push(PhoneRoute.Detail(t.id)) }, Modifier.width(if (expanded) 170.dp else 150.dp))
+                            else LandscapeTile(t, if (land) (if (wide) 240.dp else 190.dp) else 150.dp, s.progress(t.id), t.id in onDevice, { nav.push(PhoneRoute.Detail(t.id)) })
                         }
                     }
                 }
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp).padding(bottom = 18.dp)) {
-                CosText(if (fp.fraction > 0) "CONTINUE WATCHING" else "TONIGHT", CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
-                CosText(ft.title, CosType.display(44), Modifier.padding(vertical = 10.dp))
-                CosText("${ft.year} · ${ft.genre} · ${runLabel(ft.runtimeMin)}".let { if (ft.kind == TitleKind.Series) "${ft.year} · ${ft.genre} · ${ft.seasons.sumOf { it.size }} episodes" else it }, CosType.body(13, Cos.Muted))
-                if (fp.fraction > 0f) Thread(fp.fraction, fp.state, Modifier.padding(top = 14.dp), secondFraction = fp.secondFraction, minutesLeft = fp.minutesLeft)
-                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Key(if (fp.fraction > 0f) "Resume · ${fp.minutesLeft} min left" else "Play", { nav.push(PhoneRoute.Player(ft.id)) }, if (wide) Modifier.width(240.dp) else Modifier.weight(1f), KeyVariant.Primary, 52.dp, icon = { Glyph(Icons.Filled.PlayArrow, 20.dp, Cos.OnAccent) }, textSize = 15)
-                    if (wide) Key("Details", { nav.push(PhoneRoute.Detail(ft.id)) }, Modifier.width(120.dp), KeyVariant.Default, 52.dp, textSize = 15)
-                    else SquareKey(Icons.Outlined.Info, "Details") { nav.push(PhoneRoute.Detail(ft.id)) }
-                    val inList = ft.id in s.watchlist()
-                    SquareKey(if (inList) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Watchlist") { s.toggleWatchlist(ft.id) }
-                }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+/** Ambient-only top navigation for expanded windows: keeps the hero immersive while navigation stays reachable. */
+@Composable
+private fun AmbientTopNav(nav: PhoneNav, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ThreadMark(.5f, Modifier.padding(end = 14.dp))
+        navTabs().forEach { (key, label, icon, route) ->
+            val on = key == "home"
+            Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Tab) { nav.top(route) }.semantics { selected = on }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Glyph(icon, 20.dp, if (on) Cos.Text else Cos.Muted)
+                CosText(label, CosType.label.copy(fontSize = 11.sp, letterSpacing = .8.sp, color = if (on) Cos.Text else Cos.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold))
             }
         }
-        s.lanes().filter { !(panel && it.id == "continue") }.forEach { lane ->
-            val ids = lane.titleIds.takeIf { lane.id != "continue" } ?: lane.titleIds
-            val land = lane.id == "continue" || lane.id == "programme" || lane.id == "recent"
-            Column(Modifier.padding(top = 22.dp)) {
-                SectionLabel(lane.label, Modifier.padding(bottom = 10.dp), count = "%02d".format(ids.size))
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ids.mapNotNull { s.title(it) }.forEach { t ->
-                        if (lane.id == "collections") LandscapeTile(t, 200.dp, null, false, { nav.top(PhoneRoute.Library("collections")) }, caption = s.collections().firstOrNull { it.titleIds.firstOrNull() == t.id }?.title)
-                        else LandscapeTile(t, if (land) 190.dp else 150.dp, s.progress(t.id), t.id in onDevice, { nav.push(PhoneRoute.Detail(t.id)) })
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(28.dp))
     }
 }
 

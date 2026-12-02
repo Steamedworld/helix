@@ -72,13 +72,15 @@ private val TABS = listOf(
     Tab("library", "LIBRARY", Icons.Outlined.LibraryBooks, PhoneRoute.Library()), Tab("offline", "OFFLINE", Icons.Outlined.FileDownload, PhoneRoute.Downloads()),
     Tab("you", "YOU", Icons.Outlined.PersonOutline, PhoneRoute.You),
 )
+internal fun navTabs() = TABS.map { listOf(it.key, it.label, it.icon, it.route) }.map { Quad(it[0] as String, it[1] as String, it[2] as ImageVector, it[3] as PhoneRoute) }
+internal data class Quad(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
 private fun tabOf(r: PhoneRoute) = when (r) {
     is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore -> "explore"; is PhoneRoute.Library -> "library"
     is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes -> "you"; else -> null
 }
 
 /**
- * Phone and tablet shell. Adaptive: bottom bar below 600dp, 80dp navigation rail from 600dp.
+ * Phone and tablet shell. Adaptive by window width: bottom bar below 900dp (compact and medium); 80dp rail from 900dp (expanded) except on the immersive Ambient screen, which carries its own top navigation. Owner-directed change from the earlier 600dp rail breakpoint.
  * [statusBarOverride] lets screenshot tests stand in for the system status bar inset.
  */
 @Composable
@@ -90,15 +92,16 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
     CompositionLocalProvider(LocalSource provides source, LocalNav provides nav, LocalTopInset provides topInset) {
         BoxWithConstraints(modifier.fillMaxSize().background(Cos.Bg)) {
             val wide = maxWidth >= 600.dp
+            val expanded = maxWidth >= 900.dp
             val r = nav.current
             val tab = tabOf(r)
             val chrome = tab != null
             Row(Modifier.fillMaxSize()) {
-                if (chrome && wide) NavRail(tab!!, nav, topInset)
+                if (chrome && expanded && r !is PhoneRoute.Ambient) NavRail(tab!!, nav, topInset)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { Route(r, wide, tick) { tick++ } }
-                        if (chrome && !wide) BottomBar(tab!!, nav)
+                        if (chrome && !expanded) BottomBar(tab!!, nav)
                     }
                     if (!nav.online && r !is PhoneRoute.Player) Unit
                 }

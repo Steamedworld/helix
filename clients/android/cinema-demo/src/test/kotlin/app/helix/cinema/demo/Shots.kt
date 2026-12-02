@@ -75,31 +75,30 @@ class PhoneLandscapeShots : ShotBase() {
     @org.junit.Test fun menu() = phone("ph-18c-menu", PhoneRoute.Player("nightbus", ui = true, sheet = "subs"))
 }
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w800dp-h1280dp-xhdpi")
-class TabletPortraitShots : ShotBase() {
-    @org.junit.Test fun ambient() = phone("tp-04-ambient", PhoneRoute.Ambient)
-    @org.junit.Test fun library() = phone("tp-07-library", PhoneRoute.Library())
-    @org.junit.Test fun detail() = phone("tp-09-detail", PhoneRoute.Detail("harbour"))
-    @org.junit.Test fun downloads() = phone("tp-13-downloads", PhoneRoute.Downloads())
-    @org.junit.Test fun settings() = phone("tp-17-settings", PhoneRoute.Settings)
-    @org.junit.Test fun connect() = phone("tp-20-connect", PhoneRoute.Devices)
-    @org.junit.Test fun trusted() = phone("tp-21-trusted-homes", PhoneRoute.TrustedHomes)
+/** Shared tablet states. Each window class below renders independently at its own size, never reusing another class's image. */
+abstract class TabletStates(private val px: String) : ShotBase() {
+    @org.junit.Test fun ambient() = phone("$px-04-ambient", PhoneRoute.Ambient)
+    @org.junit.Test fun explore() = phone("$px-05-explore", PhoneRoute.Explore())
+    @org.junit.Test fun library() = phone("$px-07-library", PhoneRoute.Library())
+    @org.junit.Test fun detail() = phone("$px-09-detail", PhoneRoute.Detail("harbour"))
+    @org.junit.Test fun downloads() = phone("$px-13-downloads", PhoneRoute.Downloads())
+    @org.junit.Test fun you() = phone("$px-16-you", PhoneRoute.You)
+    @org.junit.Test fun settings() = phone("$px-17-settings", PhoneRoute.Settings)
+    @org.junit.Test fun devicesScreen() = phone("$px-20-connect", PhoneRoute.Devices)
+    @org.junit.Test fun trustedHomes() = phone("$px-21-trusted-homes", PhoneRoute.TrustedHomes)
 }
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
-class TabletLandscapeShots : ShotBase() {
-    @org.junit.Test fun ambient() = phone("tl-04-ambient", PhoneRoute.Ambient)
-    @org.junit.Test fun library() = phone("tl-07-library", PhoneRoute.Library())
-    @org.junit.Test fun explore() = phone("tl-05-explore", PhoneRoute.Explore())
-    @org.junit.Test fun detail() = phone("tl-09-detail", PhoneRoute.Detail("harbour"))
-    @org.junit.Test fun downloads() = phone("tl-13-downloads", PhoneRoute.Downloads())
-    @org.junit.Test fun you() = phone("tl-16-you", PhoneRoute.You)
-    @org.junit.Test fun trusted() = phone("tl-21-trusted-homes", PhoneRoute.TrustedHomes)
-}
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w600dp-h960dp-xhdpi")
+class Fire8PortraitShots : TabletStates("f8p")
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w960dp-h600dp-xhdpi")
+class Fire8LandscapeShots : TabletStates("f8l")
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w834dp-h1194dp-xhdpi")
+class Tablet11PortraitShots : TabletStates("t11p")
+
+@RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w1194dp-h834dp-xhdpi")
+class Tablet11LandscapeShots : TabletStates("t11l")
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
