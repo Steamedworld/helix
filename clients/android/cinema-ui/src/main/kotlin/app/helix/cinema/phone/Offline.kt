@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
 
 @Composable
-private fun SmallKey(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) =
+internal fun SmallKey(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) =
     Box(Modifier.size(44.dp).background(Cos.Fill, RoundedCornerShape(2.dp)).border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).semantics { contentDescription = desc }.clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Glyph(icon, 18.dp) }
 
 @Composable

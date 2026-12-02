@@ -80,6 +80,7 @@ abstract class TabletStates(private val px: String) : ShotBase() {
     @org.junit.Test fun ambient() = phone("$px-04-ambient", PhoneRoute.Ambient)
     @org.junit.Test fun explore() = phone("$px-05-explore", PhoneRoute.Explore())
     @org.junit.Test fun library() = phone("$px-07-library", PhoneRoute.Library())
+    @org.junit.Test fun inspector() = phone("$px-08-inspector-harbour", PhoneRoute.Library("series", "harbour"))
     @org.junit.Test fun detail() = phone("$px-09-detail", PhoneRoute.Detail("harbour"))
     @org.junit.Test fun downloads() = phone("$px-13-downloads", PhoneRoute.Downloads())
     @org.junit.Test fun you() = phone("$px-16-you", PhoneRoute.You)

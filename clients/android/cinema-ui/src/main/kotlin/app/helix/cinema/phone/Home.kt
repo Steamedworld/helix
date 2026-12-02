@@ -215,12 +215,15 @@ fun CollageCells(c: CinemaCollection, modifier: Modifier, cols: Int) {
 }
 
 @Composable
-fun LibraryScreen(tab0: String, wide: Boolean) {
+fun LibraryScreen(tab0: String, wide: Boolean, select: String? = null) {
     val s = LocalSource.current; val nav = LocalNav.current
     var tab by remember(tab0) { mutableStateOf(tab0) }
     var openColl by remember { mutableStateOf<String?>(null) }
-    var sel by remember { mutableStateOf<String?>(null) }
-    val split = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+    var sel by remember(select) { mutableStateOf(select) }
+    // Window classes: docked Inspector from 900dp (expanded), side sheet 600-899dp (medium), full-screen detail below (compact).
+    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val split = widthDp >= 900
+    val sheet = widthDp in 600..899
     val tabs = listOf("all" to "All", "films" to "Films", "series" to "Series", "collections" to "Collections", "watchlist" to "Watchlist", "history" to "History")
     val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
     val items = remember(tab, openColl, s.version()) {
@@ -270,7 +273,7 @@ fun LibraryScreen(tab0: String, wide: Boolean) {
                 } else {
                     val cols = if (split) 4 else if (wide) 5 else 3
                     LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 16.dp, 20.dp, 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(items, key = { it.id }) { t -> PosterTile(t, s.progress(t.id), t.id in onDevice, { if (split) sel = t.id else nav.push(PhoneRoute.Detail(t.id)) }) }
+                        items(items, key = { it.id }) { t -> PosterTile(t, s.progress(t.id), t.id in onDevice, { if (split || sheet) sel = t.id else nav.push(PhoneRoute.Detail(t.id)) }) }
                     }
                 }
             }
@@ -281,28 +284,69 @@ fun LibraryScreen(tab0: String, wide: Boolean) {
                     c.titleIds.mapNotNull { s.title(it) }.chunked(3).forEach { row -> Row(Modifier.padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> PosterTile(t, s.progress(t.id), t.id in onDevice, { nav.push(PhoneRoute.Detail(t.id)) }, Modifier.weight(1f)) }; repeat(3 - row.size) { Spacer(Modifier.weight(1f)) } } }
                 }
             } }
+            if (sheet && sel != null && tab != "collections" && tab != "history") Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color(0x99050506)).clickable { sel = null })
+                LibraryInspector(s.title(sel!!), onDevice, onClose = { sel = null })
+            }
         }
         if (split && tab != "collections" && tab != "history") LibraryInspector(sel?.let { s.title(it) } ?: items.firstOrNull(), onDevice)
         }
     }
 }
 
-/** Docked Inspector for tablets in landscape: the selection stays in the Library while you decide. */
+/**
+ * Inspector (372dp): docked at 900dp and wider, a side sheet at 600-899dp. For a series it carries the episode list with
+ * watched and in-progress states, the resume action and where the title streams from.
+ */
 @Composable
-private fun LibraryInspector(t: CinemaTitle?, onDevice: Set<String>) {
+private fun LibraryInspector(t: CinemaTitle?, onDevice: Set<String>, onClose: (() -> Unit)? = null) {
     val s = LocalSource.current; val nav = LocalNav.current
     if (t == null) return
     val p = s.progress(t.id)
-    Column(Modifier.width(340.dp).fillMaxHeight().background(Cos.Inspector).drawBehind { drawRect(Cos.Line, Offset.Zero, Size(1.dp.toPx(), size.height)) }.verticalScroll(rememberScrollState()).padding(20.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(3.dp)).background(tint(t.hue))) { ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 640) }
-        CosText((if (t.kind == TitleKind.Series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent), Modifier.padding(top = 16.dp))
-        CosText(t.title, CosType.title(30), Modifier.padding(top = 6.dp, bottom = 8.dp))
-        CosText("${t.year} · ${if (t.kind == TitleKind.Series) "${t.seasons.sumOf { it.size }} episodes" else runLabel(t.runtimeMin)} · ${t.quality}", CosType.body(13, Cos.Muted))
-        if (p != null && p.fraction > 0f && p.state != ThreadState.Watched) Thread(p.fraction, p.state, Modifier.padding(top = 14.dp), secondFraction = p.secondFraction, minutesLeft = p.minutesLeft)
-        Key(if (p != null && p.fraction in .001f..0.999f) "Resume · ${p.minutesLeft} min left" else "Play", { nav.push(PhoneRoute.Player(t.id)) }, Modifier.fillMaxWidth().padding(top = 16.dp), KeyVariant.Primary, 48.dp, icon = { Glyph(Icons.Filled.PlayArrow, 18.dp, Cos.OnAccent) })
-        Key("Details", { nav.push(PhoneRoute.Detail(t.id)) }, Modifier.fillMaxWidth().padding(top = 8.dp), height = 48.dp)
-        CosText(t.synopsis, CosType.body(14), Modifier.padding(top = 16.dp))
-        CosText(if (t.id in onDevice) "On this device" else "Streams from " + (if ("home" in t.sources) "This Home" else "a Trusted Home"), CosType.body(12, Cos.Muted), Modifier.padding(top = 12.dp))
+    val series = t.kind == TitleKind.Series
+    val inList = t.id in s.watchlist()
+    Column(Modifier.width(372.dp).fillMaxHeight().background(Cos.Inspector).drawBehind { drawRect(Cos.Line, Offset.Zero, Size(1.dp.toPx(), size.height)) }.verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(tint(t.hue))) {
+            ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 800)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .55f to Color.Transparent, 1f to Cos.Inspector)))
+            if (onClose != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(44.dp).background(Color(0x99050506), RoundedCornerShape(2.dp)).clickable(role = Role.Button, onClickLabel = "Close inspector", onClick = onClose), contentAlignment = Alignment.Center) { Glyph(Icons.Outlined.Close, 20.dp) }
+        }
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
+            CosText(t.title, CosType.title(30), Modifier.padding(top = 6.dp, bottom = 6.dp))
+            CosText("${t.year} · " + (if (series) "${t.seasons.size} season${if (t.seasons.size == 1) "" else "s"} · ${t.seasons.sumOf { it.size }} episodes" else runLabel(t.runtimeMin)) + " · ${t.quality}", CosType.body(13, Cos.Muted))
+            if (p != null && p.fraction > 0f && p.state != ThreadState.Watched) Thread(p.fraction, p.state, Modifier.padding(top = 14.dp), secondFraction = p.secondFraction, minutesLeft = p.minutesLeft)
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val label = if (p != null && p.fraction in .001f..0.999f) "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left" else "Play"
+                Key(label, { nav.push(PhoneRoute.Player(t.id)) }, Modifier.weight(1f), KeyVariant.Primary, 48.dp, icon = { Glyph(Icons.Filled.PlayArrow, 18.dp, Cos.OnAccent) }, textSize = 14)
+                SmallKey(if (inList) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Watchlist") { s.toggleWatchlist(t.id) }
+            }
+            Key("Details", { nav.push(PhoneRoute.Detail(t.id)) }, Modifier.fillMaxWidth().padding(top = 8.dp), height = 44.dp)
+            CosText(t.synopsis, CosType.body(14), Modifier.padding(top = 16.dp))
+            if (series) {
+                Label("Episodes", Modifier.padding(top = 20.dp, bottom = 6.dp)); HRule()
+                t.seasons.firstOrNull()?.forEach { e ->
+                    val cur = p?.episode == (e.season to e.number)
+                    val watched = p?.episode?.let { ep -> e.season < ep.first || (e.season == ep.first && e.number < ep.second) } == true
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { nav.push(PhoneRoute.Player(t.id)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CosText("%02d".format(e.number), CosType.mono.copy(color = Cos.Muted))
+                        CosText(e.title, CosType.body(13, if (cur) Cos.Text else if (watched) Cos.Muted else Cos.Text, if (cur) FontWeight.SemiBold else FontWeight.Normal), Modifier.weight(1f), maxLines = 1)
+                        CosText(if (watched) "Watched" else if (cur) "${p?.minutesLeft} min left" else "${e.runtimeMin} min", CosType.body(11, if (cur) Cos.Accent else Cos.Muted, FontWeight.Medium))
+                    }
+                    HRule()
+                }
+            }
+            Label("Editions and sources", Modifier.padding(top = 20.dp, bottom = 6.dp)); HRule()
+            val ed = t.editions.firstOrNull()
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                CosText(ed?.name ?: "Only edition", CosType.body(13, Cos.Text, FontWeight.SemiBold)); CosText(ed?.spec ?: t.quality, CosType.body(11, Cos.Muted, FontWeight.Medium))
+            }
+            HRule()
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).background(if (t.id in onDevice) Cos.Ok else Cos.Remote, androidx.compose.foundation.shape.CircleShape))
+                CosText(if (t.id in onDevice) "On this device" else if ("home" in t.sources) "This Home" else s.homes().firstOrNull { it.id in t.sources }?.name ?: "A Trusted Home", CosType.body(13, Cos.Text), Modifier.weight(1f))
+                CosText(if ("home" in t.sources || t.id in onDevice) "Can play" else "Streams · no downloads", CosType.body(11, Cos.Muted, FontWeight.Medium))
+            }
+        }
     }
 }
-
