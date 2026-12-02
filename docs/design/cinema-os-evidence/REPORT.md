@@ -1,31 +1,34 @@
-# Wave VII — Cinema OS: owner review pack (frontend only, round 2)
+# Wave VII — Cinema OS: final frontend refinement pack (round 3)
 
-Branch `design/helix-cinema-os` on the Helix repository. Wave VI baseline a954ae9c untouched. No backend integration, no master merge, no deploy.
+Branch `design/helix-cinema-os`. Wave VI baseline a954ae9c untouched. No backend integration, no master merge, no deploy. Production NO_GO.
+Code revision for the APKs: see the revision in the APK file names; later commits are documentation and evidence only.
 
-## What changed this round
-1. **Preserved**: branch pushed (no force); clean-clone check: web build identical to the review build, both debug APKs build.
-2. **Gallery**: `gallery/index.html` has 36 matched prototype-versus-implementation pairs matched by screen state and viewport class (desktop 18 states incl. Inspector, Film, Series, Screening, Recovery, Control; phone; tablet; television). Deviations are written under each pair.
-3. **Tablet**: Ambient now has the Continue watching panel and fixed-width Resume and Details keys; You shows Connect and Settings beside the list (at 840 dp and wider).
-4. **Reusability**: `PRODUCTION_REUSE.md`. The review overlay moved out of the reusable `:cinema-ui` module into `:cinema-demo`.
-5. **Fire tablet safety**: debug APKs now use `app.helix.mobile.cinema` and `app.helix.tv.cinema` with the label "Helix Cinema OS (demo)". They coexist with the qualified `app.helix.mobile` / `app.helix.tv`; the production launcher is not exposed by these builds.
+## Refinements (one commit each)
+1. **Tablet**: window class from available width (compact <600, medium 600–899, expanded ≥900), never a device model. Rail removed below 900 dp (bottom navigation); Ambient uses its own top navigation. Portrait: two-up Continue Watching, larger artwork, portrait "For You" cards. Landscape: immersive hero, contextual Continue Watching panel, proportionate title and Thread. Independent renders: Fire 8 portrait, Fire 8 landscape, 11-inch portrait, 11-inch landscape (`gallery#t-f8p`, `t-f8l`, `t-11p`, `t-11l`).
+2. **Tablet Inspector** (Harbour Line): docked 372 dp (expanded), side sheet (medium), full-screen detail (compact). Series info, season and episode list, watched and in-progress states, Resume, Details, Watchlist, editions and sources.
+3. **TV**: ten-foot UI kept. Initial focus on Home, per-row focus memory, focus restoration, dialog and panel focus containment, search keyboard navigation, player transport focus, back navigation. Eight deterministic D-pad tests (key-driven, Robolectric JVM) all pass; focus rings in the TV renders come from real focus, not a drawn outline. Matched pairs: Perihelion film detail, Harbour Line series, Perihelion Screening (same title, position, full-bleed artwork).
+4. **Offline**: nine Downloads scenarios with matched demo data: Home unreachable, waiting for preparation, preparing on Home, downloading, paused, available offline, lease approaching expiration, failed, progress conflict. Offline warning stays prominent. No download manager is connected.
+5. **Desktop (minor)**: Library toolbar no longer wraps awkwardly with the Inspector docked; series and season counts corrected; episode watched, in-progress and runtime shown.
+6. **Seams**: `CinemaServices` presentation interface (web `services.tsx`, Android `Services.kt`), inert by default; demo timing adapters (`demo/demoServices.ts`, `DemoServices`) mounted only by the demo entry and debug launchers. `CinemaSource` unchanged. `PRODUCTION_REUSE.md` updated. Media3, MediaVault, authentication, federation, download workers and progress sync untouched.
 
-## How to look (no backend)
-See `LAUNCH.md`. Desktop: static bundle `helix-cinema-web-review-build.tgz` or `VITE_CINEMA_DEMO=1 npx vite --port 5199` then `/cinema`. Private Artifact: https://claude.ai/artifact/KP7vsARybppeptXjcmHZfZ. The server holds the 98 files; I could not open the hosted page, so rendering there is unverified.
+## Verification
+- Web: type check clean; cinema tests 5/5.
+- Android JVM (Robolectric): all `:cinema-demo` tests pass (screenshots plus 8 focus tests).
+- Both debug APKs rebuilt from the final code revision; application ids `app.helix.mobile.cinema` and `app.helix.tv.cinema`, label "Helix Cinema OS (demo)"; checksums in `SHA256SUMS`.
 
-## Open deviations that remain (also in the gallery)
-- Tablet portrait: prototype has no side rail and a two-up Continue row; impl uses an 80 dp rail.
-- Tablet Inspector: prototype docks a series in a narrow panel; impl docks a film in a wider panel.
-- TV: renders show no focus rings (focus is not driven in the JVM render); TV film detail and Screening show different titles than the prototype pair.
-- Blur and atmospheric lighting are not rendered in native renders (JVM). Native animation is not shown in stills.
+## Remaining visual deviations
+- Blur and atmospheric lighting are not rendered in Robolectric stills; native motion not shown in stills.
+- No prototype state exists for 11-inch portrait, tablet Inspector at compact and medium widths, or per-scenario Downloads; those are shown implementation-only (the available prototype Downloads state is used where one applies).
+- TV: hint bar overlaps the last row at bottom right on film detail (cosmetic, open).
 - Material icon vectors replace Phosphor on Android. Provisional artwork is a framed card, never full-bleed, by design.
-- No separate 11-inch tablet render yet.
+- Hosted artifact page rendering not verified from here; the static bundle is.
 
 ## Evidence classes
-- **Runtime evidence on a device: NOT_RUN.** No device is reachable from this environment. The Fire KFRASWI install, focus behaviour, TalkBack, blur and animation are unverified. Install steps are in `LAUNCH.md` (install only the `.cinema` packages with `adb install -r`; no uninstall, no data clearing, no log clearing, no Orbified).
-- **Renders**: Chromium (desktop) and Robolectric JVM (Android) in `screens/`; these are not device screenshots.
+- **Device runtime evidence**: see the Fire section below once recorded; TV runtime NOT_RUN (no hardware).
+- **Renders**: Chromium (desktop) and Robolectric JVM (Android): not device screenshots.
 
-## Deferred by owner direction
-Native Helix Control and TV administrative functions. Google Cast BLOCKED, DLNA deferred.
+## Fire KFRASWI physical qualification
+PENDING owner access to the workstation. Install only `app.helix.mobile.cinema` with `adb install -r`; no uninstall, no data or log clearing; Orbified and unrelated apps untouched.
 
 ## Next
-STOP. Explicit owner approval of the visual experience is required before any integration.
+STOP for final owner approval. A separately authorized integration campaign follows.
