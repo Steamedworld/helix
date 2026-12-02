@@ -24,7 +24,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun LaunchScreen() {
     val nav = LocalNav.current
-    LaunchedEffect(Unit) { delay(1700); if (nav.current is PhoneRoute.Launch) nav.top(PhoneRoute.Connect) }
+    val svc = LocalCinemaServices.current
+    LaunchedEffect(Unit) { svc.launchDwell(); if (nav.current is PhoneRoute.Launch) nav.top(PhoneRoute.Connect) }
     Column(Modifier.fillMaxSize().background(Cos.Bg).clickable { nav.top(PhoneRoute.Connect) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterVertically)) {
         ThreadMark(2f)
         Wordmark(20)

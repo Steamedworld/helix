@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Info, TelevisionSimple, DeviceMobile, DeviceTablet, Desktop, Broadcast, ShareNetwork, Pause, Play } from '@phosphor-icons/react'
 import { tint, useCinema, useSource, useStage } from '../CinemaContext'
+import { useServices } from '../services'
 import { Key } from '../components/Key'
 import { Thread } from '../components/Thread'
 import { Dialog } from '../components/Overlay'
@@ -71,10 +72,10 @@ export function ConnectDevices() {
   const s = useSource(); const nav = useNavigate(); useStage(undefined)
   const [stage, setStage] = useState<'idle' | 'pending' | 'active' | 'lost'>('idle')
   const [target, setTarget] = useState(''); const [pos, setPos] = useState(1752); const [playing, setPlaying] = useState(true)
-  const tm = useRef<number>()
-  useEffect(() => { if (stage !== 'active' || !playing) return; const i = setInterval(() => setPos((p) => p + 1), 1000); return () => clearInterval(i) }, [stage, playing])
+  const svc = useServices(); const cancelGo = useRef<() => void>(() => {})
+  useEffect(() => { if (stage !== 'active' || !playing) return; return svc.every('connectClock', () => setPos((p) => p + 1)) }, [stage, playing, svc])
   const tvs = s.devices().filter((d) => d.kind === 'Android TV')
-  const go = (d: string) => { setTarget(d); setStage('pending'); window.clearTimeout(tm.current); tm.current = window.setTimeout(() => setStage('active'), 2600) }
+  const go = (d: string) => { setTarget(d); setStage('pending'); cancelGo.current(); cancelGo.current = svc.after('connectHandshake', () => setStage('active')) }
   const name = tvs.find((d) => d.id === target)?.name
   const fmt = (x: number) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`
   const copy = { idle: ['READY', 'Nothing is being sent', 'Choose a receiver to move what you’re watching to it. Your place goes with it.'], pending: ['WAITING FOR THE TELEVISION', `Asking ${name}…`, 'The television shows a confirmation on screen. Nothing starts until someone accepts it there.'], active: ['PLAYING ON ' + (name ?? '').toUpperCase(), `Controlling ${name}`, 'The television plays with its own sign-in. This browser only sends controls.'], lost: ['CONNECTION LOST', 'Lost contact with the television', 'It may keep playing. Your place is kept.'] }[stage]
@@ -99,7 +100,7 @@ export function ConnectDevices() {
           {(stage === 'active' || stage === 'lost') && <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 18, font: '500 12px var(--mono)' }}><span>{fmt(pos)}</span><div style={{ flex: 1 }}><Thread fraction={pos / 7680} label=" " /></div><span className="muted">−{fmt(7680 - pos)}</span></div>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
             {stage === 'active' && <><Key aria-label="Back 10 seconds" style={{ font: '500 13px var(--mono)' }} onClick={() => setPos(pos - 10)}>−10</Key><Key variant="primary" style={{ width: 64 }} aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>{playing ? <Pause weight="fill" aria-hidden /> : <Play weight="fill" aria-hidden />}</Key><Key aria-label="Forward 10 seconds" style={{ font: '500 13px var(--mono)' }} onClick={() => setPos(pos + 10)}>+10</Key></>}
-            {(stage === 'pending' || stage === 'active' || stage === 'lost') && <Key onClick={() => { setStage('idle'); window.clearTimeout(tm.current) }}>{stage === 'pending' ? 'Cancel' : 'Return to this device'}</Key>}
+            {(stage === 'pending' || stage === 'active' || stage === 'lost') && <Key onClick={() => { setStage('idle'); cancelGo.current() }}>{stage === 'pending' ? 'Cancel' : 'Return to this device'}</Key>}
             {stage === 'active' && <Key variant="text" style={{ border: '1px dashed var(--c-line)', font: '500 11px var(--font)' }} onClick={() => setStage('lost')}>DEMO · LOSE CONNECTION</Key>}
             {stage === 'lost' && <Key onClick={() => setStage('active')}>Keep waiting</Key>}
           </div>

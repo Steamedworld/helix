@@ -45,8 +45,9 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
     var sheet by remember { mutableStateOf(r.sheet) }
     val landscape = LocalLandscapeRequest.current
     DisposableEffect(Unit) { landscape(true); onDispose { landscape(false) } }
-    LaunchedEffect(playing, fail) { while (playing && !fail && pos < total) { delay(1000); pos++ } }
-    LaunchedEffect(ui, playing, sheet) { if (ui && playing && sheet == null) { delay(3500); ui = false } }
+    val svc = LocalCinemaServices.current
+    LaunchedEffect(playing, fail) { while (playing && !fail && pos < total) { svc.playbackTick(); pos++ } }
+    LaunchedEffect(ui, playing, sheet) { if (ui && playing && sheet == null) { svc.controlsIdle(); ui = false } }
     val frac = pos.toFloat() / total
     Box(Modifier.fillMaxSize().background(tint(t.hue)).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { ui = !ui }) {
         Stage(t, Modifier.fillMaxSize(), cardTop = 70.dp, cardWidthFraction = .5f)
@@ -122,8 +123,9 @@ fun RemoteScreen(r: PhoneRoute.Remote, wide: Boolean) {
     var playing by remember { mutableStateOf(true) }
     val total = t.runtimeMin * 60
     var pos by remember { mutableIntStateOf(((s.progress(t.id)?.fraction ?: 0f) * total).toInt()) }
-    LaunchedEffect(phase) { if (phase == "connecting") { delay(1400); phase = "live" } }
-    LaunchedEffect(phase, playing) { while (phase == "live" && playing) { delay(1000); pos++ } }
+    val svc = LocalCinemaServices.current
+    LaunchedEffect(phase) { if (phase == "connecting") { svc.connectHandshake(); phase = "live" } }
+    LaunchedEffect(phase, playing) { while (phase == "live" && playing) { svc.playbackTick(); pos++ } }
     val kc = when (phase) { "lost" -> Cos.Attn; else -> Cos.Accent }
     Box(Modifier.fillMaxSize().background(tint(t.hue))) {
         Stage(t, Modifier.fillMaxSize(), dim = .35f, cardTop = LocalTopInset.current + 56.dp, cardWidthFraction = 1f)

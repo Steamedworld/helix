@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CaretLeft, Play, Pause, SkipForward, SpeakerHigh, Subtitles, Sliders, Stack, Screencast, ArrowsOut } from '@phosphor-icons/react'
 import { useCinema, useSource, useStage, whereOf } from '../CinemaContext'
+import { useServices } from '../services'
 import { Key } from '../components/Key'
 import { Menu } from '../components/Overlay'
 
@@ -27,11 +28,11 @@ export function Screening() {
   const [fail, setFail] = useState(false)
   const [aud, setAud] = useState('a0'); const [sub, setSub] = useState('off'); const [qual, setQual] = useState('auto'); const [src, setSrc] = useState(0)
   const [toastText, setToastText] = useState('')
-  const idle = useRef<number>()
+  const svc = useServices(); const cancelIdle = useRef<() => void>(() => {})
   useStage(t?.id, 0.2)
-  const wake = useCallback(() => { setUi(true); window.clearTimeout(idle.current); idle.current = window.setTimeout(() => setUi(false), 3000) }, [])
-  useEffect(() => { wake(); return () => window.clearTimeout(idle.current) }, [wake])
-  useEffect(() => { if (!playing || fail) return; const i = setInterval(() => setPos((p) => Math.min(dur, p + 1)), 1000); return () => clearInterval(i) }, [playing, fail, dur])
+  const wake = useCallback(() => { setUi(true); cancelIdle.current(); cancelIdle.current = svc.after('controlsIdle', () => setUi(false)) }, [svc])
+  useEffect(() => { wake(); return () => cancelIdle.current() }, [wake])
+  useEffect(() => { if (!playing || fail) return; return svc.every('playback', () => setPos((p) => Math.min(dur, p + 1))) }, [playing, fail, dur, svc])
   const say = (x: string) => { setToastText(x); window.setTimeout(() => setToastText(''), 4200) }
   const back = useCallback(() => nav(-1), [nav])
   useEffect(() => {

@@ -59,8 +59,9 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
     val canPlay = homeReachable || onPhone
     val series = t.kind == TitleKind.Series
     val heroH = if (wide) 420.dp else 330.dp
+    val dlSvc = LocalCinemaServices.current
     // Simulated download progress: advances while not paused; labelled as simulated in the card.
-    LaunchedEffect(dl?.paused, dl?.tier) { while (dl != null && !dl.paused && (nav.dl[t.id]?.pct ?: 100) < 100) { delay(900); nav.dl[t.id]?.let { nav.dl[t.id] = it.copy(pct = minOf(100, it.pct + 9)) } } }
+    LaunchedEffect(dl?.paused, dl?.tier) { while (dl != null && !dl.paused && (nav.dl[t.id]?.pct ?: 100) < 100) { val step = dlSvc.downloadStep(); nav.dl[t.id]?.let { nav.dl[t.id] = it.copy(pct = minOf(100, it.pct + step)) } } }
     val split = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val head: @Composable ColumnScope.() -> Unit = {
                 CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))

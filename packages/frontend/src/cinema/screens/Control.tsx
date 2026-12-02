@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Warning, Info } from '@phosphor-icons/react'
 import { Mark } from '../components/Mark'
+import { useServices } from '../services'
 
 // Helix Control (Precision). Every figure on this surface is a DEMONSTRATION
 // value; nothing here is read from a Home. Production wiring maps each section
@@ -60,11 +61,11 @@ export function Control() {
   const [perms, setPerms] = useState<Record<string, Record<string, number>>>({
     Ines: { Films: 3, Series: 3, Documentaries: 3, 'Family archive': 3 }, Tomas: { Films: 3, Series: 3, Documentaries: 2, 'Family archive': 2 }, Guest: { Films: 2, Series: 2, Documentaries: 1, 'Family archive': 0 } })
   const [sess, setSess] = useState<Record<string, boolean>>({})
-  const t0 = useRef<number>()
+  const t0 = useRef<number>(); const svc = useServices()
   const say = (t: string) => { setToastText(t); window.clearTimeout(t0.current); t0.current = window.setTimeout(() => setToastText(''), 3400) }
   useEffect(() => { const r = () => setVw(window.innerWidth); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r) }, [])
-  useEffect(() => { if (!scan.on) return; const i = setInterval(() => setScan((s) => (s.pct >= 100 ? { on: false, pct: 100 } : { on: true, pct: Math.min(100, s.pct + 7) })), 700); return () => clearInterval(i) }, [scan.on])
-  useEffect(() => { if (inv !== 1) return; const t = setTimeout(() => { setInv(2); setFlat(true); setHome('flat'); setGrants((g) => ({ ...g, flat: { Films: 0, Series: 0, Documentaries: 0, 'Family archive': 0 } })) }, 2800); return () => clearTimeout(t) }, [inv])
+  useEffect(() => { if (!scan.on) return; return svc.every('scan', () => setScan((s) => (s.pct >= 100 ? { on: false, pct: 100 } : { on: true, pct: Math.min(100, s.pct + 7) }))) }, [scan.on, svc])
+  useEffect(() => { if (inv !== 1) return; return svc.after('invitation', () => { setInv(2); setFlat(true); setHome('flat'); setGrants((g) => ({ ...g, flat: { Films: 0, Series: 0, Documentaries: 0, 'Family archive': 0 } })) }) }, [inv, svc])
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') go('/settings') }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [go])
 
   const seg = (opts: string[], val: number, set: (i: number) => void): Cell => ({ seg: opts.map((l, i) => ({ l, on: val === i, go: () => set(i) })) })
@@ -120,7 +121,7 @@ export function Control() {
         ? tbl('GRANDAD’S NAS · WHAT IT CAN REACH', 'minmax(0,1fr) minmax(0,2fr)', [], [[b('Every library on this Home'), mu('It holds the old Home-wide token, which can’t be limited per Home or per library.')]], { keys: [key('Open legacy retirement', () => setSec('legacy'), true)], minW: 420 })
         : tbl(`${HM[sel][0].toUpperCase()} · SOURCE-SIDE GRANTS`, 'minmax(0,.8fr) 360px minmax(0,1.4fr)', ['YOUR LIBRARY', 'THEY MAY', 'WHAT THAT MEANS'], LIBS.map((l) => [b(l), seg(['Not shared', 'Browse only', 'Browse and play'], g[l], (i) => setGrants((p) => ({ ...p, [sel]: { ...p[sel], [l]: i } }))), mu(['The library doesn’t exist as far as they can tell.', 'They see titles, artwork and file facts. They can’t play.', 'They can also stream and exchange watch progress.'][g[l]])]), { minW: 600, note: 'Downloads are never offered to another Home. Withdrawing a grant removes those titles from their library at their next synchronisation.' })
       const t3 = isLegacy ? null : tbl(`${HM[sel][0].toUpperCase()} · RELATIONSHIP CREDENTIAL`, 'minmax(0,1fr) minmax(0,1.6fr)', [], [[mu('State'), st(['CONNECTION CREDENTIAL ACTIVE', 'ROTATION IN PROGRESS · OLD ONE STILL WORKS', 'CONNECTION CREDENTIAL ACTIVE · RENEWED JUST NOW'][rot], rot === 1 ? A : OK)], [mu('Progress exchange'), c(sel === 'okafor' ? 'On · both Homes agreed' : 'Off')], [mu('Who their members appear as'), c(sel === 'okafor' ? 'An anonymous code per member' : 'One anonymous code for the whole Home')]],
-        { minW: 480, keys: [key('Rotate credential', () => { setRot(1); setTimeout(() => setRot(2), 1800) }), key('Revoke connection', () => { setRevoked((p) => ({ ...p, [sel]: true })); say('Revoked. Its credential is cleared and every grant removed. A new invitation is the only way back.') }, false, true)], note: 'Rotation never switches off the old credential until the new one is proven, within 15 minutes. Revoking stops new requests at once; it can’t recall what was already sent.' })
+        { minW: 480, keys: [key('Rotate credential', () => { setRot(1); svc.after('rotation', () => setRot(2)) }), key('Revoke connection', () => { setRevoked((p) => ({ ...p, [sel]: true })); say('Revoked. Its credential is cleared and every grant removed. A new invitation is the only way back.') }, false, true)], note: 'Rotation never switches off the old credential until the new one is proven, within 15 minutes. Revoking stops new requests at once; it can’t recall what was already sent.' })
       return { title: 'Trusted Homes', line: `${hk.length} CONNECTED`, intro: 'Connecting a Home and sharing a library with it are separate decisions. This page is about what your Home gives to others; what others give you is theirs to decide.', panel: INV[inv], tables: [t1, t2, ...(t3 ? [t3] : [])] }
     },
     legacy: () => {

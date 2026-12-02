@@ -27,7 +27,7 @@ class CinemaPhoneActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLandscapeRequest provides { land ->
                 requestedOrientation = if (land) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }) {
-                Box(Modifier.fillMaxSize()) { PhoneApp(source, nav); PhoneReviewOverlay(nav, source) }
+                Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalCinemaServices provides app.helix.cinema.demo.DemoServices) { PhoneApp(source, nav); PhoneReviewOverlay(nav, source) } }
             }
         }
     }

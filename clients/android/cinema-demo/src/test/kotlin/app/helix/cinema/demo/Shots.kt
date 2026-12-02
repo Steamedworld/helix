@@ -29,7 +29,7 @@ abstract class ShotBase {
     fun shot(name: String, before: () -> Unit = {}, content: @Composable () -> Unit) {
         // Screens contain demonstration clocks (delay loops), so the test clock is driven by hand instead of waiting for idle.
         rule.mainClock.autoAdvance = false
-        rule.setContent { CompositionLocalProvider(LocalArtSync provides true) { content() } }
+        rule.setContent { CompositionLocalProvider(LocalArtSync provides true, app.helix.cinema.LocalCinemaServices provides DemoServices) { content() } }
         rule.mainClock.advanceTimeBy(400)
         before(); rule.mainClock.advanceTimeBy(400)
         val v = rule.activity.findViewById<android.view.View>(android.R.id.content)

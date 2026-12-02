@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Mark, Wordmark } from '../components/Mark'
 import { Key } from '../components/Key'
 import { useSource } from '../CinemaContext'
+import { useServices } from '../services'
 import { tint } from '../CinemaContext'
 import { Warning, CaretRight } from '@phosphor-icons/react'
 
@@ -12,7 +13,8 @@ const lab: React.CSSProperties = { font: '600 13px var(--font)', color: 'var(--c
 
 export function Launch() {
   const nav = useNavigate()
-  useEffect(() => { const t = setTimeout(() => nav('/signin', { replace: true }), 1700); return () => clearTimeout(t) }, [nav])
+  const svc = useServices()
+  useEffect(() => svc.after('launch', () => nav('/signin', { replace: true })), [nav, svc])
   return (
     <div data-screen-label="Launch" onClick={() => nav('/signin')} style={{ ...page, zIndex: 80, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 30 }} aria-label="Helix">
       <Mark scale={2} animate />

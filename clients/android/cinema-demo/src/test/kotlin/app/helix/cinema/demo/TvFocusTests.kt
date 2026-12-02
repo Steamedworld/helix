@@ -22,7 +22,7 @@ class TvFocusTests : ShotBase() {
     private fun tvApp(route: TvRoute, dialog: TvDialog? = null, nav: TvNav = TvNav(route, dialog)) {
         runCatching { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false) }
         rule.mainClock.autoAdvance = false
-        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalArtSync provides true) { KeyboardInput(); TvApp(source(), nav) } }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalArtSync provides true, app.helix.cinema.LocalCinemaServices provides DemoServices) { KeyboardInput(); TvApp(source(), nav) } }
         rule.mainClock.advanceTimeBy(500)
     }
     private fun press(k: Key) { rule.onRoot().performKeyInput { pressKey(k) }; rule.mainClock.advanceTimeBy(300) }

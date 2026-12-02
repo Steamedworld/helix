@@ -68,7 +68,8 @@ private fun HintBar(text: String = "◀ ▶ ▲ ▼ MOVE · OK SELECT · BACK") 
 @Composable
 fun TvLaunch() {
     val nav = LocalTvNav.current
-    LaunchedEffect(Unit) { delay(2400); if (nav.current is TvRoute.Launch) nav.top(TvRoute.Pair) }
+    val svc = LocalCinemaServices.current
+    LaunchedEffect(Unit) { svc.launchDwell(); if (nav.current is TvRoute.Launch) nav.top(TvRoute.Pair) }
     Column(Modifier.fillMaxSize().background(Cos.Bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterVertically)) {
         ThreadMark(3f); Wordmark(40)
         Box(Modifier.width(320.dp).height(2.dp).background(Color(0x33FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(.6f).background(Cos.Accent)) }
@@ -330,7 +331,8 @@ fun TvPlayer(id: String) {
     var pos by remember { mutableIntStateOf(((s.progress(id)?.fraction ?: 0f) * total).toInt()) }
     var playing by remember { mutableStateOf(true) }
     var panel by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(playing, nav.dialog) { while (playing && nav.dialog == null && pos < total) { delay(1000); pos++ } }
+    val svc = LocalCinemaServices.current
+    LaunchedEffect(playing, nav.dialog) { while (playing && nav.dialog == null && pos < total) { svc.playbackTick(); pos++ } }
     Box(Modifier.fillMaxSize()) {
         Stage(t, Modifier.fillMaxSize(), cardTop = 150.dp, cardWidthFraction = .62f, cardAlign = Alignment.CenterHorizontally, dim = .1f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB3000000), .3f to Color.Transparent, .62f to Color.Transparent, 1f to Color(0xE6000000))))
