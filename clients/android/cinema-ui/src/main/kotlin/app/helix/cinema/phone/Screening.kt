@@ -66,7 +66,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
                 Box(Modifier.size(88.dp, 72.dp).background(Cos.Accent, RoundedCornerShape(2.dp)).semantics { contentDescription = if (playing) "Pause" else "Play" }.clickable(role = Role.Button) { playing = !playing }, contentAlignment = Alignment.Center) { Glyph(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, 30.dp, Cos.OnAccent) }
                 SeekKey("+10", "Forward 10 seconds") { pos = minOf(total, pos + 10) }
             }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CosText(clock(pos), CosType.body(12, Cos.Text, FontWeight.Medium))
                     Box(Modifier.weight(1f).height(36.dp).pointerInput(total) { detectTapGestures { o -> pos = (o.x / size.width * total).toInt() } }, contentAlignment = Alignment.CenterStart) { Thread(frac, ThreadState.Saved, Modifier.fillMaxWidth(), large = true, showWords = false) }

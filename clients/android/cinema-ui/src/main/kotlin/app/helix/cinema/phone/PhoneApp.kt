@@ -88,7 +88,9 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
     val topInset = statusBarOverride ?: WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     @Suppress("UNUSED_VARIABLE") val v = source.version() // read so toggles recompose
     var tick by remember { mutableIntStateOf(0) }
-    BackHandler(nav.stack.size > 1) { nav.back() }
+    // Back steps out of detail screens, then returns from any other top-level tab to Home before leaving the app.
+    val offHome = nav.current.let { tabOf(it) != null && it !is PhoneRoute.Ambient }
+    BackHandler(nav.stack.size > 1 || offHome) { if (nav.stack.size > 1) nav.back() else nav.top(PhoneRoute.Ambient) }
     CompositionLocalProvider(LocalSource provides source, LocalNav provides nav, LocalTopInset provides topInset) {
         BoxWithConstraints(modifier.fillMaxSize().background(Cos.Bg)) {
             val wide = maxWidth >= 600.dp

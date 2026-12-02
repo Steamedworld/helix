@@ -11,6 +11,8 @@ val copyDemoAssets by tasks.registering(Copy::class) {
     from(webDemo) { include("fixtures.json", "artIndex.json", "ART-NOTICE.md", "art/**/*.jpg") }
     into(layout.buildDirectory.dir("generated/demoAssets"))
 }
+// Every task that reads the generated assets directory must run after the copy (a bare srcDir drops this dependency).
+tasks.configureEach { if (name != "copyDemoAssets" && (name.contains("Assets") || name.startsWith("lint") || name.contains("Test"))) dependsOn(copyDemoAssets) }
 android {
     namespace = "app.helix.cinema.demo"
     compileSdk = 35
@@ -18,7 +20,7 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    sourceSets["main"].assets.srcDir(copyDemoAssets.map { it.destinationDir })
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/demoAssets"))
     testOptions { unitTests { isIncludeAndroidResources = true; all {
         it.jvmArgs("-Xmx2g")
         // Optional offline Robolectric runtime (-ProbolectricDir=/path with the android-all jar), for CI proxies that rate-limit Maven Central.

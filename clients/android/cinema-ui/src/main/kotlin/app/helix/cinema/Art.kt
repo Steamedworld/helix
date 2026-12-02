@@ -53,6 +53,8 @@ fun ArtImage(uri: String?, modifier: Modifier = Modifier, decodeWidth: Int = 960
     val ctx = LocalContext.current.applicationContext
     val sync = LocalArtSync.current
     val bmp by produceState<ImageBitmap?>(ArtCache.peek(uri, decodeWidth) ?: if (sync) ArtCache.load(ctx, uri, decodeWidth) else null, uri, decodeWidth) {
+        // The slot may be reused for a different title: drop the previous bitmap before loading the new one.
+        value = ArtCache.peek(uri, decodeWidth)
         if (value == null) value = withContext(Dispatchers.IO) { ArtCache.load(ctx, uri, decodeWidth) }
     }
     bmp?.let { Image(it, null, modifier, alignment = alignment, contentScale = scale, alpha = alpha) }

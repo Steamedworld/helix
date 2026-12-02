@@ -25,7 +25,13 @@ class CinemaPhoneActivity : ComponentActivity() {
             val source = remember { DemoSource(applicationContext) }
             val nav = remember { PhoneNav() }
             CompositionLocalProvider(LocalLandscapeRequest provides { land ->
-                requestedOrientation = if (land) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                // Tablets (smallest width >= 600 dp) keep the user's rotation: forcing it rewrites the system rotation lock on some devices.
+                if (resources.configuration.smallestScreenWidthDp < 600) {
+                    requestedOrientation = if (land) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (land) c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }) {
                 Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalCinemaServices provides app.helix.cinema.demo.DemoServices) { PhoneApp(source, nav); PhoneReviewOverlay(nav, source) } }
             }

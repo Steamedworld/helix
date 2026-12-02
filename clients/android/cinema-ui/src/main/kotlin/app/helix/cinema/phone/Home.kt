@@ -224,6 +224,7 @@ fun LibraryScreen(tab0: String, wide: Boolean, select: String? = null) {
     val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val split = widthDp >= 900
     val sheet = widthDp in 600..899
+    androidx.activity.compose.BackHandler(sel != null && !split) { sel = null }
     val tabs = listOf("all" to "All", "films" to "Films", "series" to "Series", "collections" to "Collections", "watchlist" to "Watchlist", "history" to "History")
     val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
     val items = remember(tab, openColl, s.version()) {
