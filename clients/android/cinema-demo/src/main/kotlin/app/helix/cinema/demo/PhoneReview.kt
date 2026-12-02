@@ -1,4 +1,4 @@
-package app.helix.cinema.phone
+package app.helix.cinema.demo
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
+import app.helix.cinema.phone.*
 
 /**
  * Design-review overlay for debug builds: labels the build as demonstration, jumps to journeys and simulates

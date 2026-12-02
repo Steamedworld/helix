@@ -97,6 +97,7 @@ class TabletLandscapeShots : ShotBase() {
     @org.junit.Test fun explore() = phone("tl-05-explore", PhoneRoute.Explore())
     @org.junit.Test fun detail() = phone("tl-09-detail", PhoneRoute.Detail("harbour"))
     @org.junit.Test fun downloads() = phone("tl-13-downloads", PhoneRoute.Downloads())
+    @org.junit.Test fun you() = phone("tl-16-you", PhoneRoute.You)
     @org.junit.Test fun trusted() = phone("tl-21-trusted-homes", PhoneRoute.TrustedHomes)
 }
 

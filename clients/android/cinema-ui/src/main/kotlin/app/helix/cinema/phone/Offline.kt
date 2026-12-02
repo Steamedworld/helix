@@ -122,6 +122,7 @@ private fun BusyRow(l: Lease) {
 fun YouScreen(wide: Boolean) {
     val s = LocalSource.current; val nav = LocalNav.current
     var sheet by remember { mutableStateOf(false) }
+    val panel = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val me = s.members().first { it.me }
     val rows = listOf(
         Triple(Icons.Outlined.BookmarkBorder, "Watchlist" to "${s.watchlist().size} titles", { nav.top(PhoneRoute.Library("watchlist")) }),
@@ -134,7 +135,8 @@ fun YouScreen(wide: Boolean) {
         Triple(Icons.Outlined.Logout, "Sign out" to "Removes your downloads from this phone", { }),
     )
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp).widthIn(max = 640.dp)) {
+        Row(Modifier.fillMaxSize()) {
+        Column((if (panel) Modifier.weight(1f).fillMaxHeight() else Modifier.fillMaxSize()).verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp).widthIn(max = 640.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Box(Modifier.size(60.dp).background(tint(215f, .3f), RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) { CosText(me.name.take(1), CosType.body(24, Cos.Text, FontWeight.SemiBold)) }
                 Column { CosText(me.name, CosType.title(30)); CosText("ALDER ROW · ${me.role.uppercase()}", CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 2.dp)) }
@@ -148,6 +150,8 @@ fun YouScreen(wide: Boolean) {
                 }
                 HRule()
             }
+        }
+        if (panel) TabletConnectSettings(Modifier.weight(1f).fillMaxHeight())
         }
         if (sheet) BottomSheet({ sheet = false }) {
             Label("Helix Connect", Modifier.padding(top = 14.dp)); CosText("Your televisions", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
@@ -177,5 +181,40 @@ fun SettingsScreen(wide: Boolean) {
             HRule()
         }
         CosText("Font licences: Hanken Grotesk and Geist Mono, SIL Open Font License 1.1.", CosType.body(11, Cos.Dim), Modifier.padding(top = 20.dp))
+    }
+}
+
+/** Tablet-only: Helix Connect and the settings that matter here sit beside the You list (prototype: Tablet, Connect). */
+@Composable
+fun TabletConnectSettings(modifier: Modifier) {
+    val s = LocalSource.current; val nav = LocalNav.current
+    var next by remember { mutableStateOf(true) }; var atmos by remember { mutableStateOf(true) }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp, end = 24.dp, bottom = 28.dp)) {
+        Column(Modifier.fillMaxWidth().background(Cos.Panel).border(1.dp, Cos.Line).padding(18.dp)) {
+            Label("Helix Connect")
+            CosText("Send what you’re watching to one of your own televisions. This tablet becomes the remote.", CosType.body(13, Cos.Muted).copy(lineHeight = 19.sp), Modifier.padding(top = 6.dp))
+            CosText("Nothing is playing elsewhere", CosType.title(22), Modifier.padding(top = 14.dp))
+            s.devices().filter { it.receiver != null }.forEach { d ->
+                val ok = d.receiver == "ready"
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Glyph(Icons.Outlined.Tv, 20.dp, Cos.Muted)
+                    Column(Modifier.weight(1f)) {
+                        CosText(d.name, CosType.body(14, Cos.Text, FontWeight.SemiBold))
+                        CosText(when (d.receiver) { "ready" -> "Ready on this network"; "off" -> "Receiving is switched off on the television"; else -> "Not reachable" }, CosType.body(12, Cos.Muted))
+                    }
+                    Key(if (ok) "Play here" else "Unavailable", { nav.push(PhoneRoute.Devices) }, variant = if (ok) KeyVariant.Primary else KeyVariant.Default, height = 40.dp, enabled = ok)
+                }
+                HRule()
+            }
+            CosText("Playback is simulated in this build.", CosType.body(12, Cos.Muted), Modifier.padding(top = 10.dp))
+        }
+        Label("Settings", Modifier.padding(top = 24.dp, bottom = 8.dp)); HRule()
+        listOf(Triple("Play the next episode automatically", "Pauses after three in a row.", next), Triple("Atmosphere", "Lets the selected title tint the screen, slightly.", atmos)).forEachIndexed { i, (l, d, on) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { if (i == 0) next = !next else atmos = !atmos }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) { CosText(l, CosType.body(15, Cos.Text, FontWeight.SemiBold)); CosText(d, CosType.body(12, Cos.Muted)) }
+                Toggle(on)
+            }
+            HRule()
+        }
     }
 }

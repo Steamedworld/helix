@@ -14,7 +14,7 @@ import app.helix.cinema.demo.DemoSource
 import app.helix.cinema.phone.LocalLandscapeRequest
 import app.helix.cinema.phone.PhoneApp
 import app.helix.cinema.phone.PhoneNav
-import app.helix.cinema.phone.PhoneReviewOverlay
+import app.helix.cinema.demo.PhoneReviewOverlay
 
 /** Cinema OS VIII phone and tablet, on the demonstration adapter. Debug builds only. */
 class CinemaPhoneActivity : ComponentActivity() {
