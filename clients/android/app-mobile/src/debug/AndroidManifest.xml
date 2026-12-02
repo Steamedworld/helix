@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Design-evaluation launcher for Cinema OS VIII. Debug builds only; uses demonstration data and simulated playback. -->
+    <application>
+        <activity
+            android:name=".cinema.CinemaPhoneActivity"
+            android:label="Helix Cinema OS (demo)"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Helix"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

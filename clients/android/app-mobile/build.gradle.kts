@@ -26,5 +26,8 @@ android {
 dependencies {
     implementation(project(":android-common"))
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Cinema OS VIII design-evaluation build: presentation layer + demonstration adapter, debug only (never in release).
+    debugImplementation(project(":cinema-ui"))
+    debugImplementation(project(":cinema-demo"))
     testImplementation(kotlin("test")); testImplementation("junit:junit:4.13.2")
 }

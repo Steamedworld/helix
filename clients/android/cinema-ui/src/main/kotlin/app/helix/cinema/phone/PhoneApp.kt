@@ -1,0 +1,153 @@
+package app.helix.cinema.phone
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.helix.cinema.*
+
+sealed interface PhoneRoute {
+    data object Launch : PhoneRoute
+    data object Connect : PhoneRoute
+    data object SignIn : PhoneRoute
+    data object Members : PhoneRoute
+    data object Ambient : PhoneRoute
+    data class Explore(val query: String = "") : PhoneRoute
+    data class Library(val tab: String = "all") : PhoneRoute
+    data class Downloads(val conflict: Boolean = false) : PhoneRoute
+    data object You : PhoneRoute
+    data object Settings : PhoneRoute
+    data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
+    data class Player(val id: String, val ui: Boolean = true, val fail: Boolean = false, val sheet: String? = null) : PhoneRoute
+    data class Remote(val id: String) : PhoneRoute
+}
+
+/** Navigation + simulated environment state. Everything here is presentation state; nothing is persisted. */
+data class DlSim(val tier: String, val pct: Int, val paused: Boolean = false, val size: String = "")
+
+class PhoneNav(start: PhoneRoute = PhoneRoute.Launch, online: Boolean = true) {
+    val stack = mutableStateListOf(start)
+    var online by mutableStateOf(online)
+    /** Simulated download state per title (demonstration only; never a real transfer). */
+    val dl = mutableStateMapOf<String, DlSim>()
+    var tvBusy by mutableStateOf(false)
+    val current: PhoneRoute get() = stack.last()
+    fun push(r: PhoneRoute) { stack.add(r) }
+    /** Switch top-level destination: the bottom bar replaces the stack, keeping a single entry. */
+    fun top(r: PhoneRoute) { stack.clear(); stack.add(r) }
+    fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.size - 1); true } else false
+    fun replace(r: PhoneRoute) { stack[stack.size - 1] = r }
+}
+
+val LocalSource = staticCompositionLocalOf<CinemaSource> { error("CinemaSource not provided") }
+val LocalNav = staticCompositionLocalOf<PhoneNav> { error("PhoneNav not provided") }
+/** Screening asks the host to rotate; the debug activity maps this to requestedOrientation. */
+val LocalLandscapeRequest = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+val LocalTopInset = compositionLocalOf { 0.dp }
+
+private data class Tab(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
+private val TABS = listOf(
+    Tab("home", "HOME", Icons.Outlined.Movie, PhoneRoute.Ambient), Tab("explore", "EXPLORE", Icons.Outlined.Explore, PhoneRoute.Explore()),
+    Tab("library", "LIBRARY", Icons.Outlined.LibraryBooks, PhoneRoute.Library()), Tab("offline", "OFFLINE", Icons.Outlined.FileDownload, PhoneRoute.Downloads()),
+    Tab("you", "YOU", Icons.Outlined.PersonOutline, PhoneRoute.You),
+)
+private fun tabOf(r: PhoneRoute) = when (r) {
+    is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore -> "explore"; is PhoneRoute.Library -> "library"
+    is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You -> "you"; else -> null
+}
+
+/**
+ * Phone and tablet shell. Adaptive: bottom bar below 600dp, 80dp navigation rail from 600dp.
+ * [statusBarOverride] lets screenshot tests stand in for the system status bar inset.
+ */
+@Composable
+fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modifier: Modifier = Modifier, statusBarOverride: Dp? = null) {
+    val topInset = statusBarOverride ?: WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    @Suppress("UNUSED_VARIABLE") val v = source.version() // read so toggles recompose
+    var tick by remember { mutableIntStateOf(0) }
+    BackHandler(nav.stack.size > 1) { nav.back() }
+    CompositionLocalProvider(LocalSource provides source, LocalNav provides nav, LocalTopInset provides topInset) {
+        BoxWithConstraints(modifier.fillMaxSize().background(Cos.Bg)) {
+            val wide = maxWidth >= 600.dp
+            val r = nav.current
+            val tab = tabOf(r)
+            val chrome = tab != null
+            Row(Modifier.fillMaxSize()) {
+                if (chrome && wide) NavRail(tab!!, nav, topInset)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) { Route(r, wide, tick) { tick++ } }
+                        if (chrome && !wide) BottomBar(tab!!, nav)
+                    }
+                    if (!nav.online && r !is PhoneRoute.Player) Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(sel: String, nav: PhoneNav) {
+    Row(Modifier.fillMaxWidth().background(Cos.Bg).drawBehind { drawRect(Cos.Line, Offset.Zero, Size(size.width, 1.dp.toPx())) }
+        .navigationBarsPadding().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
+        TABS.forEach { t -> NavItem(t, t.key == sel, Modifier.weight(1f).fillMaxHeight(), vertical = true) { nav.top(t.route) } }
+    }
+}
+
+@Composable
+private fun NavRail(sel: String, nav: PhoneNav, topInset: Dp) {
+    Column(Modifier.width(80.dp).fillMaxHeight().background(Cos.Bg).drawBehind { drawRect(Cos.Line, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }
+        .padding(top = topInset + 14.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ThreadMark(.55f, Modifier.padding(bottom = 18.dp))
+        TABS.forEach { t -> NavItem(t, t.key == sel, Modifier.fillMaxWidth().height(64.dp), vertical = true) { nav.top(t.route) } }
+    }
+}
+
+@Composable
+private fun NavItem(t: Tab, on: Boolean, modifier: Modifier, vertical: Boolean, onClick: () -> Unit) {
+    Column(modifier.clickable(role = Role.Tab, onClick = onClick).semantics { selected = on }.drawBehind {
+        if (on) drawRect(Cos.Accent, Offset(size.width / 2 - 14.dp.toPx(), 0f), Size(28.dp.toPx(), 2.dp.toPx()))
+    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Glyph(t.icon, 24.dp, if (on) Cos.Text else Cos.Muted)
+        CosText(t.label, CosType.label.copy(fontSize = 10.sp, letterSpacing = .6.sp, color = if (on) Cos.Text else Cos.Muted, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
+    val nav = LocalNav.current
+    when (r) {
+        is PhoneRoute.Launch -> LaunchScreen()
+        is PhoneRoute.Connect -> ConnectScreen()
+        is PhoneRoute.SignIn -> SignInScreen()
+        is PhoneRoute.Members -> MembersScreen()
+        is PhoneRoute.Ambient -> AmbientScreen(wide)
+        is PhoneRoute.Explore -> ExploreScreen(r.query, wide)
+        is PhoneRoute.Library -> LibraryScreen(r.tab, wide)
+        is PhoneRoute.Detail -> DetailScreen(r, wide)
+        is PhoneRoute.Downloads -> DownloadsScreen(r.conflict, wide)
+        is PhoneRoute.You -> YouScreen(wide)
+        is PhoneRoute.Settings -> SettingsScreen(wide)
+        is PhoneRoute.Player -> PlayerScreen(r, wide)
+        is PhoneRoute.Remote -> RemoteScreen(r, wide)
+    }
+}
