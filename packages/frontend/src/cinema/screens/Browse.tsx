@@ -19,7 +19,7 @@ function CollectionCard({ c, onClick, h = 96 }: { c: Collection; onClick: () => 
       </div>
       <div style={{ padding: '11px 14px' }}>
         <div style={{ font: '600 15px var(--font)' }}>{c.title}</div>
-        <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 3 }}>{c.type} · {c.scope} · {c.titleIds.length} titles</div>
+        <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 3 }}>{c.type.toUpperCase()} · {c.scope.toUpperCase()} · {String(c.titleIds.length).padStart(2, '0')} TITLES</div>
         {h > 100 && <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{c.rule}</div>}
       </div>
     </button>)
@@ -29,19 +29,19 @@ export function Explore() {
   const s = useSource(); const nav = useNavigate()
   const hs = s.homeState()
   useStage(undefined)
-  const genres = s.genres()
-  const homes = s.homes().filter((h) => h.id !== 'home' && h.permission !== 'none')
+  const genres = [...new Set(s.titles().map((t) => t.genre))]
+  const homes = s.homes().filter((h) => (h.id === 'okafor' || h.id === 'lindqvist'))
   if (hs === 'loading') return <div style={page()}><LoadingGrid /></div>
   if (hs === 'empty') return <div style={page()}><EmptyState title="Nothing to explore" text="Libraries appear here once your Home has scanned them." /></div>
   const recent = s.lanes().find((l) => l.id === 'recent')!.titleIds.map((id) => s.title(id)!)
   return (
     <div data-screen-label="Explore" style={page('rgba(5,5,6,.88)')}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres</span></div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres · {s.collections().length} collections</span></div>
       <SectionLabel>GENRES</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 10 }}>
         {genres.map((g) => { const ts = s.titles().filter((t) => t.genre === g); return (
-          <button key={g} onClick={() => nav(`/library?genre=${encodeURIComponent(g)}`)} className="panel" style={{ height: 92, padding: '12px 14px', background: tint(ts[0].hue, .26), display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'left' }}>
-            <span style={{ font: '500 11px var(--font)', color: 'rgba(255,255,255,.75)' }}>{ts.length} {ts.length === 1 ? 'title' : 'titles'}</span><span style={{ font: '500 18px/1.1 var(--font)', letterSpacing: '-.01em' }}>{g}</span></button>) })}
+          <button key={g} onClick={() => nav(`/library?genre=${encodeURIComponent(g)}`)} className="panel" style={{ height: 92, padding: '12px 14px', background: `oklch(0.3 0.07 ${ts[0].hue})`, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'left' }}>
+            <span style={{ font: '500 11px var(--font)', color: 'rgba(255,255,255,.8)', letterSpacing: '.04em' }}>{String(ts.length).padStart(2, '0')} {ts.length === 1 ? 'TITLE' : 'TITLES'}</span><span style={{ font: '500 18px/1.1 var(--font)', letterSpacing: '-.01em' }}>{g}</span></button>) })}
       </div>
       <SectionLabel right={<button onClick={() => nav('/library?sec=collections')} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 13px var(--font)' }}>All collections</button>}>COLLECTIONS</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>
@@ -53,7 +53,7 @@ export function Explore() {
           <button key={h.id} onClick={() => nav('/homes')} className="panel" style={{ padding: 14, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span className="dot" style={{ width: 8, height: 8, background: h.reachable ? 'var(--c-remote)' : 'var(--c-attn)' }} />
             <span style={{ flex: 1 }}><span style={{ display: 'block', font: '600 15px var(--font)' }}>{h.name}</span>
-              <span className="muted" style={{ display: 'block', fontSize: 13, marginTop: 2 }}>{h.reachable ? (h.libraries.map((l) => l.access).join(' · ') || 'Nothing shared yet') : 'Not responding'}</span></span>
+              <span className="muted" style={{ display: 'block', fontSize: 13, marginTop: 2 }}>{h.reachable ? `${s.titles().filter((t) => t.sources.includes(h.id)).length} titles · ${h.permission === 'play' ? 'browse and play' : 'browse only'}` : 'Not responding'}</span></span>
             <CaretRight size={16} color="var(--c-muted)" aria-hidden /></button>))}
       </div>
       <SectionLabel>RECENTLY ADDED</SectionLabel>
@@ -150,7 +150,8 @@ export function Library() {
   const filtered = !!(genre || src !== 'all' || unw || q)
   const showColls = sec === 'collections' && !coll
   const tools = sec !== 'history' && !showColls
-  const countLine = sec === 'history' ? `${history.length} watched` : showColls ? `${s.collections().length} collections` : `${items.length} of ${s.titles().length} titles`
+  const reach = homes.filter((h) => h.id === 'home' || h.permission !== 'none')
+  const countLine = sec === 'history' ? `${history.length} watched` : showColls ? `${s.collections().length} collections` : `${items.length === s.titles().length ? items.length : `${items.length} of ${s.titles().length}`} titles · ${reach.filter((h) => h.reachable).length} of ${reach.length} homes reachable`
 
   if (hs === 'loading') return <div style={{ ...page(), padding: 24 }}><LoadingGrid /></div>
   return (
@@ -201,7 +202,7 @@ export function Library() {
               {filtered && <Key style={{ marginTop: 16 }} onClick={() => { setGenre(''); setSrc('all'); setUnw(false); setQ('') }}>Reset filters</Key>}</div>)}
           {hs !== 'empty' && sec !== 'history' && !showColls && items.length > 0 && view !== 'list' && (
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill,minmax(${view === 'poster' ? 148 : 240}px,1fr))`, gap: '22px 14px' }}>
-              {items.map((t) => { const w = whereOf(t, homes); const p = s.progress(t.id); return <Poster key={t.id} t={t} landscape={view === 'landscape'} progress={p} done={p?.state === 'watched'} selected={sel === t.id} dim={w.down} where={w}
+              {items.map((t) => { const w = whereOf(t, homes); const p = s.progress(t.id); return <Poster key={t.id} t={t} landscape={view === 'landscape'} progress={p} done={p?.state === 'watched'} selected={sel === t.id} dim={w.down || homes.find((h) => h.id === t.sources[0])?.permission === 'view'} where={w}
                 onClick={() => (docked ? setSel(t.id) : nav(`/title/${t.id}`))} onDoubleClick={() => nav(`/title/${t.id}`)} /> })}
             </div>)}
           {hs !== 'empty' && sec !== 'history' && !showColls && items.length > 0 && view === 'list' && (

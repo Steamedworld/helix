@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Play, Plus, Check, MagnifyingGlass, Books } from '@phosphor-icons/react'
+import { Play, BookmarkSimple, MagnifyingGlass, Books } from '@phosphor-icons/react'
 import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { LoadingGrid, EmptyState } from '../components/States'
@@ -47,7 +47,7 @@ export function Ambient() {
   useEffect(() => {
     const el = reel.current; if (!el) return
     const w = 224 + 12
-    el.scrollLeft = Math.max(0, idx * w - (el.clientWidth - w) / 2)
+    el.scrollLeft = Math.max(0, idx * w - (el.clientWidth - 304) / 2)
   }, [idx, lane])
 
   const imm = depth === 'immersive'
@@ -85,10 +85,10 @@ export function Ambient() {
         {prog && prog.state !== 'watched' && <div style={{ marginTop: 16, maxWidth: 380 }}><ThreadInline p={prog} /></div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 20, flexWrap: 'wrap' }}>
           <Key variant="primary" style={{ height: 46, padding: '0 22px 0 18px' }} disabled={where!.down} onClick={() => nav(`/watch/${cur.id}`)}>
-            <Play weight="fill" size={16} aria-hidden />{where!.down ? 'Unreachable' : prog && prog.state !== 'watched' ? 'Resume' : 'Play'}</Key>
-          <Key onClick={() => nav(`/title/${cur.id}`)} style={{ height: 46 }}>{cur.kind === 'series' ? 'Open series' : 'Details'}</Key>
+            <Play weight="fill" size={16} aria-hidden />{where!.down ? 'Unreachable' : prog && prog.state !== 'watched' ? `Resume · ${prog.minutesLeft} min left` : 'Play'}</Key>
+          <Key onClick={() => nav(`/title/${cur.id}`, { state: { from: 'Ambient' } })} style={{ height: 46 }}>{cur.kind === 'series' ? 'Open series' : 'Details'}</Key>
           <Key variant="icon" pressed={inList} aria-label={inList ? 'Remove from Watchlist' : 'Add to Watchlist'} style={{ height: 46 }}
-            onClick={() => { s.toggleWatchlist(cur.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}>{inList ? <Check size={19} aria-hidden /> : <Plus size={19} aria-hidden />}</Key>
+            onClick={() => { s.toggleWatchlist(cur.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}><BookmarkSimple size={19} weight={inList ? 'fill' : 'regular'} aria-hidden /></Key>
         </div>
       </div>
 
@@ -97,19 +97,19 @@ export function Ambient() {
           <div role="tablist" aria-label="Shelves" style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 28, borderBottom: '1px solid var(--c-line)', overflowX: 'auto', scrollbarWidth: 'none' }}>
             {lanes.map((l, i) => <button key={l.id} role="tab" aria-selected={i === lane} onClick={() => { setLane(i); setIdx(0) }}
               style={{ flex: 'none', height: 36, padding: '0 14px 0 0', marginRight: 14, border: 0, borderBottom: `2px solid ${i === lane ? 'var(--c-accent)' : 'transparent'}`, marginBottom: -1, background: 'none', color: i === lane ? 'var(--c-text)' : 'var(--c-muted)', font: '600 11px var(--font)', letterSpacing: '.1em', whiteSpace: 'nowrap', textTransform: 'uppercase' }}>
-              {l.label} <span className="dim">{l.titleIds.length}</span></button>)}
-            <span style={{ flex: 1 }} /><span className="t-label dim" style={{ whiteSpace: 'nowrap' }}>{idx + 1} OF {ids.length} · ←→ MOVE · ENTER OPEN · SPACE PLAY</span>
+              {l.label} <span className="dim">{String(l.titleIds.length).padStart(2, '0')}</span></button>)}
+            <span style={{ flex: 1 }} /><span className="t-label dim" style={{ whiteSpace: 'nowrap' }}>{String(idx + 1).padStart(2, '0')} / {String(ids.length).padStart(2, '0')}</span>
           </div>
           <div ref={reel} style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: '16px 28px 18px 4px', scrollbarWidth: 'none' }}>
             {ids.map((id, i) => { const t = s.title(id)!; const p = s.progress(id); const w = whereOf(t, homes); const sel = i === idx
               return (
-                <button key={id} onClick={() => (sel ? nav(`/title/${id}`) : setIdx(i))} aria-label={`${t.title}${sel ? ', selected' : ''}`} style={{ flex: 'none', width: 224, padding: 0, border: 0, background: 'none', textAlign: 'left', opacity: sel ? 1 : .62, transition: 'opacity .25s' }}>
+                <button key={id} onClick={() => (sel ? nav(`/title/${id}`) : setIdx(i))} aria-label={`${t.title}${sel ? ', selected' : ''}`} style={{ flex: 'none', width: sel ? 304 : 224, padding: 0, border: 0, background: 'none', textAlign: 'left', opacity: sel ? 1 : .74, transition: 'opacity .25s, width .3s var(--ease)' }}>
                   <div style={{ position: 'relative', aspectRatio: '16/9', borderRadius: 2, overflow: 'hidden', background: tint(t.hue), outline: sel ? '2px solid var(--c-accent)' : 'none', outlineOffset: 3 }}>
                     <div style={{ position: 'absolute', inset: 0, background: `url('${t.art.thumb}') center/cover` }} />
                     {p && p.state !== 'watched' && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(0,0,0,.6)' }}><div style={{ height: '100%', background: 'var(--c-accent)', width: `${p.fraction * 100}%` }} /></div>}
                   </div>
                   <div style={{ font: '600 13px var(--font)', marginTop: 9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
-                  <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{lane === 3 ? 'Added recently · ' : ''}{t.year} · {t.genre}{w.down ? ' · not responding' : ''}</div>
+                  <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w.down ? 'Not responding' : p ? leftLabel(t, p) : `${t.genre} · ${t.year}`}</div>
                 </button>) })}
           </div>
           {lanes[lane + 1] && (
@@ -119,6 +119,7 @@ export function Ambient() {
             </button>)}
         </div>)}
 
+      {window.innerWidth >= 1180 && <div className="t-label dim" style={{ position: 'absolute', right: 28, bottom: imm ? 20 : depth === 'browse' ? 296 : 20, whiteSpace: 'nowrap' }}>{imm ? '← → BROWSE · ESC EXIT IMMERSIVE' : depth === 'programme' ? '↑ ↓ TITLE · ← → SHELF · ENTER DETAILS · SPACE PLAY' : '← → TITLE · ↑ ↓ SHELF · ENTER DETAILS · SPACE PLAY'}</div>}
       {depth === 'programme' && (
         <div style={{ position: 'absolute', right: 0, top: 64, bottom: 0, width: 520, padding: '0 28px 40px 20px', background: 'linear-gradient(270deg,rgba(5,5,6,.9) 70%,transparent)', display: 'flex', flexDirection: 'column', justifyContent: 'center', animation: 'cosUp .35s both' }}>
           <div style={{ pointerEvents: 'auto', maxHeight: '100%', overflow: 'auto', scrollbarWidth: 'none' }}>
@@ -140,6 +141,12 @@ export function Ambient() {
           </div>
         </div>)}
     </div>)
+}
+
+export function leftLabel(t: { seasons?: unknown }, p?: { episode?: { season: number; number: number }; minutesLeft: number; state: string }) {
+  if (!p) return ''
+  if (p.state === 'watched') return 'Watched'
+  return `${p.episode ? `S${p.episode.season} E${p.episode.number} · ` : ''}${p.minutesLeft} min left`
 }
 
 export function ThreadInline({ p }: { p: NonNullable<ReturnType<ReturnType<typeof useSource>['progress']>> }) {

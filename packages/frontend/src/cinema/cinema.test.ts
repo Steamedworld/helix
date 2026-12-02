@@ -23,7 +23,8 @@ describe('demo source', () => {
     expect(n).toBe(1)
   })
   it('derives Thread state from progress and never auto-resolves two places', () => {
-    expect(s.progress('perihelion')!.state).toBe('on-device')
+    expect(s.progress('perihelion')!.state).toBe('saved')
+    expect(s.progress('harbour')!.state).toBe('waiting')
     expect(s.progress('meridian')!.state).toBe('two-places')
     expect(s.progress('meridian')!.secondFraction).toBeGreaterThan(s.progress('meridian')!.fraction)
     expect(s.progress('taurus')!.state).toBe('watched')

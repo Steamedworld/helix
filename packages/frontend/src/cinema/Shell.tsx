@@ -24,7 +24,7 @@ export function Shell() {
   const loc = useLocation()
   const nav = useNavigate()
   const path = loc.pathname
-  const entry = ENTRY.includes(path)
+  const entry = ENTRY.includes(path) || path.startsWith('/control')
   const player = path.startsWith('/watch')
   const stageTitle = stageId ? source.title(stageId) : undefined
   const immersive = path === '/' && new URLSearchParams(loc.search).get('depth') === 'immersive'
@@ -57,8 +57,8 @@ export function Shell() {
         </nav>)}
       {!entry && s.homeState() === 'unreachable' && <UnreachablePanel onRetry={() => { s.setHomeState('normal') }} onDownloads={() => { s.setHomeState('normal'); nav('/offline') }} />}
       {toastText && <div className="toast" role="status" aria-live="polite">{toastText}</div>}
-      {!player && <div className="demo-badge">Demonstration data · simulated</div>}
-      {!player && <DemoBar />}
+      {!player && !path.startsWith('/control') && <div className="demo-badge">Demonstration data · simulated</div>}
+      {!player && !path.startsWith('/control') && <DemoBar />}
     </div>)
 }
 

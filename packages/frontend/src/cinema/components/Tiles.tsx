@@ -12,11 +12,9 @@ export function Poster({ t, progress, done, selected, dim, onClick, onDoubleClic
         style={{ all: 'unset', display: 'block', width: '100%', cursor: 'pointer', borderRadius: 2 }}>
         <div style={{ position: 'relative', aspectRatio: landscape ? '16/9' : '2/3', borderRadius: 2, overflow: 'hidden', background: tint(t.hue),
           outline: selected ? '2px solid var(--c-accent)' : 'none', outlineOffset: 3 }}>
-          {(t.art.poster || landscape) || t.art.thumb
-            ? <div style={{ position: 'absolute', inset: 0, background: `url('${src}') center/cover no-repeat` }} />
-            : null}
+          {(t.art.poster || landscape) && <div style={{ position: 'absolute', inset: 0, background: `url('${src}') center/cover no-repeat` }} />}
           {!t.art.poster && !landscape && (
-            <div style={{ position: 'absolute', inset: 0, padding: 10, display: 'flex', alignItems: 'flex-end', background: 'linear-gradient(0deg,rgba(5,5,6,.8),transparent 60%)' }}>
+            <div style={{ position: 'absolute', inset: 0, padding: 10, display: 'flex', alignItems: 'flex-end' }}>
               <span style={{ font: '500 16px/1.08 var(--font)' }}>{t.title}</span>
             </div>)}
           {progress && progress.state !== 'watched' && (
@@ -27,7 +25,7 @@ export function Poster({ t, progress, done, selected, dim, onClick, onDoubleClic
         <div style={{ font: '600 13px var(--font)', marginTop: 9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
         <div style={{ fontSize: 12, color: 'var(--c-muted)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' }}>
           <span>{t.year}</span>
-          {where && <><span className="dot" style={{ width: 5, height: 5, background: where.dot }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{where.label}</span></>}
+          {where && <><span className="dot" style={{ width: 5, height: 5, background: where.dot }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{where.label}{t.sources.length > 1 ? ` + ${t.sources.length - 1}` : ''}</span></>}
         </div>
       </button>
     </div>

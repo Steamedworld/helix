@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { CaretLeft, Play, ArrowCounterClockwise, Plus, Check, Screencast } from '@phosphor-icons/react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { CaretLeft, Play, ArrowCounterClockwise, BookmarkSimple, Screencast } from '@phosphor-icons/react'
 import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { ThreadInline } from './Ambient'
 import { EmptyState } from '../components/States'
 
-const TABS = ['Overview', 'Episodes', 'Editions', 'Technical', 'Related'] as const
+const TABS = ['Overview', 'Episodes', 'Editions & sources', 'Technical', 'Related'] as const
 type Tab = (typeof TABS)[number]
 
 export function Detail() {
@@ -14,21 +14,22 @@ export function Detail() {
   const s = useSource(); const nav = useNavigate(); const { toast } = useCinema()
   const t = id ? s.title(id) : undefined
   const [tab, setTab] = useState<Tab>('Overview')
+  const backLabel = ((useLocation().state as { from?: string } | null)?.from) ?? 'Back'
   const [season, setSeason] = useState(0)
   useStage(t?.id)
   if (!t) return <div style={{ position: 'absolute', inset: '0 0 0 72px' }}><EmptyState title="That title isn’t here" text="It may have been removed from its library, or a Trusted Home stopped sharing it." action="Back to Library" onAction={() => nav('/library')} /></div>
   const homes = s.homes(); const w = whereOf(t, homes); const p = s.progress(t.id); const inList = s.watchlist().includes(t.id)
-  const tabs = TABS.filter((x) => (x !== 'Episodes' || t.seasons) && (x !== 'Editions' || true))
+  const tabs = TABS.filter((x) => (x !== 'Episodes' || t.seasons) && true)
   const related = s.titles().filter((x) => x.id !== t.id && (x.genre === t.genre || x.hue - t.hue < 20 && x.hue - t.hue > -20)).slice(0, 6)
   const eps = t.seasons?.[season] ?? []
   const why = w.down ? `${w.label} isn’t responding. This title stays visible, and Play returns when it answers.` : ''
   return (
     <div data-screen-label="Detail" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg,rgba(5,5,6,.9) 0%,rgba(5,5,6,.4) 50%,transparent 78%),linear-gradient(0deg,rgba(5,5,6,.97) 0%,rgba(5,5,6,.74) 36%,transparent 68%)' }} />
-      <Key style={{ position: 'absolute', left: 96, top: 18, minHeight: 34, height: 34, padding: '0 14px 0 10px', fontSize: 13, background: 'rgba(5,5,6,.6)', pointerEvents: 'auto' }} onClick={() => nav(-1)}><CaretLeft aria-hidden />Back</Key>
+      <Key style={{ position: 'absolute', left: 96, top: 18, minHeight: 34, height: 34, padding: '0 14px 0 10px', fontSize: 13, background: 'rgba(5,5,6,.6)', pointerEvents: 'auto' }} onClick={() => nav(-1)}><CaretLeft aria-hidden />{backLabel}</Key>
       <div style={{ position: 'absolute', left: 96, right: 28, bottom: 22, animation: 'cosUp .45s .05s both' }}>
         <div style={{ maxWidth: 720, pointerEvents: 'auto' }}>
-          <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{t.kind === 'series' ? 'SERIES' : 'FILM'}</div>
+          <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{t.kind === 'series' ? 'SERIES' : 'FILM'} · {t.genre.toUpperCase()}</div>
           <h1 className="t-display" style={{ fontSize: 'clamp(36px,5.6vw,84px)', margin: '10px 0 12px', textWrap: 'balance' as never, fontWeight: 300 }}>{t.title}</h1>
           <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
             <span>{t.year}</span><span>{t.genre}</span><span>{runLabel(t.runtimeMin, t.kind === 'series')}</span><span>{t.country}</span><span className="chip">{t.quality}</span>
@@ -36,9 +37,9 @@ export function Detail() {
           {p && p.state !== 'watched' && <div style={{ marginTop: 16, maxWidth: 420 }}><ThreadInline p={p} /></div>}
           {why && <div role="status" style={{ marginTop: 14, fontSize: 14, color: 'var(--c-attn)', maxWidth: 520, lineHeight: 1.45 }}>{why}</div>}
           <div style={{ display: 'flex', gap: 8, marginTop: 18, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Key variant="primary" disabled={w.down} style={{ height: 48, padding: '0 24px 0 18px', fontSize: 15 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" size={16} aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? 'Resume' : 'Play'}</Key>
+            <Key variant="primary" disabled={w.down} style={{ height: 48, padding: '0 24px 0 18px', fontSize: 15 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" size={16} aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? `Resume · ${p.minutesLeft} min left` : 'Play'}</Key>
             {p && p.state !== 'watched' && <Key style={{ height: 48 }} onClick={() => nav(`/watch/${t.id}?from=start`)}><ArrowCounterClockwise aria-hidden />Start over</Key>}
-            <Key pressed={inList} style={{ height: 48 }} onClick={() => { s.toggleWatchlist(t.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}>{inList ? <Check aria-hidden /> : <Plus aria-hidden />}{inList ? 'In Watchlist' : 'Watchlist'}</Key>
+            <Key pressed={inList} style={{ height: 48 }} onClick={() => { s.toggleWatchlist(t.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}><BookmarkSimple weight={inList ? 'fill' : 'regular'} aria-hidden />{inList ? 'In Watchlist' : 'Watchlist'}</Key>
             <Key variant="icon" aria-label="Play on another device" title="Helix Connect" style={{ width: 48, height: 48 }} onClick={() => nav('/connect-devices')}><Screencast size={19} aria-hidden /></Key>
           </div>
         </div>
@@ -61,7 +62,7 @@ export function Detail() {
                   <span className="muted" style={{ position: 'absolute', left: 8, bottom: 6, font: '600 11px var(--font)' }}>S{e.season} · E{e.number}</span></div>
                 <div style={{ font: '600 13px var(--font)', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.number}. {e.title}</div>
                 <div className="muted" style={{ fontSize: 12 }}>{e.runtimeMin} min{cur ? ' · Resume' : ''}</div></button>) })}</div></div>}
-          {tab === 'Editions' && <div style={{ maxWidth: 760 }}>
+          {tab === 'Editions & sources' && <div style={{ maxWidth: 760 }}>
             {(t.editions ?? [{ name: 'Standard', spec: `${t.quality} · ${t.runtimeMin} min` }]).map((ed) => t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return (
               <div key={ed.name + sid} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1.2fr) minmax(120px,1fr) minmax(140px,1.4fr) auto', gap: 14, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: 14 }}>
                 <span style={{ fontWeight: 600 }}>{ed.name}</span><span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="dot" style={{ background: h && !h.reachable ? 'var(--c-attn)' : sid === 'home' ? 'var(--c-ok)' : 'var(--c-remote)' }} />{h?.name ?? 'This Home'}</span>

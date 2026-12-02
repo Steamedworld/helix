@@ -55,7 +55,7 @@ export function createDemoSource(): CinemaSource {
   const watchlist = new Set(['saltroad', 'glasshouse', 'tessellate'])
   const prog: Record<string, number> = { perihelion: 0.62, harbour: 0.34, nine: 0.12, meridian: 0.48, ledger: 0.36 }
   const done = new Set(['taurus', 'kite', 'understudy'])
-  const threadOf: Record<string, ThreadState> = { perihelion: 'on-device', harbour: 'waiting', meridian: 'two-places' }
+  const threadOf: Record<string, ThreadState> = { harbour: 'waiting', meridian: 'two-places' }
   const listeners = new Set<() => void>()
   let ver = 0
   let hs: HomeState = 'normal'
@@ -94,7 +94,7 @@ export function createDemoSource(): CinemaSource {
       const order = F.RECENT
       return [...out].sort((a, b) => q.sort === 'year' ? b.year - a.year
         : q.sort === 'recent' ? (order.indexOf(a.id) + 99) % 100 - (order.indexOf(b.id) + 99) % 100
-        : a.title.localeCompare(b.title))
+        : a.title.replace(/^(The|A|An) /, '').localeCompare(b.title.replace(/^(The|A|An) /, '')))
     },
     lanes(): Lane[] {
       return [
