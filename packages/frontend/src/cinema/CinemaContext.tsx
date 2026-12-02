@@ -40,6 +40,11 @@ export function useStage(id: string | undefined, dim = 0) {
   useEffect(() => { setStageDim(dim); return () => setStageDim(0) }, [dim, setStageDim])
 }
 export const tint = (hue: number, l = 0.24) => `oklch(${l} 0.045 ${hue})`
+/** "1 season · 6 episodes" for a series. */
+export function seriesCount(t: { seasons?: unknown[][] }) {
+  const n = t.seasons?.length ?? 0; const e = (t.seasons ?? []).reduce((a, x) => a + x.length, 0)
+  return `${n} season${n === 1 ? '' : 's'} · ${e} episodes`
+}
 export function runLabel(min: number, series?: boolean) {
   if (series) return `${min} min episodes`
   const h = Math.floor(min / 60), m = min % 60

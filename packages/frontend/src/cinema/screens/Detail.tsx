@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CaretLeft, Play, ArrowCounterClockwise, BookmarkSimple, Screencast } from '@phosphor-icons/react'
-import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
+import { runLabel, seriesCount, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { ThreadInline } from './Ambient'
 import { EmptyState } from '../components/States'
@@ -32,7 +32,7 @@ export function Detail() {
           <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{t.kind === 'series' ? 'SERIES' : 'FILM'} · {t.genre.toUpperCase()}</div>
           <h1 className="t-display" style={{ fontSize: 'clamp(36px,5.6vw,84px)', margin: '10px 0 12px', textWrap: 'balance' as never, fontWeight: 300 }}>{t.title}</h1>
           <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
-            <span>{t.year}</span><span>{t.genre}</span><span>{runLabel(t.runtimeMin, t.kind === 'series')}</span><span>{t.country}</span><span className="chip">{t.quality}</span>
+            <span>{t.year}</span><span>{t.genre}</span><span>{t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</span><span>{t.country}</span><span className="chip">{t.quality}</span>
             <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: w.dot }} />{w.label}</span></div>
           {p && p.state !== 'watched' && <div style={{ marginTop: 16, maxWidth: 420 }}><ThreadInline p={p} /></div>}
           {why && <div role="status" style={{ marginTop: 14, fontSize: 14, color: 'var(--c-attn)', maxWidth: 520, lineHeight: 1.45 }}>{why}</div>}
@@ -61,7 +61,7 @@ export function Detail() {
                   <div style={{ position: 'absolute', inset: 0, background: `url('${t.art.thumb}') center/cover`, opacity: .55 }} />
                   <span className="muted" style={{ position: 'absolute', left: 8, bottom: 6, font: '600 11px var(--font)' }}>S{e.season} · E{e.number}</span></div>
                 <div style={{ font: '600 13px var(--font)', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.number}. {e.title}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{e.runtimeMin} min{cur ? ' · Resume' : ''}</div></button>) })}</div></div>}
+                <div className="muted" style={{ fontSize: 12 }}>{cur ? `${p?.minutesLeft} min left · Resume` : p?.episode && (e.season < p.episode.season || (e.season === p.episode.season && e.number < p.episode.number)) ? 'Watched' : `${e.runtimeMin} min`}</div></button>) })}</div></div>}
           {tab === 'Editions & sources' && <div style={{ maxWidth: 760 }}>
             {(t.editions ?? [{ name: 'Standard', spec: `${t.quality} · ${t.runtimeMin} min` }]).map((ed) => t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return (
               <div key={ed.name + sid} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1.2fr) minmax(120px,1fr) minmax(140px,1.4fr) auto', gap: 14, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: 14 }}>

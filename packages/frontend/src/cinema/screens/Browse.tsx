@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { MagnifyingGlass, CaretRight, SquaresFour, Rows, List as ListIcon, X, Play, Plus, Check, DownloadSimple, CaretDown, CaretUp, CaretLeft } from '@phosphor-icons/react'
-import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
+import { runLabel, seriesCount, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { Poster, SectionLabel } from '../components/Tiles'
 import { EmptyState, LoadingGrid } from '../components/States'
@@ -170,14 +170,14 @@ export function Library() {
               {SECS.map(([k, l]) => <button key={k} role="tab" aria-selected={sec === k} onClick={() => setSec(k)} style={{ height: 40, padding: '0 12px', border: 0, borderBottom: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}`, marginBottom: -1, background: 'none', color: sec === k ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', whiteSpace: 'nowrap' }}>{l}{k === 'watchlist' ? ` ${watchlist.length}` : ''}</button>)}
             </div>
             <span style={{ flex: 1 }} />
-            {tools && <>
+            {tools && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', ...(inspect && docked ? { flexBasis: '100%', justifyContent: 'flex-end', paddingBottom: 6 } : {}) }}>
               <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre" style={selectStyle}><option value="">All genres</option>{s.genres().map((g) => <option key={g}>{g}</option>)}</select>
               <select value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Source" style={selectStyle}><option value="all">All sources</option><option value="local">This Home</option><option value="remote">Trusted Homes</option></select>
               <button onClick={() => setUnw(!unw)} aria-pressed={unw} style={{ height: 30, padding: '0 10px', borderRadius: 2, border: `1px solid ${unw ? 'var(--c-accent)' : 'var(--c-line)'}`, background: unw ? 'rgba(217,209,193,.12)' : 'var(--c-fill)', color: unw ? 'var(--c-accent)' : 'var(--c-text)', font: '600 13px var(--font)' }}>Unwatched</button>
               <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort" style={selectStyle}><option value="title">Title A–Z</option><option value="year">Year</option><option value="recent">Recently added</option></select>
               <div role="group" aria-label="View" style={{ display: 'flex', border: '1px solid var(--c-line)', borderRadius: 2, padding: 2, marginBottom: 6 }}>
                 {([['poster', SquaresFour, 'Posters'], ['landscape', Rows, 'Landscape'], ['list', ListIcon, 'Compact list']] as const).map(([v, I, a]) => <button key={v} onClick={() => setView(v)} aria-label={a} aria-pressed={view === v} title={a} style={{ width: 32, height: 24, border: 0, borderRadius: 1, background: view === v ? 'var(--c-text)' : 'none', color: view === v ? 'var(--c-on-accent)' : 'var(--c-muted)' }}><I size={15} aria-hidden /></button>)}
-              </div></>}
+              </div></div>}
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '18px 24px 40px' }}>
@@ -228,7 +228,7 @@ export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void 
   const inList = s.watchlist().includes(t.id)
   const prov = t.art.framing === 'provisional'
   const sections: Array<[string, string, number | string, React.ReactNode]> = []
-  if (t.seasons) sections.push(['eps', 'EPISODES', t.seasons.flat().length, t.seasons.flat().slice(0, 8).map((e) => <Row key={`${e.season}-${e.number}`} k={`${e.season}.${e.number}`} a={e.title} b={`${e.runtimeMin} min`} onClick={() => nav(`/watch/${t.id}`)} />)])
+  if (t.seasons) sections.push(['eps', 'EPISODES', t.seasons.flat().length, t.seasons.flat().slice(0, 8).map((e) => { const ep = p?.episode; const cur = !!ep && ep.season === e.season && ep.number === e.number; const watched = !!ep && (e.season < ep.season || (e.season === ep.season && e.number < ep.number)); return <Row key={`${e.season}-${e.number}`} k={`${e.season}.${e.number}`} a={e.title} b={cur ? `${p!.minutesLeft} min left` : watched ? 'Watched' : `${e.runtimeMin} min`} dim={watched} hot={cur} onClick={() => nav(`/watch/${t.id}`)} />})])
   sections.push(['src', 'EDITIONS AND SOURCES', t.sources.length + (t.editions?.length ?? 0), <>
     {t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return <Row key={sid} dot={h && !h.reachable ? 'var(--c-attn)' : sid === 'home' ? 'var(--c-ok)' : 'var(--c-remote)'} a={h?.name ?? 'This Home'} b={h && !h.reachable ? 'Not responding' : sid === 'home' ? 'Available' : h?.permission === 'view' ? 'Browse only' : 'Browse and play'} /> })}
     {t.editions?.map((e) => <Row key={e.name} a={e.name} b={e.spec} mono />)}</>])
@@ -241,7 +241,7 @@ export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void 
         <button onClick={onClose} aria-label="Close inspector" style={{ position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 2, border: 0, background: 'rgba(0,0,0,.7)', color: 'var(--c-text)' }}><X size={13} aria-hidden /></button>
       </div>
       <div style={{ padding: '16px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
-        <div><div style={{ font: '300 26px/1.05 var(--font)', letterSpacing: '-.03em' }}>{t.title}</div><div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t.year} · {t.genre} · {runLabel(t.runtimeMin, t.kind === 'series')}</div></div>
+        <div><div style={{ font: '300 26px/1.05 var(--font)', letterSpacing: '-.03em' }}>{t.title}</div><div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t.year} · {t.genre} · {t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</div></div>
         {p && <Thread fraction={p.fraction} state={p.state} secondFraction={p.secondFraction} minutesLeft={p.minutesLeft} />}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: 8 }}>
           <Key variant="primary" disabled={w.down} style={{ minHeight: 40, height: 40, padding: '0 10px', fontSize: 13 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? 'Resume' : 'Play'}</Key>
@@ -259,11 +259,11 @@ export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void 
       </div>
     </aside>)
 }
-function Row({ a, b, k, dot, mono, onClick }: { a: string; b?: string; k?: string; dot?: string; mono?: boolean; onClick?: () => void }) {
+function Row({ a, b, k, dot, mono, onClick, dim, hot }: { a: string; b?: string; k?: string; dot?: string; mono?: boolean; onClick?: () => void; dim?: boolean; hot?: boolean }) {
   const C = onClick ? 'button' : 'div'
   return (
     <C onClick={onClick} style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontSize: 13, width: '100%', border: 0, borderBottomStyle: 'solid', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,.05)', background: 'none', textAlign: 'left', color: 'inherit', cursor: onClick ? 'pointer' : 'default' }}>
       {dot && <span className="dot" style={{ background: dot }} />}{k && <span className="muted" style={{ flex: 'none', minWidth: 22, font: '500 11px var(--font)' }}>{k}</span>}
-      <span style={{ flex: 1, minWidth: 0 }}>{a}</span>{b && <span className="muted" style={{ font: mono ? '400 12px var(--mono)' : '500 11px var(--font)', textAlign: 'right' }}>{b}</span>}
+      <span style={{ flex: 1, minWidth: 0, color: dim ? 'var(--c-muted)' : undefined, fontWeight: hot ? 600 : undefined }}>{a}</span>{b && <span className={hot ? undefined : 'muted'} style={{ font: mono ? '400 12px var(--mono)' : '500 11px var(--font)', textAlign: 'right', color: hot ? 'var(--c-accent)' : undefined }}>{b}</span>}
     </C>)
 }

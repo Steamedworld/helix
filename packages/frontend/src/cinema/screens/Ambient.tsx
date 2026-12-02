@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Play, BookmarkSimple, MagnifyingGlass, Books } from '@phosphor-icons/react'
-import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
+import { runLabel, seriesCount, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { LoadingGrid, EmptyState } from '../components/States'
 
@@ -78,7 +78,7 @@ export function Ambient() {
         {!imm && <div style={{ font: '600 11px var(--font)', letterSpacing: '.14em', color: 'var(--c-accent)', textTransform: 'uppercase' }}>{lanes[lane]?.label}</div>}
         <div className="t-display" style={{ fontSize: sizeTitle, margin: '12px 0 14px', textWrap: 'balance' as never }}>{cur.title}</div>
         <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
-          <span>{cur.year}</span><span>{cur.genre}</span><span>{runLabel(cur.runtimeMin, cur.kind === 'series')}</span><span className="chip">{cur.quality}</span>
+          <span>{cur.year}</span><span>{cur.genre}</span><span>{cur.kind === 'series' ? seriesCount(cur) : runLabel(cur.runtimeMin)}</span><span className="chip">{cur.quality}</span>
           <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: where!.dot }} />{where!.label}{where!.down ? ' · not responding' : ''}</span>
         </div>
         {depth !== 'programme' && <div className="muted" style={{ fontSize: 15, lineHeight: 1.5, marginTop: 12, maxWidth: 520 }}>{cur.synopsis}</div>}
