@@ -16,7 +16,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "paths": {
-      "@helix/shared": ["../shared/src/index.ts"]
+      "@helix/shared": ["../shared/src/index.ts"],
+      "@cinema-entry": ["./src/cinema/entry.tsx"]
     }
   },
   "include": ["src"],

@@ -1,0 +1,124 @@
+/* Cinema OS VIII — tokens and base. Scoped under .cos so the existing Helix
+   token layer (global.css) is untouched until the redesign is approved. */
+@property --hue { syntax: '<number>'; inherits: true; initial-value: 215; }
+
+.cos {
+  --c-bg: #050506;
+  --c-panel: #0d0d0f;
+  --c-inspector: #0a0a0c;
+  --c-fill: rgba(255,255,255,.07);
+  --c-line: rgba(255,255,255,.1);
+  --c-text: #ecebe7;
+  --c-muted: #a3a09a;
+  /* Design value is #75726d (4.3:1). Raised to meet WCAG AA 4.5:1 for small informative text. */
+  --c-dim: #8a8782;
+  --c-accent: #d9d1c1;
+  --c-on-accent: #07080a;
+  --c-ok: #7fd6a0;
+  --c-remote: #7fb8d6;
+  --c-attn: #f0b35e;
+  --c-bad: #e8806f;
+  --c-attn-fill: rgba(240,179,94,.08);
+  --c-attn-line: rgba(240,179,94,.5);
+  --c-attn-chip: rgba(240,179,94,.14);
+  --r-control: 2px;
+  --r-panel: 3px;
+  --ease: cubic-bezier(.2,.7,.2,1);
+  --font: 'Hanken Grotesk', system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, monospace;
+  --hue: 215;
+
+  position: fixed; inset: 0; overflow: hidden;
+  background: var(--c-bg); color: var(--c-text);
+  font-family: var(--font); font-size: 15px; -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+  transition: --hue .9s linear;
+}
+.cos *, .cos *::before, .cos *::after { box-sizing: border-box; }
+.cos button, .cos input, .cos select { font-family: inherit; color: inherit; }
+.cos button { cursor: pointer; }
+.cos input::placeholder { color: var(--c-dim); }
+.cos ::-webkit-scrollbar { width: 8px; height: 8px; }
+.cos ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); }
+.cos a { color: var(--c-accent); }
+
+/* Focus: always visible, never colour-only (outline + offset). */
+.cos :focus-visible { outline: 2px solid var(--c-text); outline-offset: 2px; }
+.cos .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Type roles */
+.cos .t-display { font-weight: 300; letter-spacing: -.03em; line-height: .98; }
+.cos .t-title { font-weight: 300; letter-spacing: -.03em; }
+.cos .t-label { font-weight: 600; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--c-muted); }
+.cos .t-mono { font-family: var(--mono); font-size: 12px; }
+.cos .muted { color: var(--c-muted); }
+.cos .dim { color: var(--c-dim); }
+
+/* Atmosphere: light derived from the title hue, never touching text colours. */
+.cos .atmos { position: absolute; inset: 0; pointer-events: none; transition: opacity .9s;
+  background:
+    radial-gradient(ellipse 70% 60% at 68% 28%, oklch(0.46 0.12 var(--hue) / .7), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 8% 100%, oklch(0.3 0.08 var(--hue) / .6), transparent 70%); }
+
+/* Stage */
+.cos .stage { position: absolute; inset: 0; transition: opacity .6s, filter .5s; }
+.cos .stage-layer { position: absolute; inset: 0; transition: opacity .9s, transform 16s ease-out; }
+.cos .stage-img { position: absolute; inset: 0; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.cos .stage-img.blur { filter: blur(40px) brightness(.7); transform: scale(1.15); }
+.cos .stage-card { position: absolute; top: 84px; right: 6%; aspect-ratio: 16/9; width: min(56vw, calc((100vh - 200px) * 1.7778));
+  border-radius: var(--r-panel); background-size: cover; background-position: center; box-shadow: 0 30px 80px rgba(0,0,0,.6); transition: right .3s; }
+
+/* Keys */
+.cos .key { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 0 20px;
+  border: 1px solid var(--c-line); border-radius: var(--r-control); background: rgba(5,5,6,.5); color: var(--c-text);
+  font: 600 14px var(--font); white-space: nowrap; transition: background .12s, filter .12s; }
+.cos .key:hover:not(:disabled) { background: rgba(255,255,255,.14); }
+.cos .key.primary { background: var(--c-accent); color: var(--c-on-accent); border-color: transparent; font-weight: 700; }
+.cos .key.primary:hover:not(:disabled) { background: var(--c-accent); filter: brightness(1.1); }
+.cos .key.attn { background: var(--c-attn); color: var(--c-on-accent); border-color: transparent; font-weight: 700; }
+.cos .key.text { border-color: transparent; background: none; color: var(--c-muted); }
+.cos .key.text:hover:not(:disabled) { background: none; color: var(--c-text); }
+.cos .key.icon { width: 46px; padding: 0; font-size: 19px; }
+.cos .key:disabled { opacity: .55; cursor: not-allowed; }
+.cos .key.toggled { border-color: var(--c-accent); color: var(--c-accent); }
+
+/* Thread */
+.cos .thread { display: flex; align-items: center; gap: 12px; }
+.cos .thread-track { position: relative; flex: 1; height: 2px; background: rgba(255,255,255,.24); }
+.cos .thread-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c-accent); }
+.cos .thread-fill.dashed { background: repeating-linear-gradient(90deg, var(--c-accent) 0 6px, transparent 6px 10px); }
+.cos .thread-fill.watched { background: var(--c-muted); }
+.cos .thread-head { position: absolute; top: -4px; width: 2px; height: 10px; margin-left: -1px; background: var(--c-accent); }
+.cos .thread-head.hollow { width: 10px; margin-left: -5px; background: var(--c-bg); border: 2px solid var(--c-accent); height: 10px; }
+.cos .thread-head.second { background: var(--c-attn); border-color: var(--c-attn); }
+.cos .thread-words { font: 500 11px var(--font); color: var(--c-muted); white-space: nowrap; }
+.cos .thread.lg .thread-track { height: 4px; } .cos .thread.lg .thread-head { height: 20px; top: -8px; }
+
+/* Panels, dialogs, menus */
+.cos .panel { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); }
+.cos .scrim { position: absolute; inset: 0; background: rgba(5,5,6,.72); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; animation: cosIn .2s both; }
+.cos .dialog { width: min(480px, 100%); padding: 28px; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); animation: cosUp .3s both; }
+.cos .dialog.attn { border-color: var(--c-attn-line); }
+.cos .dialog h2 { font: 300 30px/1.05 var(--font); letter-spacing: -.03em; margin: 10px 0 12px; }
+.cos .dialog .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 22px; }
+.cos .menu { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); width: 300px; padding: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: cosUp .25s both; }
+.cos .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px 0 8px; border: 0; background: none; text-align: left; font: 500 14px var(--font); border-radius: var(--r-control); }
+.cos .menu-item:hover { background: rgba(255,255,255,.07); }
+.cos .menu-item .gutter { width: 20px; display: inline-flex; justify-content: center; color: var(--c-accent); }
+.cos .menu-note { padding: 10px 12px; font-size: 12px; color: var(--c-muted); border-top: 1px solid var(--c-line); margin-top: 4px; line-height: 1.45; }
+
+/* States */
+.cos .skeleton { background: rgba(255,255,255,.08); animation: cosPulse 1.4s ease-in-out infinite; border-radius: var(--r-control); }
+.cos .banner { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid rgba(240,179,94,.4); border-radius: var(--r-control); background: rgba(5,5,6,.8); font-size: 13px; }
+.cos .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: none; }
+.cos .chip { font: 500 11px/20px var(--mono); border: 1px solid var(--c-line); border-radius: var(--r-control); padding: 0 6px; }
+.cos .demo-badge { position: absolute; left: 80px; bottom: 6px; z-index: 100; font: 600 10px var(--font); letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border: 1px solid var(--c-attn-line); background: rgba(5,5,6,.85); color: var(--c-attn); border-radius: var(--r-control); pointer-events: none; }
+.cos .toast { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 95; padding: 10px 16px; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); font-size: 13px; animation: cosUp .25s both; }
+
+@keyframes cosIn { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cosUp { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+@keyframes cosPulse { 0%,100% { opacity: .45 } 50% { opacity: 1 } }
+@keyframes cosDraw { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes cosTrack { from { opacity: 0 } to { opacity: .32 } }
+@media (prefers-reduced-motion: reduce) { .cos, .cos * { animation: none !important; transition: none !important; } }
+.cos[data-reduce-motion='1'], .cos[data-reduce-motion='1'] * { animation: none !important; transition: none !important; }

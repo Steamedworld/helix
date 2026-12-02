@@ -1,0 +1,268 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { MagnifyingGlass, CaretRight, SquaresFour, Rows, List as ListIcon, X, Play, Plus, Check, DownloadSimple, CaretDown, CaretUp, CaretLeft } from '@phosphor-icons/react'
+import { runLabel, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
+import { Key } from '../components/Key'
+import { Poster, SectionLabel } from '../components/Tiles'
+import { EmptyState, LoadingGrid } from '../components/States'
+import { Thread } from '../components/Thread'
+import type { CinemaTitle, Collection } from '../data/types'
+
+const page = (bg = 'rgba(5,5,6,.92)'): React.CSSProperties => ({ position: 'absolute', inset: '0 0 0 72px', background: bg, overflow: 'auto', padding: '22px 28px 60px', animation: 'cosIn .3s both' })
+
+function CollectionCard({ c, onClick, h = 96 }: { c: Collection; onClick: () => void; h?: number }) {
+  const s = useSource()
+  return (
+    <button onClick={onClick} className="panel" style={{ padding: 0, overflow: 'hidden', textAlign: 'left', display: 'block' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 1, height: h }}>
+        {[0, 1, 2, 3].map((i) => { const t = s.title(c.titleIds[i]); return <div key={i} style={{ background: t ? tint(t.hue) : 'var(--c-fill)', overflow: 'hidden' }}>{t && <div style={{ width: '100%', height: '100%', background: `url('${t.art.thumb}') center/cover` }} />}</div> })}
+      </div>
+      <div style={{ padding: '11px 14px' }}>
+        <div style={{ font: '600 15px var(--font)' }}>{c.title}</div>
+        <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 3 }}>{c.type} · {c.scope} · {c.titleIds.length} titles</div>
+        {h > 100 && <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{c.rule}</div>}
+      </div>
+    </button>)
+}
+
+export function Explore() {
+  const s = useSource(); const nav = useNavigate()
+  const hs = s.homeState()
+  useStage(undefined)
+  const genres = s.genres()
+  const homes = s.homes().filter((h) => h.id !== 'home' && h.permission !== 'none')
+  if (hs === 'loading') return <div style={page()}><LoadingGrid /></div>
+  if (hs === 'empty') return <div style={page()}><EmptyState title="Nothing to explore" text="Libraries appear here once your Home has scanned them." /></div>
+  const recent = s.lanes().find((l) => l.id === 'recent')!.titleIds.map((id) => s.title(id)!)
+  return (
+    <div data-screen-label="Explore" style={page('rgba(5,5,6,.88)')}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres</span></div>
+      <SectionLabel>GENRES</SectionLabel>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 10 }}>
+        {genres.map((g) => { const ts = s.titles().filter((t) => t.genre === g); return (
+          <button key={g} onClick={() => nav(`/library?genre=${encodeURIComponent(g)}`)} className="panel" style={{ height: 92, padding: '12px 14px', background: tint(ts[0].hue, .26), display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'left' }}>
+            <span style={{ font: '500 11px var(--font)', color: 'rgba(255,255,255,.75)' }}>{ts.length} {ts.length === 1 ? 'title' : 'titles'}</span><span style={{ font: '500 18px/1.1 var(--font)', letterSpacing: '-.01em' }}>{g}</span></button>) })}
+      </div>
+      <SectionLabel right={<button onClick={() => nav('/library?sec=collections')} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 13px var(--font)' }}>All collections</button>}>COLLECTIONS</SectionLabel>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>
+        {s.collections().map((c) => <CollectionCard key={c.id} c={c} onClick={() => nav(`/library?sec=collections&coll=${c.id}`)} />)}
+      </div>
+      <SectionLabel>FROM TRUSTED HOMES</SectionLabel>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 10 }}>
+        {homes.map((h) => (
+          <button key={h.id} onClick={() => nav('/homes')} className="panel" style={{ padding: 14, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="dot" style={{ width: 8, height: 8, background: h.reachable ? 'var(--c-remote)' : 'var(--c-attn)' }} />
+            <span style={{ flex: 1 }}><span style={{ display: 'block', font: '600 15px var(--font)' }}>{h.name}</span>
+              <span className="muted" style={{ display: 'block', fontSize: 13, marginTop: 2 }}>{h.reachable ? (h.libraries.map((l) => l.access).join(' · ') || 'Nothing shared yet') : 'Not responding'}</span></span>
+            <CaretRight size={16} color="var(--c-muted)" aria-hidden /></button>))}
+      </div>
+      <SectionLabel>RECENTLY ADDED</SectionLabel>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(132px,1fr))', gap: '18px 14px' }}>
+        {recent.map((t) => <Poster key={t.id} t={t} onClick={() => nav(`/title/${t.id}`)} />)}
+      </div>
+    </div>)
+}
+
+export function Search() {
+  const s = useSource(); const nav = useNavigate()
+  const [q, setQ] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  useStage(undefined)
+  useEffect(() => { const t = setTimeout(() => ref.current?.focus(), 60); return () => clearTimeout(t) }, [])
+  const homes = s.homes()
+  const needle = q.trim().toLowerCase()
+  const titles = needle ? s.library({ q: needle }) : []
+  const people = useMemo(() => {
+    if (!needle) return []
+    const out: Array<{ name: string; role: string; ids: string[] }> = []
+    for (const t of s.titles()) {
+      for (const c of t.cast) if (c.name.toLowerCase().includes(needle)) out.push({ name: c.name, role: `${c.role} · ${t.title}`, ids: [t.id] })
+      if (t.director.toLowerCase().includes(needle)) out.push({ name: t.director.replace('Created by ', ''), role: `Director · ${t.title}`, ids: [t.id] })
+    }
+    return out
+  }, [needle, s])
+  const colls = s.collections().filter((c) => needle && c.title.toLowerCase().includes(needle))
+  const none = needle && !titles.length && !people.length && !colls.length
+  return (
+    <div data-screen-label="Search" style={page()}>
+      <div style={{ maxWidth: 860 }}>
+        <div style={{ position: 'relative' }}>
+          <MagnifyingGlass size={24} color="var(--c-muted)" style={{ position: 'absolute', left: 0, top: 16 }} aria-hidden />
+          <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, person, genre, year" aria-label="Search"
+            style={{ width: '100%', height: 56, border: 0, borderBottom: '1px solid var(--c-line)', background: 'none', color: 'var(--c-text)', padding: '0 0 0 40px', font: '300 30px var(--font)', letterSpacing: '-.02em', outline: 'none' }} />
+        </div>
+        {!needle && <div style={{ marginTop: 26 }}>
+          <div className="t-label" style={{ fontSize: 10, marginBottom: 10 }}>RECENT</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{['Perihelion', 'documentary', 'Okafor', '2024'].map((r) => <button key={r} onClick={() => setQ(r)} style={{ height: 34, padding: '0 12px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }}>{r}</button>)}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 22, lineHeight: 1.5, maxWidth: 460 }}>Search covers this Home and every library a Trusted Home shares with you. Titles you can browse but not play are marked.</div></div>}
+        {none && <div style={{ marginTop: 44 }}><div style={{ font: '300 26px var(--font)', letterSpacing: '-.02em' }}>Nothing matches “{q}”</div><div className="muted" style={{ fontSize: 14, marginTop: 8 }}>Check the spelling, or try a director, a year or a genre.</div></div>}
+        <div role="status" aria-live="polite" className="sr-only">{needle ? `${titles.length} titles` : ''}</div>
+        {titles.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>TITLES · {titles.length}</div>
+          {titles.map((t) => { const w = whereOf(t, homes); return (
+            <button key={t.id} onClick={() => nav(`/title/${t.id}`)} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 8, width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left', borderRadius: 2 }}>
+              <div style={{ flex: 'none', width: 96, aspectRatio: '16/9', background: `${tint(t.hue)} url('${t.art.thumb}') center/cover`, borderRadius: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{t.year} · {t.genre} · {t.director}</div></div>
+              <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, whiteSpace: 'nowrap' }}><span className="dot" style={{ background: w.dot }} />{w.label}{w.remote && s.homes().find((h) => h.id === t.sources[0])?.permission === 'view' ? ' · browse only' : ''}</span>
+            </button>) })}</>}
+        {people.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>PEOPLE</div>
+          {people.map((p, i) => <button key={i} onClick={() => nav(`/title/${p.ids[0]}`)} style={{ display: 'flex', gap: 14, alignItems: 'baseline', padding: '10px 8px', width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left' }}><span style={{ font: '600 15px var(--font)' }}>{p.name}</span><span className="muted" style={{ flex: 1, fontSize: 13 }}>{p.role}</span></button>)}</>}
+        {colls.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>COLLECTIONS</div>
+          {colls.map((c) => <button key={c.id} onClick={() => nav(`/library?sec=collections&coll=${c.id}`)} style={{ display: 'flex', gap: 14, alignItems: 'baseline', padding: '10px 8px', width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left' }}><span style={{ font: '600 15px var(--font)' }}>{c.title}</span><span className="muted" style={{ flex: 1, font: '500 11px var(--font)' }}>{c.type} · {c.titleIds.length} titles</span></button>)}</>}
+      </div>
+    </div>)
+}
+
+type Sec = 'all' | 'films' | 'series' | 'collections' | 'watchlist' | 'history'
+const SECS: Array<[Sec, string]> = [['all', 'All'], ['films', 'Films'], ['series', 'Series'], ['collections', 'Collections'], ['watchlist', 'Watchlist'], ['history', 'History']]
+type View = 'poster' | 'landscape' | 'list'
+const selectStyle: React.CSSProperties = { height: 30, borderRadius: 2, background: '#131315', border: '1px solid var(--c-line)', color: 'var(--c-text)', padding: '0 6px', font: '500 13px var(--font)' }
+
+export function Library() {
+  const s = useSource(); const nav = useNavigate(); const { toast } = useCinema()
+  const [params, setParams] = useSearchParams()
+  const sec = (params.get('sec') as Sec) || 'all'
+  const collId = params.get('coll')
+  const [genre, setGenre] = useState(params.get('genre') ?? '')
+  const [src, setSrc] = useState('all')
+  const [sort, setSort] = useState<'title' | 'year' | 'recent'>('title')
+  const [unw, setUnw] = useState(false)
+  const [q, setQ] = useState('')
+  const [view, setView] = useState<View>('poster')
+  const [sel, setSel] = useState<string | null>(null)
+  const [wide, setWide] = useState(window.innerWidth)
+  const hs = s.homeState()
+  const homes = s.homes()
+  useEffect(() => { const r = () => setWide(window.innerWidth); window.addEventListener('resize', r); return () => window.removeEventListener('resize', r) }, [])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && sel) setSel(null) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [sel])
+  const setSec = (x: Sec) => { setParams(x === 'all' ? {} : { sec: x }); setSel(null) }
+  const watchlist = s.watchlist()
+  const coll = s.collections().find((c) => c.id === collId)
+  let items: CinemaTitle[] = s.library({ kind: sec === 'films' ? 'film' : sec === 'series' ? 'series' : 'all', genre: genre || undefined, source: src === 'local' ? 'home' : src === 'remote' ? 'remote' : undefined, sort, q: q || undefined })
+  if (src === 'remote') items = items.filter((t) => t.sources[0] !== 'home')
+  if (sec === 'watchlist') items = items.filter((t) => watchlist.includes(t.id))
+  if (sec === 'collections' && coll) items = coll.titleIds.map((id) => s.title(id)!).filter(Boolean)
+  if (unw) items = items.filter((t) => !s.progress(t.id))
+  const history = s.history().map((h) => ({ ...h, t: s.title(h.titleId)! })).filter((h) => h.t && (!q || h.t.title.toLowerCase().includes(q.toLowerCase())))
+  const inspect = !!sel && sec !== 'history' && sec !== 'collections' || (!!sel && sec === 'collections' && !!coll)
+  const docked = wide >= 1080
+  const selTitle = sel ? s.title(sel) : undefined
+  useStage(selTitle?.id)
+  const filtered = !!(genre || src !== 'all' || unw || q)
+  const showColls = sec === 'collections' && !coll
+  const tools = sec !== 'history' && !showColls
+  const countLine = sec === 'history' ? `${history.length} watched` : showColls ? `${s.collections().length} collections` : `${items.length} of ${s.titles().length} titles`
+
+  if (hs === 'loading') return <div style={{ ...page(), padding: 24 }}><LoadingGrid /></div>
+  return (
+    <div data-screen-label="Library" style={{ position: 'absolute', inset: '0 0 0 72px', display: 'flex', background: 'rgba(5,5,6,.92)', animation: 'cosIn .3s both' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 'none', padding: '14px 24px 0', borderBottom: '1px solid var(--c-line)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <h1 style={{ font: '300 26px var(--font)', letterSpacing: '-.03em', whiteSpace: 'nowrap', margin: 0 }}>Library</h1>
+            <span className="t-label" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{countLine}</span><span style={{ flex: 1 }} />
+            <div style={{ position: 'relative', flex: '0 1 300px', minWidth: 120 }}>
+              <MagnifyingGlass size={16} color="var(--c-muted)" style={{ position: 'absolute', left: 11, top: 9 }} aria-hidden />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter this view" aria-label="Filter library" style={{ width: '100%', height: 34, borderRadius: 2, border: '1px solid var(--c-line)', background: 'var(--c-fill)', color: 'var(--c-text)', padding: '0 12px 0 34px', font: '500 13px var(--font)', outline: 'none' }} /></div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <div role="tablist" aria-label="Library sections" style={{ display: 'flex', gap: 2, marginRight: 8 }}>
+              {SECS.map(([k, l]) => <button key={k} role="tab" aria-selected={sec === k} onClick={() => setSec(k)} style={{ height: 40, padding: '0 12px', border: 0, borderBottom: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}`, marginBottom: -1, background: 'none', color: sec === k ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', whiteSpace: 'nowrap' }}>{l}{k === 'watchlist' ? ` ${watchlist.length}` : ''}</button>)}
+            </div>
+            <span style={{ flex: 1 }} />
+            {tools && <>
+              <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre" style={selectStyle}><option value="">All genres</option>{s.genres().map((g) => <option key={g}>{g}</option>)}</select>
+              <select value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Source" style={selectStyle}><option value="all">All sources</option><option value="local">This Home</option><option value="remote">Trusted Homes</option></select>
+              <button onClick={() => setUnw(!unw)} aria-pressed={unw} style={{ height: 30, padding: '0 10px', borderRadius: 2, border: `1px solid ${unw ? 'var(--c-accent)' : 'var(--c-line)'}`, background: unw ? 'rgba(217,209,193,.12)' : 'var(--c-fill)', color: unw ? 'var(--c-accent)' : 'var(--c-text)', font: '600 13px var(--font)' }}>Unwatched</button>
+              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort" style={selectStyle}><option value="title">Title A–Z</option><option value="year">Year</option><option value="recent">Recently added</option></select>
+              <div role="group" aria-label="View" style={{ display: 'flex', border: '1px solid var(--c-line)', borderRadius: 2, padding: 2, marginBottom: 6 }}>
+                {([['poster', SquaresFour, 'Posters'], ['landscape', Rows, 'Landscape'], ['list', ListIcon, 'Compact list']] as const).map(([v, I, a]) => <button key={v} onClick={() => setView(v)} aria-label={a} aria-pressed={view === v} title={a} style={{ width: 32, height: 24, border: 0, borderRadius: 1, background: view === v ? 'var(--c-text)' : 'none', color: view === v ? 'var(--c-on-accent)' : 'var(--c-muted)' }}><I size={15} aria-hidden /></button>)}
+              </div></>}
+          </div>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '18px 24px 40px' }}>
+          {sec === 'collections' && coll && <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
+            <Key style={{ minHeight: 32, height: 32, padding: '0 12px 0 8px', fontSize: 13 }} onClick={() => setParams({ sec: 'collections' })}><CaretLeft aria-hidden />Collections</Key>
+            <span style={{ font: '500 20px var(--font)', letterSpacing: '-.01em' }}>{coll.title}</span><span className="t-label">{coll.type} · {coll.scope} · {coll.rule}</span></div>}
+          {showColls && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>{s.collections().map((c) => <CollectionCard key={c.id} c={c} h={120} onClick={() => setParams({ sec: 'collections', coll: c.id })} />)}</div>}
+          {hs === 'empty' && <EmptyState title="No titles yet" text="This Home hasn’t scanned any libraries. Titles appear here as soon as they are added." />}
+          {hs !== 'empty' && sec === 'history' && (
+            <div style={{ maxWidth: 860 }}>{history.length === 0 && <EmptyState title="Nothing watched yet" text="Titles you finish or leave part-way appear here, newest first." />}
+              {history.map((h, i) => { const p = s.progress(h.titleId); return (
+                <button key={i} onClick={() => nav(`/title/${h.titleId}`)} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '9px 8px', width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left' }}>
+                  <span className="muted" style={{ flex: 'none', width: 78, font: '500 11px var(--font)' }}>{h.when}</span>
+                  <div style={{ flex: 'none', width: 88, aspectRatio: '16/9', background: `${tint(h.t.hue)} url('${h.t.art.thumb}') center/cover`, borderRadius: 2 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 14px var(--font)' }}>{h.t.title}{h.episodeLabel ? ` · ${h.episodeLabel}` : ''}</div>
+                    <div style={{ position: 'relative', height: 2, background: 'rgba(255,255,255,.2)', marginTop: 8, maxWidth: 320 }}><div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(p?.state === 'watched' || !p ? 1 : p.fraction) * 100}%`, background: p && p.state !== 'watched' ? 'var(--c-accent)' : 'var(--c-muted)' }} /></div></div>
+                  <span className="muted" style={{ font: '500 12px var(--font)' }}>{!p || p.state === 'watched' ? 'Watched' : `${p.minutesLeft} min left`}</span></button>) })}
+            </div>)}
+          {hs !== 'empty' && sec !== 'history' && !showColls && items.length === 0 && (
+            <div style={{ padding: '56px 0', maxWidth: 440 }}><div style={{ font: '300 28px var(--font)', letterSpacing: '-.03em' }}>{sec === 'watchlist' ? 'Your Watchlist is empty' : 'Nothing matches'}</div>
+              <div className="muted" style={{ fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>{sec === 'watchlist' ? 'Add a title from Ambient, Detail or the Inspector and it will wait for you here.' : 'No titles match those filters.'}</div>
+              {filtered && <Key style={{ marginTop: 16 }} onClick={() => { setGenre(''); setSrc('all'); setUnw(false); setQ('') }}>Reset filters</Key>}</div>)}
+          {hs !== 'empty' && sec !== 'history' && !showColls && items.length > 0 && view !== 'list' && (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill,minmax(${view === 'poster' ? 148 : 240}px,1fr))`, gap: '22px 14px' }}>
+              {items.map((t) => { const w = whereOf(t, homes); const p = s.progress(t.id); return <Poster key={t.id} t={t} landscape={view === 'landscape'} progress={p} done={p?.state === 'watched'} selected={sel === t.id} dim={w.down} where={w}
+                onClick={() => (docked ? setSel(t.id) : nav(`/title/${t.id}`))} onDoubleClick={() => nav(`/title/${t.id}`)} /> })}
+            </div>)}
+          {hs !== 'empty' && sec !== 'history' && !showColls && items.length > 0 && view === 'list' && (
+            <div style={{ minWidth: 820 }} role="table" aria-label="Titles">
+              <div role="row" style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,2.2fr) 48px minmax(110px,1.3fr) minmax(90px,1fr) 64px 70px minmax(110px,1fr) 110px', gap: 12, padding: '0 10px 8px', borderBottom: '1px solid var(--c-line)' }} className="t-label">
+                {['TITLE', 'YEAR', 'DIRECTOR', 'GENRE', 'LENGTH', 'QUALITY', 'SOURCE', 'STATUS'].map((h) => <span key={h} role="columnheader" style={{ fontSize: 10 }}>{h}</span>)}</div>
+              {items.map((t) => { const w = whereOf(t, homes); const p = s.progress(t.id); return (
+                <button key={t.id} role="row" onClick={() => (docked ? setSel(t.id) : nav(`/title/${t.id}`))} onDoubleClick={() => nav(`/title/${t.id}`)} style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,2.2fr) 48px minmax(110px,1.3fr) minmax(90px,1fr) 64px 70px minmax(110px,1fr) 110px', gap: 12, alignItems: 'center', height: 44, padding: '0 10px', width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.04)', fontSize: 13, textAlign: 'left', background: sel === t.id ? 'rgba(255,255,255,.08)' : 'none', opacity: w.down ? .5 : 1 }}>
+                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span><span className="muted">{t.year}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.director}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.genre}</span>
+                  <span className="muted">{t.runtimeMin} min</span><span className="muted">{t.quality}</span><span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: w.dot }} />{w.label}</span>
+                  <span className="muted">{p ? (p.state === 'watched' ? 'Watched' : `${p.minutesLeft} min left`) : 'Unwatched'}</span></button>) })}
+            </div>)}
+        </div>
+      </div>
+      {inspect && selTitle && docked && <Inspector t={selTitle} onClose={() => setSel(null)} />}
+    </div>)
+}
+
+export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void }) {
+  const s = useSource(); const nav = useNavigate(); const { toast } = useCinema()
+  const [open, setOpen] = useState<Record<string, boolean>>({ eps: true, src: true })
+  const p = s.progress(t.id); const homes = s.homes(); const w = whereOf(t, homes)
+  const inList = s.watchlist().includes(t.id)
+  const prov = t.art.framing === 'provisional'
+  const sections: Array<[string, string, number | string, React.ReactNode]> = []
+  if (t.seasons) sections.push(['eps', 'EPISODES', t.seasons.flat().length, t.seasons.flat().slice(0, 8).map((e) => <Row key={`${e.season}-${e.number}`} k={`${e.season}.${e.number}`} a={e.title} b={`${e.runtimeMin} min`} onClick={() => nav(`/watch/${t.id}`)} />)])
+  sections.push(['src', 'EDITIONS AND SOURCES', t.sources.length + (t.editions?.length ?? 0), <>
+    {t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return <Row key={sid} dot={h && !h.reachable ? 'var(--c-attn)' : sid === 'home' ? 'var(--c-ok)' : 'var(--c-remote)'} a={h?.name ?? 'This Home'} b={h && !h.reachable ? 'Not responding' : sid === 'home' ? 'Available' : h?.permission === 'view' ? 'Browse only' : 'Browse and play'} /> })}
+    {t.editions?.map((e) => <Row key={e.name} a={e.name} b={e.spec} mono />)}</>])
+  sections.push(['tech', 'TECHNICAL', '', <><Row a="Video" b={t.quality} mono /><Row a="Audio" b={t.audio} mono /><Row a="Runtime" b={`${t.runtimeMin} min`} mono /></>])
+  if (t.cast.length) sections.push(['cast', 'CAST AND CREW', t.cast.length + 1, <><Row a={t.director} b="Director" />{t.cast.map((c) => <Row key={c.name} a={c.name} b={c.role} />)}</>])
+  return (
+    <aside aria-label="Inspector" style={{ flex: 'none', width: 372, borderLeft: '1px solid var(--c-line)', background: 'var(--c-inspector)', display: 'flex', flexDirection: 'column', animation: 'cosUp .2s both' }}>
+      <div style={{ position: 'relative', flex: 'none', aspectRatio: '16/9', background: tint(t.hue), overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', inset: 0, background: `url('${t.art.backdrop}') center/${prov ? 'contain' : 'cover'} no-repeat` }} />
+        <button onClick={onClose} aria-label="Close inspector" style={{ position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 2, border: 0, background: 'rgba(0,0,0,.7)', color: 'var(--c-text)' }}><X size={13} aria-hidden /></button>
+      </div>
+      <div style={{ padding: '16px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
+        <div><div style={{ font: '300 26px/1.05 var(--font)', letterSpacing: '-.03em' }}>{t.title}</div><div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t.year} · {t.genre} · {runLabel(t.runtimeMin, t.kind === 'series')}</div></div>
+        {p && <Thread fraction={p.fraction} state={p.state} secondFraction={p.secondFraction} minutesLeft={p.minutesLeft} />}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: 8 }}>
+          <Key variant="primary" disabled={w.down} style={{ minHeight: 40, height: 40, padding: '0 10px', fontSize: 13 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? 'Resume' : 'Play'}</Key>
+          <Key style={{ minHeight: 40, height: 40, padding: '0 14px', fontSize: 13 }} onClick={() => nav(`/title/${t.id}`)}>Open</Key>
+          <Key variant="icon" pressed={inList} aria-label={inList ? 'Remove from Watchlist' : 'Add to Watchlist'} style={{ width: 40, minHeight: 40, height: 40 }} onClick={() => { s.toggleWatchlist(t.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}>{inList ? <Check size={17} aria-hidden /> : <Plus size={17} aria-hidden />}</Key>
+          <Key variant="icon" aria-label="Download to a phone or tablet" title="Download to a phone or tablet" style={{ width: 40, minHeight: 40, height: 40 }} onClick={() => toast('Downloads are started from the Helix app on a phone or tablet.')}><DownloadSimple size={17} aria-hidden /></Key>
+        </div>
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>{t.synopsis}</div>
+        {sections.map(([k, l, n, body]) => (
+          <div key={k}>
+            <button onClick={() => setOpen({ ...open, [k]: !open[k] })} aria-expanded={!!open[k]} className="t-label" style={{ display: 'flex', alignItems: 'center', width: '100%', height: 32, padding: 0, border: 0, borderBottom: '1px solid var(--c-line)', background: 'none', textAlign: 'left', fontSize: 10 }}>
+              <span style={{ flex: 1 }}>{l}</span><span className="dim" style={{ marginRight: 8 }}>{n}</span>{open[k] ? <CaretUp aria-hidden /> : <CaretDown aria-hidden />}</button>
+            {open[k] && body}
+          </div>))}
+      </div>
+    </aside>)
+}
+function Row({ a, b, k, dot, mono, onClick }: { a: string; b?: string; k?: string; dot?: string; mono?: boolean; onClick?: () => void }) {
+  const C = onClick ? 'button' : 'div'
+  return (
+    <C onClick={onClick} style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '7px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontSize: 13, width: '100%', border: 0, borderBottomStyle: 'solid', borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,.05)', background: 'none', textAlign: 'left', color: 'inherit', cursor: onClick ? 'pointer' : 'default' }}>
+      {dot && <span className="dot" style={{ background: dot }} />}{k && <span className="muted" style={{ flex: 'none', minWidth: 22, font: '500 11px var(--font)' }}>{k}</span>}
+      <span style={{ flex: 1, minWidth: 0 }}>{a}</span>{b && <span className="muted" style={{ font: mono ? '400 12px var(--mono)' : '500 11px var(--font)', textAlign: 'right' }}>{b}</span>}
+    </C>)
+}

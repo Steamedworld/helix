@@ -1,0 +1,167 @@
+// Cinema OS presentation contract.
+//
+// The presentation layer talks ONLY to `CinemaSource`. The shapes follow the
+// existing Helix API (MediaItem / WatchState / Library / Node in @helix/shared)
+// so a production adapter can map /api/v1/* responses onto them without any
+// change to screens. The only implementation shipped in this campaign stage is
+// the demonstration adapter in ../demo, which is excluded from builds that do
+// not set VITE_CINEMA_DEMO=1.
+
+export type TitleKind = 'film' | 'series'
+export type ArtFraming = 'clean' | 'provisional'
+export type SourceId = string // 'home' or a Trusted Home id
+
+export interface Art {
+  backdrop: string
+  thumb: string
+  poster: string | null
+  /** clean => full-bleed on the Stage; provisional => blurred fill + 16:9 card */
+  framing: ArtFraming
+}
+
+export interface Episode {
+  season: number
+  number: number
+  title: string
+  runtimeMin: number
+}
+
+export interface CinemaTitle {
+  id: string
+  title: string
+  kind: TitleKind
+  genre: string
+  year: number
+  runtimeMin: number
+  director: string
+  country: string
+  /** OKLCH hue 0-360 for the Atmosphere. */
+  hue: number
+  quality: string
+  audio: string
+  sources: SourceId[]
+  cast: Array<{ name: string; role: string }>
+  synopsis: string
+  editions?: Array<{ name: string; spec: string }>
+  seasons?: Episode[][]
+  art: Art
+}
+
+/** Mirrors WatchState: position is authoritative; Thread state is derived. */
+export type ThreadState = 'saved' | 'on-device' | 'waiting' | 'two-places' | 'watched'
+
+export interface Progress {
+  titleId: string
+  episode?: { season: number; number: number }
+  /** 0..1 */
+  fraction: number
+  minutesLeft: number
+  state: ThreadState
+  /** Position of the second place when state === 'two-places' (0..1). */
+  secondFraction?: number
+  note?: string
+}
+
+export interface Home {
+  id: SourceId
+  name: string
+  reachable: boolean
+  permission: 'own' | 'play' | 'view' | 'none' | 'legacy'
+  status?: 'active' | 'paused' | 'paired' | 'legacy'
+  since?: string
+  libraries: Array<{ name: string; access: string }>
+  sync?: string
+  identity?: string
+}
+
+export interface Member {
+  id: string
+  name: string
+  role: string
+  me?: boolean
+}
+
+export interface Collection {
+  id: string
+  title: string
+  type: 'Manual' | 'Smart'
+  scope: 'Household' | 'Private'
+  rule: string
+  titleIds: string[]
+}
+
+export interface Device {
+  id: string
+  name: string
+  kind: string
+  icon: string
+  here?: boolean
+  lastSeen: string
+  receiver?: 'ready' | 'off' | 'unreachable'
+}
+
+export type LeaseState = 'done' | 'active' | 'paused' | 'failed' | 'queued'
+export interface Lease {
+  deviceId: string
+  titleId: string
+  episodeLabel?: string
+  state: LeaseState
+  size: string
+  expires: string
+  thread: 'local' | 'offline' | 'pending' | 'conflict' | 'complete'
+  pct: number
+  pct2?: number
+  downloadPct?: number
+  note: string
+  expiring?: boolean
+}
+
+export type LaneId = 'continue' | 'foryou' | 'programme' | 'recent' | 'collections'
+export interface Lane {
+  id: LaneId
+  label: string
+  titleIds: string[]
+}
+
+export interface LibraryQuery {
+  kind?: TitleKind | 'all'
+  genre?: string
+  source?: SourceId
+  sort?: 'title' | 'year' | 'recent'
+  q?: string
+}
+
+export type HomeState = 'normal' | 'loading' | 'degraded' | 'unreachable' | 'empty'
+
+export interface ActivityEntry {
+  when: string
+  home: string
+  text: string
+}
+
+/** Every capability the Cinema OS screens need. Mirrors existing Helix endpoints. */
+export interface CinemaSource {
+  readonly kind: 'demo' | 'helix'
+  readonly label: string
+  titles(): CinemaTitle[]
+  title(id: string): CinemaTitle | undefined
+  library(query: LibraryQuery): CinemaTitle[]
+  lanes(): Lane[]
+  progress(titleId: string): Progress | undefined
+  continueWatching(): Progress[]
+  history(): Array<{ titleId: string; when: string; episodeLabel?: string }>
+  watchlist(): string[]
+  toggleWatchlist(titleId: string): void
+  collections(): Collection[]
+  homes(): Home[]
+  members(): Member[]
+  devices(): Device[]
+  leases(): Lease[]
+  activity(): ActivityEntry[]
+  genres(): string[]
+  /** Subscribe to mutations (watchlist, progress, state). */
+  subscribe(fn: () => void): () => void
+  version(): number
+  homeState(): HomeState
+  setHomeState(s: HomeState): void
+}

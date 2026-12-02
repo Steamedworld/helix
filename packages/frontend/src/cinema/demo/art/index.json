@@ -1,0 +1,145 @@
+{
+ "perihelion": {
+  "backdrop": "art/perihelion/backdrop.jpg",
+  "thumb": "art/perihelion/thumb.jpg",
+  "poster": "art/perihelion/poster.jpg",
+  "hue": 59,
+  "source": "Helix Originals pack · 01_Perihelion_Artwork",
+  "status": "review-quality: clean generated still; poster is a provisional portrait crop, no 4K master",
+  "native": "1664x936 backdrop, 1280x720 thumb, 624x936 poster"
+ },
+ "ledger": {
+  "backdrop": "art/ledger/backdrop.jpg",
+  "thumb": "art/ledger/thumb.jpg",
+  "poster": "art/ledger/poster.jpg",
+  "hue": 193,
+  "source": "Helix Originals pack · 02_The_Quiet_Ledger_Artwork.zip",
+  "status": "review-quality: clean generated still, upscaled",
+  "native": "832x466 source"
+ },
+ "saltroad": {
+  "backdrop": "art/saltroad/backdrop.jpg",
+  "thumb": "art/saltroad/thumb.jpg",
+  "poster": "art/saltroad/poster.jpg",
+  "hue": 58,
+  "source": "Helix Originals pack · 03_The_Salt_Road_Artwork.zip",
+  "status": "review-quality: clean generated still, upscaled",
+  "native": "832x466 source"
+ },
+ "kite": {
+  "backdrop": "art/kite/backdrop.jpg",
+  "thumb": "art/kite/thumb.jpg",
+  "poster": "art/kite/poster.jpg",
+  "hue": 24,
+  "source": "Helix Originals pack · 04_Kite_Season_Artwork.zip",
+  "status": "review-quality: clean generated still, upscaled",
+  "native": "832x466 source"
+ },
+ "harbour": {
+  "backdrop": "art/harbour/backdrop.jpg",
+  "thumb": "art/harbour/thumb.jpg",
+  "poster": "art/harbour/poster.jpg",
+  "hue": 206,
+  "source": "Helix Originals pack · 05_Harbour_Line_Artwork.zip",
+  "status": "review-quality: clean generated still, upscaled",
+  "native": "832x466 source"
+ },
+ "taurus": {
+  "backdrop": "art/taurus/backdrop.jpg",
+  "thumb": "art/taurus/thumb.jpg",
+  "poster": "art/taurus/poster.jpg",
+  "hue": 255,
+  "source": "Helix Originals pack · 06_Taurus_Littrow_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "tapes": {
+  "backdrop": "art/tapes/backdrop.jpg",
+  "thumb": "art/tapes/thumb.jpg",
+  "hue": 83,
+  "source": "Helix Originals pack · 07_Summer_98_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "glasshouse": {
+  "backdrop": "art/glasshouse/backdrop.jpg",
+  "thumb": "art/glasshouse/thumb.jpg",
+  "poster": "art/glasshouse/poster.jpg",
+  "hue": 154,
+  "source": "Helix Originals pack · 08_Glasshouse_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "nine": {
+  "backdrop": "art/nine/backdrop.jpg",
+  "thumb": "art/nine/thumb.jpg",
+  "poster": "art/nine/poster.jpg",
+  "hue": 282,
+  "source": "Helix Originals pack · 09_Nine_Winters_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "understudy": {
+  "backdrop": "art/understudy/backdrop.jpg",
+  "thumb": "art/understudy/thumb.jpg",
+  "poster": "art/understudy/poster.jpg",
+  "hue": 51,
+  "source": "Helix Originals pack · 10_The_Understudy_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "tessellate": {
+  "backdrop": "art/tessellate/backdrop.jpg",
+  "thumb": "art/tessellate/thumb.jpg",
+  "poster": "art/tessellate/poster.jpg",
+  "hue": 251,
+  "source": "Helix Originals pack · 11_Tessellate_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "meridian": {
+  "backdrop": "art/meridian/backdrop.jpg",
+  "thumb": "art/meridian/thumb.jpg",
+  "poster": "art/meridian/poster.jpg",
+  "hue": 254,
+  "source": "Helix Originals pack · 12_Meridian_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "lowtide": {
+  "backdrop": "art/lowtide/backdrop.jpg",
+  "thumb": "art/lowtide/thumb.jpg",
+  "poster": "art/lowtide/poster.jpg",
+  "hue": 54,
+  "source": "Helix Originals pack · 13_Low_Tide_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "cartographer": {
+  "backdrop": "art/cartographer/backdrop.jpg",
+  "thumb": "art/cartographer/thumb.jpg",
+  "poster": "art/cartographer/poster.jpg",
+  "hue": 63,
+  "source": "Helix Originals pack · 14_The_Cartographers_Daughter_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "nightbus": {
+  "backdrop": "art/nightbus/backdrop.jpg",
+  "thumb": "art/nightbus/thumb.jpg",
+  "poster": "art/nightbus/poster.jpg",
+  "hue": 71,
+  "source": "Helix Originals pack · 15_Night_Bus_47_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ },
+ "smallhours": {
+  "backdrop": "art/smallhours/backdrop.jpg",
+  "thumb": "art/smallhours/thumb.jpg",
+  "poster": "art/smallhours/poster.jpg",
+  "hue": 275,
+  "source": "Helix Originals pack · 16_Small_Hours_Artwork.zip",
+  "status": "provisional: low-resolution key art with baked-in lettering, replace before approval",
+  "native": "380x252 landscape, 84x130 portrait source"
+ }
+}

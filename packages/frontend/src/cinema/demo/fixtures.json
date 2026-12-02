@@ -1,0 +1,859 @@
+{
+ "T": [
+  {
+   "id": "perihelion",
+   "t": "Perihelion",
+   "kind": "film",
+   "g": "Science fiction",
+   "y": 2024,
+   "run": 128,
+   "d": "Ilse Varga",
+   "c": "Hungary / UK",
+   "hue": 59,
+   "q": "4K HDR",
+   "au": "5.1 · English",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Noor Halabi",
+     "Cmdr. Ada Reyes"
+    ],
+    [
+     "Jonas Pekkala",
+     "Tomas Lind"
+    ],
+    [
+     "Mei Okonkwo",
+     "Flight"
+    ]
+   ],
+   "syn": "A solar survey crew loses contact at closest approach and must decide whether the signal they are following is a rescue or a lure.",
+   "eds": [
+    [
+     "Theatrical",
+     "4K HDR · 128 min"
+    ],
+    [
+     "Extended cut",
+     "1080p · 141 min"
+    ]
+   ]
+  },
+  {
+   "id": "ledger",
+   "t": "The Quiet Ledger",
+   "kind": "film",
+   "g": "Psychological thriller",
+   "y": 2023,
+   "run": 109,
+   "d": "Marcus Adeyemi",
+   "c": "UK",
+   "hue": 193,
+   "q": "1080p",
+   "au": "5.1 · English",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Clara Whitlow",
+     "Ruth Amos"
+    ],
+    [
+     "Dev Rao",
+     "Simon Pell"
+    ]
+   ],
+   "syn": "An auditor notices one figure that balances too well, and the office around her begins to rearrange itself to keep it that way."
+  },
+  {
+   "id": "saltroad",
+   "t": "The Salt Road",
+   "kind": "film",
+   "g": "Historical epic",
+   "y": 2025,
+   "run": 162,
+   "d": "Amina Tesfaye",
+   "c": "Ethiopia / France",
+   "hue": 58,
+   "q": "4K HDR",
+   "au": "7.1 · Amharic",
+   "src": [
+    "okafor"
+   ],
+   "cast": [
+    [
+     "Selam Bekele",
+     "Mahlet"
+    ],
+    [
+     "Idris Kone",
+     "The Factor"
+    ],
+    [
+     "Yusuf Darwish",
+     "Caravan master"
+    ],
+    [
+     "Hana Girma",
+     "Tsion"
+    ]
+   ],
+   "syn": "A caravan daughter inherits a trade route and a debt, and walks both across a desert that three empires want."
+  },
+  {
+   "id": "kite",
+   "t": "Kite Season",
+   "kind": "film",
+   "g": "Anime",
+   "y": 2021,
+   "run": 96,
+   "d": "Haruka Mizuno",
+   "c": "Japan",
+   "hue": 24,
+   "q": "1080p",
+   "au": "2.0 · Japanese",
+   "src": [
+    "home"
+   ],
+   "cast": [],
+   "syn": "Two siblings spend one last summer on a sea wall, building a kite large enough to carry a message they cannot say aloud."
+  },
+  {
+   "id": "harbour",
+   "t": "Harbour Line",
+   "kind": "series",
+   "g": "Television drama",
+   "y": 2022,
+   "run": 52,
+   "d": "Created by Petra Lindholm",
+   "c": "Sweden",
+   "hue": 206,
+   "q": "1080p",
+   "au": "5.1 · Swedish",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Agnes Sundqvist",
+     "Karin Holm"
+    ],
+    [
+     "Emil Dahl",
+     "Jonas Berg"
+    ],
+    [
+     "Tove Nyström",
+     "Liv"
+    ],
+    [
+     "Olu Bankole",
+     "Pilot Mensah"
+    ]
+   ],
+   "syn": "A ferry route is cut, and the two towns at either end discover how much of their lives ran along it.",
+   "seasons": [
+    [
+     "Slack water",
+     "The 06:40",
+     "Fog signal",
+     "Standing orders",
+     "Ebb",
+     "Last crossing"
+    ]
+   ]
+  },
+  {
+   "id": "taurus",
+   "t": "Taurus–Littrow",
+   "kind": "film",
+   "g": "Documentary",
+   "y": 2019,
+   "run": 94,
+   "d": "Elena Ruiz",
+   "c": "USA",
+   "hue": 255,
+   "q": "4K",
+   "au": "2.0 · English",
+   "src": [
+    "home"
+   ],
+   "cast": [],
+   "syn": "The last valley walked by people on the Moon, reassembled from restored surface film and the voices of the geologists who planned it."
+  },
+  {
+   "id": "tapes",
+   "t": "Summer '98",
+   "kind": "film",
+   "g": "Personal recording",
+   "y": 1998,
+   "run": 47,
+   "d": "Family archive",
+   "c": "—",
+   "hue": 83,
+   "q": "SD",
+   "au": "2.0",
+   "src": [
+    "home"
+   ],
+   "cast": [],
+   "syn": "Camcorder tapes from one summer, digitised in 2024. Not shared with any Trusted Home.",
+   "noPoster": true
+  },
+  {
+   "id": "glasshouse",
+   "t": "Glasshouse",
+   "kind": "film",
+   "g": "Psychological thriller",
+   "y": 2024,
+   "run": 117,
+   "d": "Sofia Brandt",
+   "c": "Denmark",
+   "hue": 154,
+   "q": "4K HDR",
+   "au": "5.1 · Danish",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Ida Vestergaard",
+     "Mette"
+    ],
+    [
+     "Lars Holm",
+     "Erik"
+    ],
+    [
+     "Nadia Rahimi",
+     "Dr. Sarkis"
+    ]
+   ],
+   "syn": "A botanist house-sitting a research greenhouse finds the climate log recording a visitor who is not on any list."
+  },
+  {
+   "id": "nine",
+   "t": "Nine Winters",
+   "kind": "film",
+   "g": "Japanese drama",
+   "y": 2022,
+   "run": 124,
+   "d": "Kenji Arakawa",
+   "c": "Japan",
+   "hue": 282,
+   "q": "1080p",
+   "au": "5.1 · Japanese",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Yui Tanabe",
+     "Sachiko"
+    ],
+    [
+     "Ren Ishida",
+     "Koji"
+    ],
+    [
+     "Mitsu Oda",
+     "Grandmother"
+    ]
+   ],
+   "syn": "A daughter returns each winter to close up her mother's inn, and each year finds one more reason to leave it open."
+  },
+  {
+   "id": "understudy",
+   "t": "The Understudy",
+   "kind": "film",
+   "g": "Japanese drama",
+   "y": 2020,
+   "run": 101,
+   "d": "Naomi Fujii",
+   "c": "Japan",
+   "hue": 51,
+   "q": "1080p",
+   "au": "2.0 · Japanese",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Aoi Sakamoto",
+     "Emi"
+    ],
+    [
+     "Daichi Mori",
+     "The director"
+    ]
+   ],
+   "syn": "On the night the lead does not arrive, a stagehand who knows every line has ninety minutes to decide who she is."
+  },
+  {
+   "id": "tessellate",
+   "t": "Tessellate",
+   "kind": "series",
+   "g": "Anime",
+   "y": 2023,
+   "run": 24,
+   "d": "Created by Studio Hoshi",
+   "c": "Japan",
+   "hue": 251,
+   "q": "1080p",
+   "au": "2.0 · Japanese",
+   "src": [
+    "home"
+   ],
+   "cast": [],
+   "syn": "A city that rebuilds itself every night, and the courier who is the only one keeping a map.",
+   "seasons": [
+    [
+     "Fold",
+     "Seam",
+     "Tile",
+     "Mirror line",
+     "Offset",
+     "Rotation",
+     "Gap",
+     "Overlap",
+     "Lattice",
+     "Vertex",
+     "Edge case",
+     "Plane"
+    ]
+   ]
+  },
+  {
+   "id": "meridian",
+   "t": "Meridian",
+   "kind": "series",
+   "g": "Science fiction",
+   "y": 2025,
+   "run": 48,
+   "d": "Created by Ravi Menon",
+   "c": "India / UK",
+   "hue": 254,
+   "q": "4K HDR",
+   "au": "5.1 · English",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Anika Sen",
+     "Dr. Leela Bose"
+    ],
+    [
+     "Tom Achebe",
+     "Marsh"
+    ],
+    [
+     "Freya Lund",
+     "Controller"
+    ],
+    [
+     "Kabir Shah",
+     "Arun"
+    ],
+    [
+     "June Park",
+     "Echo"
+    ]
+   ],
+   "syn": "An observatory on the prime meridian starts receiving tomorrow's time signal, a little earlier every night.",
+   "seasons": [
+    [
+     "Zero hour",
+     "Drift",
+     "Leap second",
+     "Transit",
+     "Parallax",
+     "Ephemeris",
+     "Occultation",
+     "Noon"
+    ]
+   ]
+  },
+  {
+   "id": "lowtide",
+   "t": "Low Tide",
+   "kind": "film",
+   "g": "Documentary",
+   "y": 2021,
+   "run": 88,
+   "d": "Orla Keane",
+   "c": "Ireland",
+   "hue": 54,
+   "q": "1080p",
+   "au": "2.0 · English",
+   "src": [
+    "lindqvist"
+   ],
+   "cast": [],
+   "syn": "A year on one estuary, told by the people who work the hours when the water is gone."
+  },
+  {
+   "id": "cartographer",
+   "t": "The Cartographer's Daughter",
+   "kind": "film",
+   "g": "Historical epic",
+   "y": 2019,
+   "run": 149,
+   "d": "Luis Ortega",
+   "c": "Portugal",
+   "hue": 63,
+   "q": "1080p",
+   "au": "5.1 · Portuguese",
+   "src": [
+    "okafor"
+   ],
+   "cast": [
+    [
+     "Beatriz Sampaio",
+     "Inês"
+    ],
+    [
+     "Rui Calado",
+     "Mestre Duarte"
+    ],
+    [
+     "Fatou Sarr",
+     "Aminata"
+    ],
+    [
+     "Nuno Reis",
+     "The envoy"
+    ]
+   ],
+   "syn": "Lisbon, 1502. A mapmaker's daughter finishes the chart her father was forbidden to draw."
+  },
+  {
+   "id": "nightbus",
+   "t": "Night Bus 47",
+   "kind": "film",
+   "g": "Comedy drama",
+   "y": 2023,
+   "run": 98,
+   "d": "Tunde Bakare",
+   "c": "UK",
+   "hue": 71,
+   "q": "1080p",
+   "au": "5.1 · English",
+   "src": [
+    "home",
+    "okafor"
+   ],
+   "cast": [
+    [
+     "Kemi Lawal",
+     "Dee"
+    ],
+    [
+     "Paddy Rourke",
+     "Driver"
+    ],
+    [
+     "Shreya Nair",
+     "Min"
+    ]
+   ],
+   "syn": "One route, one night, and eleven passengers who each believe they are the main character."
+  },
+  {
+   "id": "smallhours",
+   "t": "Small Hours",
+   "kind": "series",
+   "g": "Television drama",
+   "y": 2021,
+   "run": 44,
+   "d": "Created by Hannah Weiss",
+   "c": "Germany",
+   "hue": 275,
+   "q": "1080p",
+   "au": "5.1 · German",
+   "src": [
+    "home"
+   ],
+   "cast": [
+    [
+     "Lena Krüger",
+     "Marta"
+    ],
+    [
+     "Yusuf Aydin",
+     "Cem"
+    ],
+    [
+     "Greta Volk",
+     "Night editor"
+    ],
+    [
+     "Ben Osei",
+     "Kofi"
+    ]
+   ],
+   "syn": "The overnight desk of a regional radio station, where nothing happens until it does.",
+   "seasons": [
+    [
+     "Dead air",
+     "Call-in",
+     "Signal check",
+     "Request hour",
+     "Static",
+     "Shipping forecast",
+     "Jingle",
+     "Sign-off"
+    ],
+    [
+     "Sign-on",
+     "Frequency",
+     "Crosstalk",
+     "The long wave",
+     "Relay",
+     "Feedback",
+     "Carrier",
+     "Close-down"
+    ]
+   ]
+  }
+ ],
+ "HOMES": {
+  "home": {
+   "n": "This Home",
+   "full": "Alder Row",
+   "perm": "own"
+  },
+  "okafor": {
+   "n": "Okafor Home",
+   "perm": "play",
+   "status": "active",
+   "since": "Mar 2025",
+   "libs": [
+    [
+     "Films",
+     "Browse and play"
+    ],
+    [
+     "Series",
+     "Not shared"
+    ]
+   ],
+   "sync": "Both ways",
+   "ident": "Per member"
+  },
+  "lindqvist": {
+   "n": "Lindqvist Home",
+   "perm": "view",
+   "status": "active",
+   "since": "Aug 2025",
+   "libs": [
+    [
+     "Documentaries",
+     "Browse only"
+    ]
+   ],
+   "sync": "Off",
+   "ident": "Home aggregate"
+  },
+  "loft": {
+   "n": "Studio Loft",
+   "perm": "none",
+   "status": "paired",
+   "since": "Yesterday",
+   "libs": [],
+   "sync": "Off",
+   "ident": "—"
+  },
+  "nas": {
+   "n": "Grandad's NAS",
+   "perm": "legacy",
+   "status": "legacy",
+   "since": "2023",
+   "libs": [
+    [
+     "Everything",
+     "Unscoped · Home-wide token"
+    ]
+   ],
+   "sync": "Off",
+   "ident": "Home aggregate"
+  }
+ },
+ "COLL": [
+  {
+   "id": "coldlight",
+   "t": "Cold light",
+   "type": "Manual",
+   "scope": "Household",
+   "rule": "Hand-picked",
+   "ids": [
+    "perihelion",
+    "nine",
+    "meridian",
+    "lowtide",
+    "taurus"
+   ]
+  },
+  {
+   "id": "short",
+   "t": "Unwatched under two hours",
+   "type": "Smart",
+   "scope": "Private",
+   "rule": "Unwatched · film · runtime under 120 min",
+   "ids": [
+    "ledger",
+    "glasshouse",
+    "nightbus",
+    "lowtide"
+   ]
+  },
+  {
+   "id": "epics",
+   "t": "Epics",
+   "type": "Manual",
+   "scope": "Household",
+   "rule": "Hand-picked",
+   "ids": [
+    "saltroad",
+    "cartographer"
+   ]
+  },
+  {
+   "id": "animation",
+   "t": "Animation",
+   "type": "Smart",
+   "scope": "Household",
+   "rule": "Genre is Anime",
+   "ids": [
+    "kite",
+    "tessellate"
+   ]
+  },
+  {
+   "id": "midnight",
+   "t": "After midnight",
+   "type": "Manual",
+   "scope": "Private",
+   "rule": "Hand-picked",
+   "ids": [
+    "nightbus",
+    "smallhours",
+    "glasshouse",
+    "ledger"
+   ]
+  }
+ ],
+ "DEVICES": [
+  {
+   "id": "web",
+   "n": "Study · browser",
+   "kind": "Browser",
+   "ic": "ph-desktop",
+   "here": true,
+   "seen": "Now"
+  },
+  {
+   "id": "pixel",
+   "n": "Ines’s phone",
+   "kind": "Android phone",
+   "ic": "ph-device-mobile",
+   "seen": "12 min ago"
+  },
+  {
+   "id": "tab",
+   "n": "Kitchen tablet",
+   "kind": "Android tablet",
+   "ic": "ph-device-tablet",
+   "seen": "Yesterday"
+  },
+  {
+   "id": "tv1",
+   "n": "Living room TV",
+   "kind": "Android TV",
+   "ic": "ph-television-simple",
+   "seen": "Now",
+   "receiver": "ready"
+  },
+  {
+   "id": "tv2",
+   "n": "Bedroom TV",
+   "kind": "Android TV",
+   "ic": "ph-television-simple",
+   "seen": "3 days ago",
+   "receiver": "off"
+  },
+  {
+   "id": "tv3",
+   "n": "Garden room TV",
+   "kind": "Android TV",
+   "ic": "ph-television-simple",
+   "seen": "2 h ago",
+   "receiver": "unreachable"
+  }
+ ],
+ "LEASES": [
+  {
+   "dev": "pixel",
+   "id": "perihelion",
+   "state": "done",
+   "size": "38.2 GB",
+   "exp": "11 days",
+   "thread": "offline",
+   "pct": 62,
+   "note": "Verified · SHA-256 match"
+  },
+  {
+   "dev": "pixel",
+   "id": "harbour",
+   "ep": "S1 E3 · Fog signal",
+   "state": "done",
+   "size": "2.1 GB",
+   "exp": "11 days",
+   "thread": "pending",
+   "pct": 34,
+   "note": "Watched offline · waiting to sync"
+  },
+  {
+   "dev": "pixel",
+   "id": "ledger",
+   "state": "active",
+   "size": "6.4 GB",
+   "exp": "—",
+   "thread": "local",
+   "pct": 36,
+   "dl": 64,
+   "note": "4.1 of 6.4 GB"
+  },
+  {
+   "dev": "pixel",
+   "id": "nine",
+   "state": "paused",
+   "size": "7.9 GB",
+   "exp": "—",
+   "thread": "local",
+   "pct": 12,
+   "dl": 22,
+   "note": "Paused on the phone"
+  },
+  {
+   "dev": "pixel",
+   "id": "saltroad",
+   "state": "failed",
+   "size": "—",
+   "exp": "—",
+   "thread": "local",
+   "pct": 0,
+   "note": "Titles from a Trusted Home can’t be downloaded"
+  },
+  {
+   "dev": "tab",
+   "id": "kite",
+   "state": "done",
+   "size": "4.8 GB",
+   "exp": "2 days",
+   "thread": "complete",
+   "pct": 100,
+   "note": "Expires soon · renews when the tablet reconnects",
+   "expiring": true
+  },
+  {
+   "dev": "tab",
+   "id": "meridian",
+   "ep": "S1 E2 · Drift",
+   "state": "done",
+   "size": "9.6 GB",
+   "exp": "9 days",
+   "thread": "conflict",
+   "pct": 26,
+   "pct2": 65,
+   "note": "Home 12:40 · tablet 31:05 · you choose"
+  }
+ ],
+ "MEMBERS": [
+  {
+   "id": "ines",
+   "n": "Ines",
+   "role": "Home owner",
+   "me": true
+  },
+  {
+   "id": "tomas",
+   "n": "Tomas",
+   "role": "Member"
+  },
+  {
+   "id": "guest",
+   "n": "Guest",
+   "role": "Play only · no downloads"
+  }
+ ],
+ "ACTIVITY": [
+  [
+   "20:02",
+   "Okafor Home",
+   "Catalogue synchronised · 212 titles"
+  ],
+  [
+   "19:40",
+   "Okafor Home",
+   "Progress received for The Salt Road"
+  ],
+  [
+   "Yesterday",
+   "Studio Loft",
+   "Invitation accepted · nothing shared yet"
+  ],
+  [
+   "Sat",
+   "Lindqvist Home",
+   "Documentaries shared with you · browse only"
+  ],
+  [
+   "12 Nov",
+   "Okafor Home",
+   "Connection credential rotated"
+  ]
+ ],
+ "LANES": [
+  [
+   "continue",
+   "Continue watching"
+  ],
+  [
+   "foryou",
+   "For you"
+  ],
+  [
+   "programme",
+   "Programme · Cold light"
+  ],
+  [
+   "recent",
+   "Recently added"
+  ],
+  [
+   "collections",
+   "Collections"
+  ]
+ ],
+ "FORYOU": [
+  "glasshouse",
+  "saltroad",
+  "understudy",
+  "nightbus",
+  "tessellate",
+  "cartographer"
+ ],
+ "RECENT": [
+  "saltroad",
+  "meridian",
+  "glasshouse",
+  "perihelion",
+  "nightbus",
+  "tessellate",
+  "lowtide"
+ ]
+}
