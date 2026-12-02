@@ -41,8 +41,9 @@ private fun Segmented(options: List<String>, sel: Int, onSel: (Int) -> Unit) = R
 }
 
 @Composable
-fun DownloadsScreen(conflict: Boolean, wide: Boolean) {
+fun DownloadsScreen(conflict: Boolean, wide: Boolean, scenario: String? = null) {
     val s = LocalSource.current; val nav = LocalNav.current
+    if (scenario != null && scenario != "conflict") { DownloadsScenario(scenario, wide); return }
     val leases = s.leases().filter { it.deviceId == "pixel" || (conflict && it.deviceId == "tab") }
     val busy = leases.filter { it.state != LeaseState.Done && it.state != LeaseState.Failed }
     val ready = leases.filter { it.state == LeaseState.Done }
@@ -217,4 +218,65 @@ fun TabletConnectSettings(modifier: Modifier) {
             HRule()
         }
     }
+}
+
+/** Review scenarios for the Downloads presentation. Demonstration rows only: nothing here talks to a download manager. */
+private data class DlSpec(val titleId: String, val episode: String?, val caption: String, val color: Color, val fraction: Float?, val indeterminate: Boolean = false, val action: String? = null, val actionIcon: androidx.compose.ui.graphics.vector.ImageVector? = null)
+
+@Composable
+private fun DownloadsScenario(scenario: String, wide: Boolean) {
+    val s = LocalSource.current; val nav = LocalNav.current
+    val unreachable = scenario == "unreachable"
+    val nine = "nine"
+    val inProgress: List<DlSpec> = when (scenario) {
+        "waiting" -> listOf(DlSpec(nine, null, "WAITING FOR YOUR HOME TO PREPARE · HIGH · 5.4 GB", Cos.Attn, 0f))
+        "preparing" -> listOf(DlSpec(nine, null, "PREPARING ON YOUR HOME · HIGH · ABOUT 6 MIN", Cos.Accent, null, indeterminate = true))
+        "downloading" -> listOf(DlSpec(nine, null, "DOWNLOADING · 2.3 OF 5.4 GB · 42%", Cos.Accent, .42f, action = "Pause", actionIcon = Icons.Filled.Pause))
+        "paused" -> listOf(DlSpec(nine, null, "PAUSED · 42% · RESUMES ON WI-FI", Cos.Muted, .42f, action = "Resume", actionIcon = Icons.Filled.PlayArrow))
+        "failed" -> listOf(DlSpec(nine, null, "FAILED · NOT ENOUGH SPACE ON THIS PHONE", Cos.Bad, .42f, action = "Try again", actionIcon = Icons.Outlined.Refresh))
+        else -> emptyList()
+    }
+    val ready: List<DlSpec> = when (scenario) {
+        "expiring" -> listOf(DlSpec("kite", null, "RENEW WITHIN 2 DAYS · BALANCED · 1.1 GB · REACH YOUR HOME TO RENEW", Cos.Attn, 1f), DlSpec("perihelion", null, "RESUME FROM 1:19:22 · ORIGINAL · 38 GB", Cos.Muted, .62f))
+        "unreachable", "available" -> listOf(DlSpec("perihelion", null, "RESUME FROM 1:19:22 · ORIGINAL · 38 GB", Cos.Muted, .62f), DlSpec("harbour", "S1 E3", "RESUME FROM 0:17:41 · STORAGE SAVER · 400 MB", Cos.Muted, .34f))
+        else -> emptyList()
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp).padding(horizontal = if (wide) 28.dp else 20.dp).padding(bottom = 28.dp).widthIn(max = 720.dp)) {
+        ScreenTitle("Downloads")
+        CosText("USING 43 GB OF 64 GB ON THIS PHONE · PRIVATE TO INES", CosType.body(11, Cos.Muted, FontWeight.Medium).copy(letterSpacing = .6.sp), Modifier.padding(top = 6.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(4.dp).background(Color(0x1AFFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(43f / 64f).background(Cos.Accent)) }
+        if (unreachable) Column(Modifier.fillMaxWidth().padding(top = 16.dp).background(Cos.Attn.copy(alpha = .08f), RoundedCornerShape(3.dp)).border(1.dp, Cos.AttnLine, RoundedCornerShape(3.dp)).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(8.dp).background(Cos.Attn, CircleShape)); Label("Home unreachable · last reached 19:52", color = Cos.Attn) }
+            CosText("Your Home can’t be reached", CosType.title(24), Modifier.padding(top = 8.dp))
+            CosText("Everything below still plays. What you watch is kept here and sent when you reconnect. Downloads that finish preparing, and permission renewals, wait until then.", CosType.body(13, Cos.Muted).copy(lineHeight = 19.sp), Modifier.padding(top = 6.dp))
+        }
+        if (scenario == "expiring") Row(Modifier.fillMaxWidth().padding(top = 16.dp).border(1.dp, Cos.AttnLine, RoundedCornerShape(3.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.padding(top = 6.dp).size(6.dp).background(Cos.Attn, CircleShape)); CosText("One download’s permission ends in 2 days. Open Helix on the same network as your Home to renew it.", CosType.body(13))
+        }
+        if (inProgress.isNotEmpty()) { Label("In progress", Modifier.padding(top = 24.dp, bottom = 2.dp)); inProgress.forEach { DlScenarioRow(it, s, nav) } }
+        Label("Available offline", Modifier.padding(top = 24.dp, bottom = 2.dp))
+        if (ready.isEmpty()) CosText("Nothing finished yet. Downloads appear here when they are on this phone.", CosType.body(14, Cos.Muted), Modifier.padding(vertical = 14.dp))
+        ready.forEach { DlScenarioRow(it, s, nav) }
+        CosText("Demonstration states. Nothing here is downloading.", CosType.body(11, Cos.Dim), Modifier.padding(top = 24.dp))
+    }
+}
+
+@Composable
+private fun DlScenarioRow(d: DlSpec, s: CinemaSource, nav: PhoneNav) {
+    val t = s.title(d.titleId) ?: return
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(104.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(2.dp)).background(tint(t.hue)).clickable { nav.push(PhoneRoute.Detail(t.id)) }) { ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 320) }
+            Column(Modifier.weight(1f)) {
+                CosText(t.title + (d.episode?.let { " · $it" } ?: ""), CosType.body(15, Cos.Text, FontWeight.SemiBold), maxLines = 1)
+                CosText(d.caption, CosType.body(11, d.color, FontWeight.Medium).copy(letterSpacing = .4.sp), Modifier.padding(top = 4.dp))
+            }
+            if (d.action != null && d.actionIcon != null) SmallKey(d.actionIcon, d.action) {}
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(4.dp).background(Color(0x1AFFFFFF))) {
+            if (d.indeterminate) Box(Modifier.fillMaxHeight().fillMaxWidth(.3f).offset(x = 90.dp).background(Cos.Accent.copy(alpha = .8f)))
+            else Box(Modifier.fillMaxHeight().fillMaxWidth(d.fraction ?: 0f).background(if (d.color == Cos.Bad) Cos.Bad else Cos.Accent))
+        }
+    }
+    HRule()
 }

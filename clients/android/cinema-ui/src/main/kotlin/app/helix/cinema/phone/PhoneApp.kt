@@ -35,7 +35,7 @@ sealed interface PhoneRoute {
     data object Ambient : PhoneRoute
     data class Explore(val query: String = "") : PhoneRoute
     data class Library(val tab: String = "all", val select: String? = null) : PhoneRoute
-    data class Downloads(val conflict: Boolean = false) : PhoneRoute
+    data class Downloads(val conflict: Boolean = false, val scenario: String? = null) : PhoneRoute
     data object You : PhoneRoute
     data object Settings : PhoneRoute
     data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
@@ -149,7 +149,7 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Explore -> ExploreScreen(r.query, wide)
         is PhoneRoute.Library -> LibraryScreen(r.tab, wide, r.select)
         is PhoneRoute.Detail -> DetailScreen(r, wide)
-        is PhoneRoute.Downloads -> DownloadsScreen(r.conflict, wide)
+        is PhoneRoute.Downloads -> DownloadsScreen(r.conflict, wide, r.scenario)
         is PhoneRoute.You -> YouScreen(wide)
         is PhoneRoute.Settings -> SettingsScreen(wide)
         is PhoneRoute.Devices -> ConnectScreen(wide)
