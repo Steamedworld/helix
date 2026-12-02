@@ -9,7 +9,7 @@ const root = ReactDOM.createRoot(document.getElementById('root')!)
 // unless the build sets VITE_CINEMA_DEMO=1, so demonstration data, artwork and the
 // Cinema OS fonts cannot be present in a production bundle.
 const renderApp = () => root.render(<React.StrictMode><App /></React.StrictMode>)
-if (window.location.pathname.startsWith('/cinema')) {
+if (import.meta.env.VITE_CINEMA_REVIEW === '1' || window.location.pathname.startsWith('/cinema')) {
   void import('@cinema-entry').then(({ mountCinema }) => { if (!mountCinema(root)) renderApp() })
 } else {
   renderApp()

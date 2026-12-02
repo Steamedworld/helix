@@ -1,5 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './fonts'
+
+// Static review build (VITE_CINEMA_REVIEW=1) uses in-memory routing so it can be hosted anywhere, including inside a sandboxed frame.
+const REVIEW = import.meta.env.VITE_CINEMA_REVIEW === '1'
+const Router = REVIEW ? MemoryRouter : BrowserRouter
 import './cinema.css'
 import { CinemaProvider } from './CinemaContext'
 import { Shell } from './Shell'
@@ -15,7 +19,7 @@ import { Control } from './screens/Control'
 export function CinemaApp({ source }: { source: CinemaSource }) {
   return (
     <CinemaProvider source={source}>
-      <BrowserRouter basename="/cinema">
+      <Router {...(REVIEW ? {} : { basename: '/cinema' })}>
         <Routes>
           <Route element={<Shell />}>
             <Route path="launch" element={<Launch />} />
@@ -36,6 +40,6 @@ export function CinemaApp({ source }: { source: CinemaSource }) {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
-      </BrowserRouter>
+      </Router>
     </CinemaProvider>)
 }
