@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.helix.cinema.*
 import app.helix.cinema.phone.*
+import app.helix.cinema.tv.*
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -90,4 +91,30 @@ class TabletLandscapeShots : ShotBase() {
     @org.junit.Test fun library() = phone("tl-07-library", PhoneRoute.Library())
     @org.junit.Test fun explore() = phone("tl-05-explore", PhoneRoute.Explore())
     @org.junit.Test fun detail() = phone("tl-09-detail", PhoneRoute.Detail("harbour"))
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h588dp-xhdpi")
+class TvShots : ShotBase() {
+    fun tv(name: String, route: TvRoute, dialog: TvDialog? = null, query: String = "") = shot(name) { TvApp(source(), TvNav(route, dialog).also { it.query = query }) }
+    @org.junit.Test fun launch() = tv("tv-00-launch", TvRoute.Launch)
+    @org.junit.Test fun pairing() = tv("tv-01-pairing", TvRoute.Pair)
+    @org.junit.Test fun members() = tv("tv-02-members", TvRoute.Members)
+    @org.junit.Test fun home() = tv("tv-03-home", TvRoute.Home)
+    @org.junit.Test fun explore() = tv("tv-04-explore", TvRoute.Explore)
+    @org.junit.Test fun library() = tv("tv-05-library", TvRoute.Library())
+    @org.junit.Test fun watchlist() = tv("tv-06-watchlist", TvRoute.Library("watchlist"))
+    @org.junit.Test fun history() = tv("tv-07-history", TvRoute.Library("history"))
+    @org.junit.Test fun collections() = tv("tv-08-collections", TvRoute.Collections)
+    @org.junit.Test fun search() = tv("tv-09-search", TvRoute.Search)
+    @org.junit.Test fun searchResults() = tv("tv-10-search-results", TvRoute.Search, query = "gla")
+    @org.junit.Test fun detailFilm() = tv("tv-11-detail-film", TvRoute.Detail("glasshouse"))
+    @org.junit.Test fun detailSeries() = tv("tv-12-detail-series", TvRoute.Detail("harbour"))
+    @org.junit.Test fun settings() = tv("tv-13-settings", TvRoute.Settings)
+    @org.junit.Test fun screening() = tv("tv-14-screening", TvRoute.Player("nightbus"))
+    @org.junit.Test fun conflict() = tv("tv-15-conflict", TvRoute.Detail("meridian"), TvDialog.Conflict)
+    @org.junit.Test fun unreachable() = tv("tv-16-unreachable", TvRoute.Home, TvDialog.Unreachable)
+    @org.junit.Test fun interruption() = tv("tv-17-interruption", TvRoute.Player("nightbus"), TvDialog.Interruption)
+    @org.junit.Test fun handoff() = tv("tv-18-handoff", TvRoute.Home, TvDialog.Handoff)
 }

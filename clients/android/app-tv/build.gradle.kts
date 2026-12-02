@@ -27,6 +27,9 @@ android {
 dependencies {
     implementation(project(":android-common"))
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // Cinema OS VIII design-evaluation build (debug only; never in release).
+    debugImplementation(project(":cinema-ui"))
+    debugImplementation(project(":cinema-demo"))
     testImplementation(kotlin("test")); testImplementation("junit:junit:4.13.2")
     if (providers.gradleProperty("withFocusTests").isPresent) {
         // Compose focus tests under Robolectric (JVM, no emulator). Opt-in: needs ~100 MB of extra artifacts.
