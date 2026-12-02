@@ -14,6 +14,8 @@ android {
         versionCode = 4001; versionName = helixVersion
     }
     buildTypes {
+        // Design-evaluation builds coexist with the qualified install: separate application id, never replaces app.helix.*.
+        debug { applicationIdSuffix = ".cinema"; versionNameSuffix = "-cinema-demo" }
         // No signing config here: development artifacts are debug-signed by the Android tooling's throw-away key.
         // Production signing keys are never created or stored in this repository.
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
