@@ -1,18 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- Design-evaluation launcher for Cinema OS VIII television. Debug builds only; demonstration data, simulated playback. -->
-    <application android:label="Helix Cinema OS (demo)" tools:replace="android:label">
-        <!-- The production entry point is not launchable from this development identity. -->
-        <activity android:name=".TvActivity" tools:node="merge"><intent-filter tools:node="removeAll" /></activity>
+    <!-- Integration build: the production entry point (Cinema OS over a real Helix Home) under the .cinema development identity,
+         so it installs beside the qualified Wave VI app and never replaces it. -->
+    <application android:label="Helix Cinema" tools:replace="android:label">
+        <!-- Design-review demonstration (fictional data, simulated playback). Debug builds only, and not in the launcher:
+             start it with  adb shell am start -n app.helix.tv.cinema/app.helix.tv.cinema.CinemaTvActivity -->
         <activity
             android:name=".cinema.CinemaTvActivity"
             android:label="Helix Cinema OS (demo)"
             android:banner="@drawable/banner"
             android:exported="true"
-            android:theme="@style/Theme.Helix">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.Helix" />
     </application>
 </manifest>

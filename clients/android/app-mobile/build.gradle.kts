@@ -13,8 +13,8 @@ android {
         versionCode = 4000; versionName = helixVersion
     }
     buildTypes {
-        // Design-evaluation builds coexist with the qualified install: separate application id, never replaces app.helix.*.
-        debug { applicationIdSuffix = ".cinema"; versionNameSuffix = "-cinema-demo" }
+        // Integration builds coexist with the qualified Wave VI install: separate application id, never replaces app.helix.*.
+        debug { applicationIdSuffix = ".cinema"; versionNameSuffix = "-cinema" }
         // No signing config here: development artifacts are debug-signed by the Android tooling's throw-away key.
         // Production signing keys are never created or stored in this repository.
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }
@@ -28,8 +28,8 @@ android {
 dependencies {
     implementation(project(":android-common"))
     debugImplementation("androidx.compose.ui:ui-tooling")
-    // Cinema OS VIII design-evaluation build: presentation layer + demonstration adapter, debug only (never in release).
-    debugImplementation(project(":cinema-ui"))
+    // Cinema OS over the Wave VI platform (release and debug). The demonstration adapter is debug only, never in release.
+    implementation(project(":cinema-helix"))
     debugImplementation(project(":cinema-demo"))
     testImplementation(kotlin("test")); testImplementation("junit:junit:4.13.2")
 }

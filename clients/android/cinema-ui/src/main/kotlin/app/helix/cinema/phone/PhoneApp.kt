@@ -116,6 +116,28 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
     }
 }
 
+/**
+ * Entry only: Launch, Connect, Sign in and the member list, driven by [account]. For hosts whose main screens are
+ * shown elsewhere once a member is ready.
+ */
+@Composable
+fun PhoneEntry(account: CinemaAccount, modifier: Modifier = Modifier, statusBarOverride: Dp? = null) {
+    val nav = remember { PhoneNav(PhoneRoute.Launch) }
+    FollowAccount(nav, account)
+    val topInset = statusBarOverride ?: WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    BackHandler(nav.stack.size > 1) { nav.back() }
+    CompositionLocalProvider(LocalAccount provides account, LocalNav provides nav, LocalTopInset provides topInset) {
+        Box(modifier.fillMaxSize().background(Cos.Bg)) {
+            when (nav.current) {
+                PhoneRoute.Connect -> ConnectScreen()
+                PhoneRoute.SignIn -> SignInScreen()
+                PhoneRoute.Members -> MembersScreen()
+                else -> LaunchScreen()
+            }
+        }
+    }
+}
+
 @Composable
 private fun BottomBar(sel: String, nav: PhoneNav) {
     Row(Modifier.fillMaxWidth().background(Cos.Bg).drawBehind { drawRect(Cos.Line, Offset.Zero, Size(size.width, 1.dp.toPx())) }

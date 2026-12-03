@@ -22,13 +22,12 @@ object TvRoutes {
 @Composable
 fun TvRoot() {
     val vm: AppViewModel = viewModel()
-    val state by vm.state.collectAsState()
+    // Cinema OS television entry (Find your Home, pairing code, Who's watching) over the same AppViewModel.
+    val account = app.helix.cinema.helix.rememberHelixAccount()
     Surface(Modifier.fillMaxSize(), color = HelixPalette.Bg0) {
-        when (val s = state) {
-            AppState.Booting -> LoadingView()
-            AppState.NeedsHome -> TvConnect(vm)
-            is AppState.NeedsSignIn -> TvSignIn(vm, s)
+        when (val s = account.appState) {
             is AppState.Ready -> key(s.user.id) { TvMain(vm) }
+            else -> app.helix.cinema.tv.TvEntry(account)
         }
     }
 }

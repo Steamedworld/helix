@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -69,50 +70,132 @@ private fun HintBar(text: String = "◀ ▶ ▲ ▼ MOVE · OK SELECT · BACK") 
 fun TvLaunch() {
     val nav = LocalTvNav.current
     val svc = LocalCinemaServices.current
-    LaunchedEffect(Unit) { svc.launchDwell(); if (nav.current is TvRoute.Launch) nav.top(TvRoute.Pair) }
+    val account = LocalAccount.current
+    // With an account the launch screen only waits for the saved session; the account moves on from it.
+    if (account == null) LaunchedEffect(Unit) { svc.launchDwell(); if (nav.current is TvRoute.Launch) nav.top(TvRoute.Pair) }
     Column(Modifier.fillMaxSize().background(Cos.Bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(44.dp, Alignment.CenterVertically)) {
         ThreadMark(3f); Wordmark(40)
         Box(Modifier.width(320.dp).height(2.dp).background(Color(0x33FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(.6f).background(Cos.Accent)) }
     }
 }
 
+/** Choose the Home this television plays from. Uses the system keyboard of the television. */
+@Composable
+fun TvConnectHome() {
+    val account = LocalAccount.current
+    var addr by remember { mutableStateOf("") }
+    val busy = account?.busy == true
+    Column(Modifier.fillMaxSize().padding(horizontal = 140.dp, vertical = 120.dp)) {
+        CosText("CONNECT THIS TELEVISION", tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
+        CosText("Find your Home", tvDisplay(96), Modifier.padding(top = 24.dp))
+        CosText("Type the address your Home’s owner gave you. This television then signs in with a code you approve on your phone or computer.", tvText(30, color = Cos.Muted), Modifier.padding(top = 32.dp).widthIn(max = 1100.dp))
+        var f by remember { mutableStateOf(false) }
+        Box(Modifier.padding(top = 56.dp).width(1100.dp).height(104.dp).background(Cos.Fill, RoundedCornerShape(4.dp)).border(if (f) 4.dp else 2.dp, if (f) Cos.Text else Cos.Line, RoundedCornerShape(4.dp)).padding(horizontal = 32.dp), contentAlignment = Alignment.CenterStart) {
+            if (addr.isEmpty()) CosText("https://home.example", tvText(40, color = Cos.Dim))
+            androidx.compose.foundation.text.BasicTextField(addr, { addr = it; account?.clearError() }, singleLine = true, textStyle = tvText(40, FontWeight.Medium),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Cos.Accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, autoCorrectEnabled = false, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { if (addr.isNotBlank()) account?.connect(addr.trim()) }),
+                modifier = Modifier.fillMaxWidth().initialFocus().onFocusChangedCompat { f = it })
+        }
+        account?.error?.let { CosText(it, tvText(28, color = Cos.Bad), Modifier.padding(top = 20.dp).widthIn(max = 1100.dp)) }
+        Row(Modifier.padding(top = 40.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            TvButton(if (busy) "Connecting…" else "Connect", { if (!busy && addr.isNotBlank()) account?.connect(addr.trim()) }, kind = TvKeyKind.Primary)
+        }
+        account?.note("connect")?.let { CosText(it, tvText(20, color = Cos.Dim), Modifier.padding(top = 40.dp)) }
+    }
+}
+@Composable private fun Modifier.onFocusChangedCompat(f: (Boolean) -> Unit) = this.then(Modifier.onFocusChanged { f(it.isFocused) })
+
+private fun spacedCode(code: String) = if (code.length == 6) code.take(3) + "·" + code.drop(3) else code
+private fun clockLeft(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
+
 @Composable
 fun TvPairing() {
     val nav = LocalTvNav.current
+    val account = LocalAccount.current
+    val pairing = account?.pairing
+    // A code is asked for as soon as the screen shows, and again when the viewer wants a new one; leaving cancels it.
+    if (account != null) DisposableEffect(Unit) { if (account.pairing !is PairingState.Showing && account.pairing !is PairingState.Starting) account.startPairing(); onDispose { account.cancelPairing() } }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(pairing) { while (pairing is PairingState.Showing) { now = System.currentTimeMillis(); delay(1000) } }
+    val code: String; val caption: String; val fraction: Float
+    when (pairing) {
+        is PairingState.Showing -> { code = spacedCode(pairing.code); val left = pairing.expiresAtMs - now; caption = "CODE EXPIRES IN " + clockLeft(left); fraction = (left / 600_000f).coerceIn(0f, 1f) }
+        is PairingState.Ended -> { code = "———"; caption = pairing.message.uppercase(); fraction = 0f }
+        else -> { code = "···"; caption = if (account == null) "" else "ASKING YOUR HOME FOR A CODE"; fraction = 0f }
+    }
     Row(Modifier.fillMaxSize().padding(horizontal = 140.dp, vertical = 120.dp), horizontalArrangement = Arrangement.spacedBy(120.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             CosText("CONNECT THIS TELEVISION", tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
             CosText("Enter this code on your phone or computer", tvDisplay(96), Modifier.padding(top = 24.dp))
             CosText("Open Helix, go to Settings, choose “Pair a television” and type the code. This television then signs in as you, with its own sign-in.", tvText(30, color = Cos.Muted), Modifier.padding(top = 32.dp).widthIn(max = 760.dp))
             Row(Modifier.padding(top = 56.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                TvButton("Simulate a paired code", { nav.push(TvRoute.Members) }, Modifier.initialFocus(), TvKeyKind.Primary)
-                TvButton("Use a different Home", { }, hPad = 40)
+                if (account == null) TvButton("Continue", { nav.push(TvRoute.Members) }, Modifier.initialFocus(), TvKeyKind.Primary)
+                else TvButton("Get a new code", { account.startPairing() }, Modifier.initialFocus(), if (pairing is PairingState.Ended) TvKeyKind.Primary else TvKeyKind.Default)
+                if (account != null) TvButton("Use a password instead", { nav.push(TvRoute.PasswordSignIn) }, hPad = 40)
+                TvButton("Use a different Home", { account?.forgetHome() }, hPad = 40)
             }
         }
         Column(Modifier.width(620.dp).background(Cos.Panel, RoundedCornerShape(6.dp)).border(2.dp, Cos.Line, RoundedCornerShape(6.dp)).padding(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CosText("K7M·2QD", TvMono(104), maxLines = 1)
-            Box(Modifier.padding(top = 36.dp).fillMaxWidth().height(4.dp).background(Color(0x24FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(.72f).background(Cos.Accent)) }
-            CosText("CODE EXPIRES IN 7:12", tvLabel(22).copy(letterSpacing = 2.2.sp), Modifier.padding(top = 20.dp))
+            CosText(code, TvMono(104), maxLines = 1)
+            Box(Modifier.padding(top = 36.dp).fillMaxWidth().height(4.dp).background(Color(0x24FFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Cos.Accent)) }
+            CosText(caption, tvLabel(22).copy(letterSpacing = 2.2.sp), Modifier.padding(top = 20.dp))
         }
     }
-    CosText("Demonstration: no code is sent anywhere.", tvText(20, color = Cos.Dim), Modifier.padding(start = 140.dp, top = 1000.dp))
+    account?.note("pairing")?.let { CosText(it, tvText(20, color = Cos.Dim), Modifier.padding(start = 140.dp, top = 1000.dp)) }
 }
 private fun TvMono(size: Int) = androidx.compose.ui.text.TextStyle(fontFamily = GeistMono, fontWeight = FontWeight.Medium, fontSize = size.sp, color = Cos.Text, letterSpacing = (0.04f * size).sp)
 
+/** Password sign-in on the television, for households without a second device at hand. */
+@Composable
+fun TvPasswordSignIn() {
+    val nav = LocalTvNav.current; val account = LocalAccount.current ?: return
+    var user by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }
+    val busy = account.busy
+    @Composable fun field(value: String, onChange: (String) -> Unit, hint: String, password: Boolean, first: Boolean) {
+        var f by remember { mutableStateOf(false) }
+        Box(Modifier.padding(top = 24.dp).width(900.dp).height(96.dp).background(Cos.Fill, RoundedCornerShape(4.dp)).border(if (f) 4.dp else 2.dp, if (f) Cos.Text else Cos.Line, RoundedCornerShape(4.dp)).padding(horizontal = 32.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) CosText(hint, tvText(36, color = Cos.Dim))
+            androidx.compose.foundation.text.BasicTextField(value, { onChange(it); account.clearError() }, singleLine = true, textStyle = tvText(36, FontWeight.Medium), cursorBrush = androidx.compose.ui.graphics.SolidColor(Cos.Accent),
+                visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (password) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Text, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().then(if (first) Modifier.initialFocus() else Modifier).onFocusChangedCompat { f = it })
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 140.dp, vertical = 120.dp)) {
+        CosText("SIGN IN ON THIS TELEVISION", tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
+        CosText("Sign in", tvDisplay(96), Modifier.padding(top = 24.dp))
+        (account.entry as? EntryState.NeedsSignIn)?.let { CosText(it.home + if (it.secure) " · protected connection" else " · local development connection", tvText(28, color = Cos.Muted), Modifier.padding(top = 16.dp)) }
+        field(user, { user = it }, "Your name on this Home", false, true)
+        field(pw, { pw = it }, "Password", true, false)
+        account.error?.let { CosText(it, tvText(28, color = Cos.Bad), Modifier.padding(top = 20.dp)) }
+        Row(Modifier.padding(top = 40.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            TvButton(if (busy) "Signing in…" else "Sign in", { if (!busy && user.isNotBlank() && pw.isNotEmpty()) account.signIn(user.trim(), pw) }, kind = TvKeyKind.Primary)
+            TvButton("Back", { nav.back() })
+        }
+    }
+}
+
 @Composable
 fun TvMembers() {
-    val s = LocalTvSource.current; val nav = LocalTvNav.current
+    val nav = LocalTvNav.current; val account = LocalAccount.current
+    val members = (account?.entry as? EntryState.NeedsSignIn)?.members ?: if (account == null) LocalTvSource.current.members() else emptyList()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         CosText("Who’s watching?", tvDisplay(96))
         Row(Modifier.padding(top = 80.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
-            s.members().forEachIndexed { i, m ->
+            members.forEachIndexed { i, m ->
                 var f by remember { mutableStateOf(false) }
                 Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(300.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ nav.top(TvRoute.Home) }, { f = it }).background(tint(listOf(215f, 30f, 140f)[i % 3], .3f), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) { CosText(m.name.take(1), tvDisplay(140)) }
+                    Box(Modifier.size(300.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ if (account == null) nav.top(TvRoute.Home) else account.switchMember(m.id) }, { f = it }).background(tint(listOf(215f, 30f, 140f)[i % 3], .3f), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) { CosText(m.name.take(1), tvDisplay(140)) }
                     Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(4.dp).background(if (f) Cos.Accent else Color.Transparent))
                     CosText(m.name, tvText(34, FontWeight.SemiBold), Modifier.padding(top = 18.dp)); CosText(m.role, tvText(22, color = Cos.Muted), Modifier.padding(top = 4.dp))
                 }
             }
+        }
+        if (account != null) Row(Modifier.padding(top = 64.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            TvButton("Sign in someone else", { nav.push(TvRoute.Pair) }, if (members.isEmpty()) Modifier.initialFocus() else Modifier)
+            TvButton("Use a different Home", { account.forgetHome() })
         }
     }
 }

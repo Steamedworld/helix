@@ -25,12 +25,11 @@ object Routes {
 @Composable
 fun AppRoot(activity: MainActivity) {
     val vm: AppViewModel = viewModel()
-    val state by vm.state.collectAsState()
-    when (val s = state) {
-        AppState.Booting -> LoadingView()
-        AppState.NeedsHome -> ConnectScreen(vm)
-        is AppState.NeedsSignIn -> SignInScreen(vm, s)
+    // Cinema OS entry (Find your Home, Sign in, Who's watching) over the same AppViewModel and native session.
+    val account = app.helix.cinema.helix.rememberHelixAccount()
+    when (val s = account.appState) {
         is AppState.Ready -> MainNav(vm, s, activity)
+        else -> app.helix.cinema.phone.PhoneEntry(account)
     }
 }
 

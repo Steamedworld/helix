@@ -15,7 +15,9 @@ import app.helix.cinema.*
 
 sealed interface TvRoute {
     data object Launch : TvRoute
+    data object ConnectHome : TvRoute
     data object Pair : TvRoute
+    data object PasswordSignIn : TvRoute
     data object Members : TvRoute
     data object Home : TvRoute
     data object Explore : TvRoute
@@ -62,7 +64,9 @@ private fun TvRouteHost(nav: TvNav) {
     val r = nav.current
     when (r) {
         is TvRoute.Launch -> TvLaunch()
+        is TvRoute.ConnectHome -> TvConnectHome()
         is TvRoute.Pair -> TvPairing()
+        is TvRoute.PasswordSignIn -> TvPasswordSignIn()
         is TvRoute.Members -> TvMembers()
         is TvRoute.Home -> TvRows("home")
         is TvRoute.Explore -> TvRows("explore")
@@ -74,6 +78,46 @@ private fun TvRouteHost(nav: TvNav) {
         is TvRoute.Player -> TvPlayer(r.id)
     }
     nav.dialog?.let { TvDialogHost(it) }
+}
+
+/**
+ * Keeps the television's entry routes in step with the account (see the phone's FollowAccount). A television signs
+ * in by code, so a Home without an active member shows the member list, or the pairing code when nobody is here yet.
+ */
+@Composable
+fun FollowTvAccount(nav: TvNav, account: CinemaAccount) {
+    val entry = account.entry
+    LaunchedEffect(entry) {
+        val inEntry = nav.current.let { it is TvRoute.Launch || it is TvRoute.ConnectHome || it is TvRoute.Pair || it is TvRoute.PasswordSignIn || it is TvRoute.Members }
+        when (entry) {
+            EntryState.Starting -> if (nav.current !is TvRoute.Launch) nav.top(TvRoute.Launch)
+            EntryState.NeedsHome -> nav.top(TvRoute.ConnectHome)
+            is EntryState.NeedsSignIn -> nav.top(if (entry.members.isEmpty()) TvRoute.Pair else TvRoute.Members)
+            is EntryState.Ready -> if (inEntry) nav.top(TvRoute.Home)
+        }
+    }
+}
+
+/** Television entry only, on the 1920x1080 design canvas, for hosts whose main screens are shown elsewhere. */
+@Composable
+fun TvEntry(account: CinemaAccount, modifier: Modifier = Modifier) {
+    val nav = remember { TvNav(TvRoute.Launch) }
+    FollowTvAccount(nav, account)
+    BoxWithConstraints(modifier.fillMaxSize().background(Cos.Bg)) {
+        val px = with(LocalDensity.current) { constraints.maxWidth.toFloat() }
+        CompositionLocalProvider(LocalDensity provides Density(px / 1920f, 1f), LocalAccount provides account, LocalTvNav provides nav) {
+            BackHandler(nav.stack.size > 1) { nav.back() }
+            Box(Modifier.width(1920.dp).height(1080.dp)) {
+                when (nav.current) {
+                    TvRoute.ConnectHome -> TvConnectHome()
+                    TvRoute.Pair -> TvPairing()
+                    TvRoute.PasswordSignIn -> TvPasswordSignIn()
+                    TvRoute.Members -> TvMembers()
+                    else -> TvLaunch()
+                }
+            }
+        }
+    }
 }
 
 /** Request focus once when a screen appears. */
