@@ -10,6 +10,7 @@ import { Detail } from './screens/Detail'
 import { ProductionSettings } from './screens/ProductionSettings'
 import { ProductionMembers } from './screens/ProductionEntry'
 import { Unavailable, AdminOnly } from './screens/Unavailable'
+import { ProductionControl } from './screens/ProductionControl'
 import { ProductionHomes } from './screens/ProductionHomes'
 import { ProductionScreening } from './screens/ProductionScreening'
 
@@ -31,7 +32,7 @@ export function ProductionApp({ source, session }: { source: CinemaSource; sessi
             <Route path="connect-devices" element={<Unavailable title="Helix Connect" text="Send playback to a receiver from the Helix app. Browser-controlled handoff is not available." />} />
             <Route path="homes" element={<ProductionHomes />} />
             <Route path="settings" element={<ProductionSettings />} />
-            <Route path="control/*" element={<AdminOnly><Unavailable title="Helix Control" text="Operator tools are being connected in this build. The classic console is available at /classic." /></AdminOnly>} />
+            <Route path="control/*" element={<AdminOnly><ProductionControl /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
