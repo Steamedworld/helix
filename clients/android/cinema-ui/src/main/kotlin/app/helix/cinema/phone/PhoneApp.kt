@@ -108,6 +108,10 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
                     if (!nav.online && r !is PhoneRoute.Player) Unit
                 }
             }
+            // Scrolling content must stay legible under the system status bar: a scrim sized by the real inset.
+            if (topInset > 0.dp && r !is PhoneRoute.Player && r !is PhoneRoute.Remote) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topInset + 8.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Cos.Bg.copy(alpha = .92f), .75f to Cos.Bg.copy(alpha = .6f), 1f to androidx.compose.ui.graphics.Color.Transparent)))
+            }
         }
     }
 }

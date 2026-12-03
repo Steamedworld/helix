@@ -22,7 +22,7 @@ class CinemaPhoneActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val source = remember { DemoSource(applicationContext) }
+            val source = remember { DemoSource(applicationContext, multiSeason = intent.getBooleanExtra("multi_season", false)) }
             val nav = remember { PhoneNav() }
             CompositionLocalProvider(LocalLandscapeRequest provides { land ->
                 // Tablets (smallest width >= 600 dp) keep the user's rotation: forcing it rewrites the system rotation lock on some devices.

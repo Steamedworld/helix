@@ -306,6 +306,8 @@ private fun LibraryInspector(t: CinemaTitle?, onDevice: Set<String>, onClose: ((
     val p = s.progress(t.id)
     val series = t.kind == TitleKind.Series
     val inList = t.id in s.watchlist()
+    // Season selection only exists for multi-season series; it opens on the season being watched.
+    var season by remember(t.id) { mutableIntStateOf(((p?.episode?.first ?: 1) - 1).coerceIn(0, maxOf(0, t.seasons.size - 1))) }
     Column(Modifier.width(372.dp).fillMaxHeight().background(Cos.Inspector).drawBehind { drawRect(Cos.Line, Offset.Zero, Size(1.dp.toPx(), size.height)) }.verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(tint(t.hue))) {
             ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 800)
@@ -325,8 +327,18 @@ private fun LibraryInspector(t: CinemaTitle?, onDevice: Set<String>, onClose: ((
             Key("Details", { nav.push(PhoneRoute.Detail(t.id)) }, Modifier.fillMaxWidth().padding(top = 8.dp), height = 44.dp)
             CosText(t.synopsis, CosType.body(14), Modifier.padding(top = 16.dp))
             if (series) {
-                Label("Episodes", Modifier.padding(top = 20.dp, bottom = 6.dp)); HRule()
-                t.seasons.firstOrNull()?.forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.weight(1f)) { Label("Episodes") }
+                    if (t.seasons.size > 1) t.seasons.indices.forEach { i ->
+                        val on = i == season
+                        Box(Modifier.height(36.dp).widthIn(min = 44.dp).background(if (on) Cos.Accent else Color.Transparent, RoundedCornerShape(2.dp)).border(1.dp, if (on) Cos.Accent else Cos.Line, RoundedCornerShape(2.dp))
+                            .semantics { selected = on; contentDescription = "Season ${i + 1}" }.clickable(role = Role.Tab) { season = i }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                            CosText("S${i + 1}", CosType.label.copy(fontSize = 10.sp, color = if (on) Cos.OnAccent else Cos.Muted))
+                        }
+                    }
+                }
+                HRule()
+                t.seasons.getOrNull(season)?.forEach { e ->
                     val cur = p?.episode == (e.season to e.number)
                     val watched = p?.episode?.let { ep -> e.season < ep.first || (e.season == ep.first && e.number < ep.second) } == true
                     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { nav.push(PhoneRoute.Player(t.id)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

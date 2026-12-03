@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import android.graphics.Canvas
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -25,7 +26,7 @@ import java.io.File
 abstract class ShotBase {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     val outDir = File(System.getenv("SHOT_DIR") ?: "build/shots").also { it.mkdirs() }
-    fun source() = DemoSource(ApplicationProvider.getApplicationContext())
+    fun source(multiSeason: Boolean = false) = DemoSource(ApplicationProvider.getApplicationContext(), multiSeason)
     fun shot(name: String, before: () -> Unit = {}, content: @Composable () -> Unit) {
         // Screens contain demonstration clocks (delay loops), so the test clock is driven by hand instead of waiting for idle.
         rule.mainClock.autoAdvance = false
@@ -90,6 +91,27 @@ abstract class TabletStates(private val px: String) : ShotBase() {
     @org.junit.Test fun explore() = phone("$px-05-explore", PhoneRoute.Explore())
     @org.junit.Test fun library() = phone("$px-07-library", PhoneRoute.Library())
     @org.junit.Test fun inspector() = phone("$px-08-inspector-harbour", PhoneRoute.Library("series", "harbour"))
+    @org.junit.Test fun inspectorMultiSeason() = shot("$px-08b-inspector-multiseason") { PhoneApp(source(true), PhoneNav(PhoneRoute.Library("series", "tidewater")), statusBarOverride = 30.dp) }
+    /** Season selection exists only for multi-season series, opens on the season being watched, and switches the episode list. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @org.junit.Test fun seasonSelection() {
+                rule.setContent { CompositionLocalProvider(LocalArtSync provides true) { PhoneApp(source(true), PhoneNav(PhoneRoute.Library("series", "tidewater")), statusBarOverride = 30.dp) } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Season 2").assertExists()
+        rule.onNodeWithText("Low water").assertExists()          // opens on S2, the season being watched
+        rule.onNodeWithText("Spring tide").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Season 1").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Spring tide").assertExists()
+        rule.onNodeWithText("Low water").assertDoesNotExist()
+        rule.onAllNodesWithText("Watched").assertCountEquals(4)   // all of S1 precedes the current episode S2 E2
+    }
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @org.junit.Test fun singleSeasonHasNoSelector() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { CompositionLocalProvider(LocalArtSync provides true, app.helix.cinema.LocalCinemaServices provides DemoServices) { PhoneApp(source(), PhoneNav(PhoneRoute.Library("series", "harbour")), statusBarOverride = 30.dp) } }
+        rule.mainClock.advanceTimeBy(600)
+        rule.onAllNodesWithContentDescription("Season 1").assertCountEquals(0)
+    }
     @org.junit.Test fun detail() = phone("$px-09-detail", PhoneRoute.Detail("harbour"))
     @org.junit.Test fun downloads() = phone("$px-13-downloads", PhoneRoute.Downloads())
     @org.junit.Test fun you() = phone("$px-16-you", PhoneRoute.You)

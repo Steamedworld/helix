@@ -9,7 +9,7 @@ import org.json.JSONObject
  * DEMONSTRATION ADAPTER. Deterministic, in-memory, fictional. Port of packages/frontend/src/cinema/demo/demoSource.ts;
  * reads the same fixtures.json and artIndex.json (copied into assets at build time). Debug builds only.
  */
-class DemoSource(ctx: Context) : CinemaSource {
+class DemoSource(ctx: Context, private val multiSeason: Boolean = false) : CinemaSource {
     override val isDemo = true
     override val label = "Demonstration data · fictional library"
 
@@ -21,7 +21,7 @@ class DemoSource(ctx: Context) : CinemaSource {
     private fun JSONArray.pairs() = List(length()) { val a = getJSONArray(it); a.getString(0) to a.getString(1) }
     private fun JSONObject.optStr(k: String): String? = if (has(k) && !isNull(k)) getString(k) else null
 
-    private val all: List<CinemaTitle> = F.getJSONArray("T").objs().map { r ->
+    private val base: List<CinemaTitle> = F.getJSONArray("T").objs().map { r ->
         val id = r.getString("id"); val a = art.getJSONObject(id)
         val seasons = if (r.has("seasons")) {
             val arr = r.getJSONArray("seasons")
@@ -37,10 +37,25 @@ class DemoSource(ctx: Context) : CinemaSource {
                 if (a.getString("status").startsWith("provisional")) Framing.Provisional else Framing.Clean),
         )
     }
+    /**
+     * Optional, isolated multi-season fixture ([multiSeason]) used to review season selection in the Inspector.
+     * Off by default so every existing review state and count is unchanged. Fictional title; reuses an existing artwork entry.
+     */
+    private val all: List<CinemaTitle> = if (!multiSeason) base else {
+        val a = art.getJSONObject("ledger")
+        fun eps(season: Int, names: List<String>) = names.mapIndexed { i, n -> Episode(season, i + 1, n, 46) }
+        base + CinemaTitle(
+            "tidewater", "Tidewater", TitleKind.Series, "Television drama", 2024, 46, "Created by Anneke Voss", "Netherlands", a.optDouble("hue", 200.0).toFloat(), "1080p", "5.1",
+            listOf("This Home"), listOf(Cast("Maren Okoye", "Harbour master"), Cast("Joris Klein", "Pilot")), "A tidal barrier fails, and two seasons follow the families who live behind it.",
+            listOf(Edition("Original cut", "1080p · 5.1")),
+            listOf(eps(1, listOf("Spring tide", "Gauge", "The breach", "Sandbags")), eps(2, listOf("Low water", "Salt line", "Dredging", "The inquiry", "Neap"))),
+            Art("asset:" + a.getString("backdrop"), "asset:" + a.getString("thumb"), null, Framing.Clean),
+        )
+    }
     private val byId = all.associateBy { it.id }
 
     private val watch = mutableSetOf("saltroad", "glasshouse", "tessellate")
-    private val prog = mapOf("perihelion" to .62f, "harbour" to .34f, "nine" to .12f, "meridian" to .48f, "ledger" to .36f)
+    private val prog = mapOf("perihelion" to .62f, "harbour" to .34f, "nine" to .12f, "meridian" to .48f, "ledger" to .36f) + (if (multiSeason) mapOf("tidewater" to .4f) else emptyMap())
     private val done = setOf("taurus", "kite", "understudy")
     private val thread = mapOf("harbour" to ThreadState.Waiting, "meridian" to ThreadState.TwoPlaces)
     private var ver = 0
@@ -77,7 +92,7 @@ class DemoSource(ctx: Context) : CinemaSource {
         val f = prog[titleId] ?: return null
         val st = thread[titleId] ?: ThreadState.Saved
         return Progress(titleId, f, Math.round(t.runtimeMin * (1 - f)), st, if (st == ThreadState.TwoPlaces) .65f else null,
-            if (t.seasons.isNotEmpty()) 1 to (if (titleId == "harbour") 3 else 2) else null)
+            if (t.seasons.isNotEmpty()) (if (titleId == "tidewater") 2 to 2 else 1 to (if (titleId == "harbour") 3 else 2)) else null)
     }
     override fun continueWatching() = listOf("perihelion", "harbour", "meridian", "ledger", "nine").mapNotNull { progress(it) }.filter { it.state != ThreadState.Watched }
     override fun history() = done.mapIndexed { i, id -> HistoryEntry(id, listOf("Yesterday", "Sun", "12 Nov")[i % 3], null) } + HistoryEntry("harbour", "Today", "S1 E2 · The 06:40")
