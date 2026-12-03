@@ -10,6 +10,7 @@ import { Detail } from './screens/Detail'
 import { ProductionSettings } from './screens/ProductionSettings'
 import { ProductionMembers } from './screens/ProductionEntry'
 import { Unavailable, AdminOnly } from './screens/Unavailable'
+import { ProductionHomes } from './screens/ProductionHomes'
 import { ProductionScreening } from './screens/ProductionScreening'
 
 /** Production route table: only screens backed by real services. Demonstration screens are not imported here. */
@@ -28,7 +29,7 @@ export function ProductionApp({ source, session }: { source: CinemaSource; sessi
             <Route path="watch/:id" element={<ProductionScreening />} />
             <Route path="offline" element={<Unavailable title="Offline" text="Downloads are managed in the Helix app for Android. This browser does not store media." />} />
             <Route path="connect-devices" element={<Unavailable title="Helix Connect" text="Send playback to a receiver from the Helix app. Browser-controlled handoff is not available." />} />
-            <Route path="homes" element={<Unavailable title="Trusted Homes" text="Trusted Home management is being connected in this build." />} />
+            <Route path="homes" element={<ProductionHomes />} />
             <Route path="settings" element={<ProductionSettings />} />
             <Route path="control/*" element={<AdminOnly><Unavailable title="Helix Control" text="Operator tools are being connected in this build. The classic console is available at /classic." /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />

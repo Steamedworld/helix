@@ -6,11 +6,12 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
   try {
     const res = await fetch(`${BASE}${path}`, {
       credentials: 'include',
+      ...init,
+      // The server rejects a JSON content type on a request with no body (400), so send it only with a body.
       headers: {
-        'Content-Type': 'application/json',
+        ...(init?.body !== undefined && init?.body !== null ? { 'Content-Type': 'application/json' } : {}),
         ...(init?.headers ?? {}),
       },
-      ...init,
     })
     const json = await res.json()
     return json as ApiResponse<T>
