@@ -24,7 +24,7 @@ export function Poster({ t, progress, done, selected, dim, onClick, onDoubleClic
         </div>
         <div style={{ font: '600 13px var(--font)', marginTop: 9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
         <div style={{ fontSize: 12, color: 'var(--c-muted)', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          <span>{t.year}</span>
+          {!!t.year && <span>{t.year}</span>}
           {where && <><span className="dot" style={{ width: 5, height: 5, background: where.dot }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{where.label}{t.sources.length > 1 ? ` + ${t.sources.length - 1}` : ''}</span></>}
         </div>
       </button>

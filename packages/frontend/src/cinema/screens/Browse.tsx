@@ -29,11 +29,12 @@ export function Explore() {
   const s = useSource(); const nav = useNavigate()
   const hs = s.homeState()
   useStage(undefined)
-  const genres = [...new Set(s.titles().map((t) => t.genre))]
-  const homes = s.homes().filter((h) => (h.id === 'okafor' || h.id === 'lindqvist'))
+  useEffect(() => { s.ensureCollections?.() }, [s])
+  const genres = [...new Set(s.titles().map((t) => t.genre))].filter(Boolean).sort()
+  const homes = s.homes().filter((h) => h.id !== 'home')
   if (hs === 'loading') return <div style={page()}><LoadingGrid /></div>
   if (hs === 'empty') return <div style={page()}><EmptyState title="Nothing to explore" text="Libraries appear here once your Home has scanned them." /></div>
-  const recent = s.lanes().find((l) => l.id === 'recent')!.titleIds.map((id) => s.title(id)!)
+  const recent = (s.lanes().find((l) => l.id === 'recent')?.titleIds ?? []).map((id) => s.title(id)).filter((t): t is NonNullable<typeof t> => !!t)
   return (
     <div data-screen-label="Explore" style={page('rgba(5,5,6,.88)')}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres · {s.collections().length} collections</span></div>
@@ -47,15 +48,15 @@ export function Explore() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 14 }}>
         {s.collections().map((c) => <CollectionCard key={c.id} c={c} onClick={() => nav(`/library?sec=collections&coll=${c.id}`)} />)}
       </div>
-      <SectionLabel>FROM TRUSTED HOMES</SectionLabel>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 10 }}>
+      {homes.length > 0 && <SectionLabel>FROM TRUSTED HOMES</SectionLabel>}
+      {homes.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 10 }}>
         {homes.map((h) => (
           <button key={h.id} onClick={() => nav('/homes')} className="panel" style={{ padding: 14, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span className="dot" style={{ width: 8, height: 8, background: h.reachable ? 'var(--c-remote)' : 'var(--c-attn)' }} />
             <span style={{ flex: 1 }}><span style={{ display: 'block', font: '600 15px var(--font)' }}>{h.name}</span>
               <span className="muted" style={{ display: 'block', fontSize: 13, marginTop: 2 }}>{h.reachable ? `${s.titles().filter((t) => t.sources.includes(h.id)).length} titles · ${h.permission === 'play' ? 'browse and play' : 'browse only'}` : 'Not responding'}</span></span>
             <CaretRight size={16} color="var(--c-muted)" aria-hidden /></button>))}
-      </div>
+      </div>}
       <SectionLabel>RECENTLY ADDED</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(132px,1fr))', gap: '18px 14px' }}>
         {recent.map((t) => <Poster key={t.id} t={t} onClick={() => nav(`/title/${t.id}`)} />)}
@@ -71,6 +72,7 @@ export function Search() {
   useEffect(() => { const t = setTimeout(() => ref.current?.focus(), 60); return () => clearTimeout(t) }, [])
   const homes = s.homes()
   const needle = q.trim().toLowerCase()
+  useEffect(() => { if (!needle) return; const t = setTimeout(() => s.ensureLibrary?.({ q: needle }), 250); return () => clearTimeout(t) }, [needle, s])
   const titles = needle ? s.library({ q: needle }) : []
   const people = useMemo(() => {
     if (!needle) return []
@@ -92,8 +94,8 @@ export function Search() {
             style={{ width: '100%', height: 56, border: 0, borderBottom: '1px solid var(--c-line)', background: 'none', color: 'var(--c-text)', padding: '0 0 0 40px', font: '300 30px var(--font)', letterSpacing: '-.02em', outline: 'none' }} />
         </div>
         {!needle && <div style={{ marginTop: 26 }}>
-          <div className="t-label" style={{ fontSize: 10, marginBottom: 10 }}>RECENT</div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{['Perihelion', 'documentary', 'Okafor', '2024'].map((r) => <button key={r} onClick={() => setQ(r)} style={{ height: 34, padding: '0 12px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }}>{r}</button>)}</div>
+          {!!s.recentSearches && <><div className="t-label" style={{ fontSize: 10, marginBottom: 10 }}>RECENT</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{s.recentSearches!().map((r) => <button key={r} onClick={() => setQ(r)} style={{ height: 34, padding: '0 12px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }}>{r}</button>)}</div></>}
           <div className="muted" style={{ fontSize: 13, marginTop: 22, lineHeight: 1.5, maxWidth: 460 }}>Search covers this Home and every library a Trusted Home shares with you. Titles you can browse but not play are marked.</div></div>}
         {none && <div style={{ marginTop: 44 }}><div style={{ font: '300 26px var(--font)', letterSpacing: '-.02em' }}>Nothing matches “{q}”</div><div className="muted" style={{ fontSize: 14, marginTop: 8 }}>Check the spelling, or try a director, a year or a genre.</div></div>}
         <div role="status" aria-live="polite" className="sr-only">{needle ? `${titles.length} titles` : ''}</div>
@@ -101,7 +103,7 @@ export function Search() {
           {titles.map((t) => { const w = whereOf(t, homes); return (
             <button key={t.id} onClick={() => nav(`/title/${t.id}`)} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 8, width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left', borderRadius: 2 }}>
               <div style={{ flex: 'none', width: 96, aspectRatio: '16/9', background: `${tint(t.hue)} url('${t.art.thumb}') center/cover`, borderRadius: 2 }} />
-              <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{t.year} · {t.genre} · {t.director}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{[t.year || '', t.genre, t.director].filter(Boolean).join(' · ')}</div></div>
               <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, whiteSpace: 'nowrap' }}><span className="dot" style={{ background: w.dot }} />{w.label}{w.remote && s.homes().find((h) => h.id === t.sources[0])?.permission === 'view' ? ' · browse only' : ''}</span>
             </button>) })}</>}
         {people.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>PEOPLE</div>
@@ -137,6 +139,8 @@ export function Library() {
   const setSec = (x: Sec) => { setParams(x === 'all' ? {} : { sec: x }); setSel(null) }
   const watchlist = s.watchlist()
   const coll = s.collections().find((c) => c.id === collId)
+  useEffect(() => { s.ensureCollections?.() }, [s])
+  useEffect(() => { const t = setTimeout(() => s.ensureLibrary?.({ kind: sec === 'films' ? 'film' : sec === 'series' ? 'series' : 'all', genre: genre || undefined, sort, q: q || undefined }), q ? 250 : 0); return () => clearTimeout(t) }, [s, sec, genre, sort, q])
   let items: CinemaTitle[] = s.library({ kind: sec === 'films' ? 'film' : sec === 'series' ? 'series' : 'all', genre: genre || undefined, source: src === 'local' ? 'home' : src === 'remote' ? 'remote' : undefined, sort, q: q || undefined })
   if (src === 'remote') items = items.filter((t) => t.sources[0] !== 'home')
   if (sec === 'watchlist') items = items.filter((t) => watchlist.includes(t.id))
@@ -211,13 +215,13 @@ export function Library() {
                 {['TITLE', 'YEAR', 'DIRECTOR', 'GENRE', 'LENGTH', 'QUALITY', 'SOURCE', 'STATUS'].map((h) => <span key={h} role="columnheader" style={{ fontSize: 10 }}>{h}</span>)}</div>
               {items.map((t) => { const w = whereOf(t, homes); const p = s.progress(t.id); return (
                 <button key={t.id} role="row" onClick={() => (docked ? setSel(t.id) : nav(`/title/${t.id}`))} onDoubleClick={() => nav(`/title/${t.id}`)} style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,2.2fr) 48px minmax(110px,1.3fr) minmax(90px,1fr) 64px 70px minmax(110px,1fr) 110px', gap: 12, alignItems: 'center', height: 44, padding: '0 10px', width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.04)', fontSize: 13, textAlign: 'left', background: sel === t.id ? 'rgba(255,255,255,.08)' : 'none', opacity: w.down ? .5 : 1 }}>
-                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span><span className="muted">{t.year}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.director}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.genre}</span>
-                  <span className="muted">{t.runtimeMin} min</span><span className="muted">{t.quality}</span><span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: w.dot }} />{w.label}</span>
+                  <span style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span><span className="muted">{t.year || ""}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.director}</span><span className="muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.genre}</span>
+                  <span className="muted">{runLabel(t.runtimeMin, t.kind === "series")}</span><span className="muted">{t.quality}</span><span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: w.dot }} />{w.label}</span>
                   <span className="muted">{p ? (p.state === 'watched' ? 'Watched' : `${p.minutesLeft} min left`) : 'Unwatched'}</span></button>) })}
             </div>)}
         </div>
       </div>
-      {inspect && selTitle && docked && <Inspector t={selTitle} onClose={() => setSel(null)} />}
+      {inspect && selTitle && docked && <Inspector key={selTitle.id} t={selTitle} onClose={() => setSel(null)} />}
     </div>)
 }
 
@@ -228,7 +232,13 @@ export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void 
   const inList = s.watchlist().includes(t.id)
   const prov = t.art.framing === 'provisional'
   const sections: Array<[string, string, number | string, React.ReactNode]> = []
-  if (t.seasons) sections.push(['eps', 'EPISODES', t.seasons.flat().length, t.seasons.flat().slice(0, 8).map((e) => { const ep = p?.episode; const cur = !!ep && ep.season === e.season && ep.number === e.number; const watched = !!ep && (e.season < ep.season || (e.season === ep.season && e.number < ep.number)); return <Row key={`${e.season}-${e.number}`} k={`${e.season}.${e.number}`} a={e.title} b={cur ? `${p!.minutesLeft} min left` : watched ? 'Watched' : `${e.runtimeMin} min`} dim={watched} hot={cur} onClick={() => nav(`/watch/${t.id}`)} />})])
+  const [season, setSeason] = useState<number | null>(null)
+  useEffect(() => { void s.ensureTitle?.(t.id) }, [t.id, s])
+  const seasons = t.seasons ?? []
+  const seasonIdx = Math.min(season ?? Math.max(0, seasons.findIndex((x) => x.some((e) => e.season === p?.episode?.season))), Math.max(0, seasons.length - 1))
+  if (t.seasons) sections.push(['eps', 'EPISODES', t.seasons.flat().length, <>
+    {seasons.length > 1 && <div role="group" aria-label="Season" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '4px 0 8px' }}>{seasons.map((x, i) => <button key={i} onClick={() => setSeason(i)} aria-pressed={seasonIdx === i} style={{ height: 26, padding: '0 9px', border: `1px solid ${seasonIdx === i ? 'var(--c-accent)' : 'var(--c-line)'}`, borderRadius: 2, background: seasonIdx === i ? 'rgba(217,209,193,.12)' : 'none', color: seasonIdx === i ? 'var(--c-accent)' : 'var(--c-muted)', font: '600 10px var(--font)', letterSpacing: '.08em' }}>S{x[0]?.season ?? i + 1}</button>)}</div>}
+    {(seasons[seasonIdx] ?? []).map((e) => { const ep = p?.episode; const cur = !!ep && ep.season === e.season && ep.number === e.number; const watched = e.watched ?? (!!ep && (e.season < ep.season || (e.season === ep.season && e.number < ep.number))); return <Row key={`${e.season}-${e.number}`} k={`${e.season}.${e.number}`} a={e.title} b={cur ? `${p!.minutesLeft} min left` : watched ? 'Watched' : e.fraction ? `${Math.max(1, Math.round(e.runtimeMin * (1 - e.fraction)))} min left` : `${e.runtimeMin} min`} dim={watched} hot={cur} onClick={() => nav(`/watch/${t.id}?ep=${e.season}-${e.number}`)} />})}</>])
   sections.push(['src', 'EDITIONS AND SOURCES', t.sources.length + (t.editions?.length ?? 0), <>
     {t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return <Row key={sid} dot={h && !h.reachable ? 'var(--c-attn)' : sid === 'home' ? 'var(--c-ok)' : 'var(--c-remote)'} a={h?.name ?? 'This Home'} b={h && !h.reachable ? 'Not responding' : sid === 'home' ? 'Available' : h?.permission === 'view' ? 'Browse only' : 'Browse and play'} /> })}
     {t.editions?.map((e) => <Row key={e.name} a={e.name} b={e.spec} mono />)}</>])
@@ -241,7 +251,7 @@ export function Inspector({ t, onClose }: { t: CinemaTitle; onClose: () => void 
         <button onClick={onClose} aria-label="Close inspector" style={{ position: 'absolute', right: 8, top: 8, width: 28, height: 28, borderRadius: 2, border: 0, background: 'rgba(0,0,0,.7)', color: 'var(--c-text)' }}><X size={13} aria-hidden /></button>
       </div>
       <div style={{ padding: '16px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
-        <div><div style={{ font: '300 26px/1.05 var(--font)', letterSpacing: '-.03em' }}>{t.title}</div><div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{t.year} · {t.genre} · {t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</div></div>
+        <div><div style={{ font: '300 26px/1.05 var(--font)', letterSpacing: '-.03em' }}>{t.title}</div><div className="muted" style={{ fontSize: 13, marginTop: 6 }}>{[t.year || '', t.genre, t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)].filter(Boolean).join(' · ')}</div></div>
         {p && <Thread fraction={p.fraction} state={p.state} secondFraction={p.secondFraction} minutesLeft={p.minutesLeft} />}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto', gap: 8 }}>
           <Key variant="primary" disabled={w.down} style={{ minHeight: 40, height: 40, padding: '0 10px', fontSize: 13 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? 'Resume' : 'Play'}</Key>

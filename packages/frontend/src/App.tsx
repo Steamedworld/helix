@@ -18,7 +18,9 @@ import { CollectionDetail } from './pages/CollectionDetail'
 import { Watchlist } from './pages/Watchlist'
 import { History } from './pages/History'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ProductionCinema } from './cinema/production'
 
+const CLASSIC = '/classic'
 const router = createBrowserRouter([
   {
     path: '/',
@@ -41,7 +43,7 @@ const router = createBrowserRouter([
       { path: 'nodes', element: <Nodes /> },
     ],
   },
-])
+], { basename: window.location.pathname.startsWith(CLASSIC) ? CLASSIC : undefined })
 
 function AuthGate() {
   const { user, loading, setupRequired } = useAuth()
@@ -75,10 +77,22 @@ function AuthGate() {
   return <RouterProvider router={router} />
 }
 
+/** The classic operator console (existing pages), served under /classic until Helix Control is fully connected. */
 export function App() {
   return (
     <AuthProvider>
       <AuthGate />
     </AuthProvider>
   )
+}
+
+/** Production entry: Cinema OS is the application; /classic keeps the existing console. */
+export function Root() {
+  if (window.location.pathname.startsWith(CLASSIC)) return <App />
+  return <AuthProvider><CinemaGate /></AuthProvider>
+}
+function CinemaGate() {
+  const { setupRequired, loading } = useAuth()
+  if (!loading && setupRequired) return <Setup />
+  return <ProductionCinema />
 }

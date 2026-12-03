@@ -24,13 +24,13 @@ export function EmptyState({ title, text, action, onAction }: { title: string; t
     </div>
   )
 }
-export function UnreachablePanel({ onRetry, onDownloads }: { onRetry: () => void; onDownloads?: () => void }) {
+export function UnreachablePanel({ onRetry, onDownloads, reason }: { onRetry: () => void; onDownloads?: () => void; reason: string }) {
   return (
     <div role="alert" style={{ position: 'absolute', inset: 0, zIndex: 50, background: 'var(--c-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ maxWidth: 460 }}>
         <Mark scale={1} />
         <div className="t-display" style={{ fontSize: 44, marginTop: 28 }}>Can’t reach your Home</div>
-        <p className="muted" style={{ lineHeight: 1.5, marginTop: 14 }}>Alder Row last answered at 19:52. Anything you’ve downloaded still plays.</p>
+        <p className="muted" style={{ lineHeight: 1.5, marginTop: 14 }}>{reason}</p>
         <div style={{ display: 'flex', gap: 8, marginTop: 24 }}>
           <Key variant="primary" onClick={onRetry}>Try again</Key>
           {onDownloads && <Key onClick={onDownloads}>Open downloads</Key>}

@@ -20,10 +20,18 @@ export interface Art {
 }
 
 export interface Episode {
+  /** Present when backed by a real media item; the demo adapter omits it. */
+  id?: string
   season: number
   number: number
   title: string
   runtimeMin: number
+  /** Viewer's own state for this episode (real adapter only). */
+  watched?: boolean
+  /** 0..1 of an in-progress episode. */
+  fraction?: number
+  /** False when no playable copy is reachable. */
+  playable?: boolean
 }
 
 export interface CinemaTitle {
@@ -116,7 +124,7 @@ export interface Lease {
   expiring?: boolean
 }
 
-export type LaneId = 'continue' | 'foryou' | 'programme' | 'recent' | 'collections'
+export type LaneId = 'continue' | 'nextup' | 'watchlist' | 'foryou' | 'programme' | 'recent' | 'collections' | `collection:${string}` | `because:${string}`
 export interface Lane {
   id: LaneId
   label: string
@@ -164,4 +172,18 @@ export interface CinemaSource {
   version(): number
   homeState(): HomeState
   setHomeState(s: HomeState): void
+  /** Real adapter only: why the Home could not be reached (shown instead of any fallback data). */
+  unavailableReason?(): string | undefined
+  /** Real adapter only: fetch full detail (credits, seasons, episodes, versions) for a title. Idempotent. */
+  ensureTitle?(id: string): Promise<void>
+  /** Real adapter only: run a server-side library query; results arrive through subscribe(). */
+  ensureLibrary?(query: LibraryQuery): void
+  /** Real adapter only: load all collections' items. */
+  ensureCollections?(): void
+  /** Real adapter only: re-run the initial load. */
+  reload?(): void
+  /** Demo adapter only: sample recent searches. The real adapter keeps none. */
+  recentSearches?(): string[]
+  /** Real adapter only: the signed-in viewer. */
+  viewer?(): { id: string; name: string; role: 'admin' | 'user' } | undefined
 }

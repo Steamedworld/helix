@@ -126,6 +126,8 @@ export function createDemoSource(): CinemaSource {
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn) } },
     version: () => ver,
     homeState: () => hs,
+    unavailableReason: () => 'Alder Row last answered at 19:52. Anything you’ve downloaded still plays.',
+    recentSearches: () => ['Perihelion', 'documentary', 'Okafor', '2024'],
     setHomeState(s) { hs = s; bump() },
   }
 }

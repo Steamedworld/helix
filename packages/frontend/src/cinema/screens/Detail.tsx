@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CaretLeft, Play, ArrowCounterClockwise, BookmarkSimple, Screencast } from '@phosphor-icons/react'
 import { runLabel, seriesCount, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { ThreadInline } from './Ambient'
-import { EmptyState } from '../components/States'
+import { EmptyState, LoadingGrid } from '../components/States'
 
 const TABS = ['Overview', 'Episodes', 'Editions & sources', 'Technical', 'Related'] as const
 type Tab = (typeof TABS)[number]
@@ -16,7 +16,10 @@ export function Detail() {
   const [tab, setTab] = useState<Tab>('Overview')
   const backLabel = ((useLocation().state as { from?: string } | null)?.from) ?? 'Back'
   const [season, setSeason] = useState(0)
+  const [loading, setLoading] = useState(!!id && s.kind === 'helix')
+  useEffect(() => { if (!id || !s.ensureTitle) return; let on = true; setLoading(true); void s.ensureTitle(id).finally(() => { if (on) setLoading(false) }); return () => { on = false } }, [id, s.ensureTitle]) // eslint-disable-line react-hooks/exhaustive-deps
   useStage(t?.id)
+  if (!t && loading) return <div style={{ position: 'absolute', inset: '0 0 0 72px', padding: 28 }}><LoadingGrid label="Opening title…" count={4} /></div>
   if (!t) return <div style={{ position: 'absolute', inset: '0 0 0 72px' }}><EmptyState title="That title isn’t here" text="It may have been removed from its library, or a Trusted Home stopped sharing it." action="Back to Library" onAction={() => nav('/library')} /></div>
   const homes = s.homes(); const w = whereOf(t, homes); const p = s.progress(t.id); const inList = s.watchlist().includes(t.id)
   const tabs = TABS.filter((x) => (x !== 'Episodes' || t.seasons) && true)
@@ -32,7 +35,7 @@ export function Detail() {
           <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{t.kind === 'series' ? 'SERIES' : 'FILM'} · {t.genre.toUpperCase()}</div>
           <h1 className="t-display" style={{ fontSize: 'clamp(36px,5.6vw,84px)', margin: '10px 0 12px', textWrap: 'balance' as never, fontWeight: 300 }}>{t.title}</h1>
           <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
-            <span>{t.year}</span><span>{t.genre}</span><span>{t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</span><span>{t.country}</span><span className="chip">{t.quality}</span>
+            {!!t.year && <span>{t.year}</span>}{t.genre && <span>{t.genre}</span>}<span>{t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</span>{t.country && <span>{t.country}</span>}{t.quality && <span className="chip">{t.quality}</span>}
             <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: w.dot }} />{w.label}</span></div>
           {p && p.state !== 'watched' && <div style={{ marginTop: 16, maxWidth: 420 }}><ThreadInline p={p} /></div>}
           {why && <div role="status" style={{ marginTop: 14, fontSize: 14, color: 'var(--c-attn)', maxWidth: 520, lineHeight: 1.45 }}>{why}</div>}
@@ -48,20 +51,20 @@ export function Detail() {
         </div>
         <div style={{ height: 'clamp(130px,24vh,196px)', paddingTop: 16, overflow: 'auto', pointerEvents: 'auto' }}>
           {tab === 'Overview' && <div style={{ display: 'flex', gap: 48, flexWrap: 'wrap' }}>
-            <div style={{ flex: '1 1 360px', maxWidth: 560 }}><div style={{ fontSize: 15, lineHeight: 1.55 }}>{t.synopsis}</div><div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{t.director} · {t.country}</div></div>
+            <div style={{ flex: '1 1 360px', maxWidth: 560 }}><div style={{ fontSize: 15, lineHeight: 1.55 }}>{t.synopsis}</div><div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{[t.director, t.country].filter(Boolean).join(' · ')}</div></div>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignContent: 'flex-start' }}>{t.cast.map((c) => (
               <div key={c.name} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <div aria-hidden style={{ width: 44, height: 44, borderRadius: 2, background: 'var(--c-fill)', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '600 13px var(--font)', color: 'var(--c-muted)', flex: 'none' }}>{c.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</div>
                 <div><div style={{ font: '600 13px var(--font)' }}>{c.name}</div><div className="muted" style={{ fontSize: 12 }}>{c.role}</div></div></div>))}</div></div>}
           {tab === 'Episodes' && t.seasons && <div>
             {t.seasons.length > 1 && <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>{t.seasons.map((_, i) => <button key={i} onClick={() => setSeason(i)} aria-pressed={season === i} style={{ height: 28, padding: '0 10px', border: `1px solid ${season === i ? 'var(--c-accent)' : 'var(--c-line)'}`, borderRadius: 2, background: season === i ? 'rgba(217,209,193,.12)' : 'none', color: season === i ? 'var(--c-accent)' : 'var(--c-muted)', font: '600 11px var(--font)', letterSpacing: '.08em' }}>SEASON {i + 1}</button>)}</div>}
-            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: 3 }}>{eps.map((e) => { const cur = p?.episode?.season === e.season && p.episode.number === e.number; return (
+            <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: 3 }}>{eps.map((e) => { const cur = p?.episode?.season === e.season && p.episode.number === e.number; const seen = e.watched ?? (!!p?.episode && (e.season < p.episode.season || (e.season === p.episode.season && e.number < p.episode.number))); return (
               <button key={e.number} onClick={() => nav(`/watch/${t.id}?ep=${e.season}-${e.number}`)} disabled={w.down} style={{ flex: 'none', width: 208, padding: 0, border: 0, background: 'none', textAlign: 'left', opacity: w.down ? .5 : 1 }}>
                 <div style={{ position: 'relative', aspectRatio: '16/9', borderRadius: 2, overflow: 'hidden', background: tint(t.hue), outline: cur ? '2px solid var(--c-accent)' : 'none', outlineOffset: 2 }}>
                   <div style={{ position: 'absolute', inset: 0, background: `url('${t.art.thumb}') center/cover`, opacity: .55 }} />
                   <span className="muted" style={{ position: 'absolute', left: 8, bottom: 6, font: '600 11px var(--font)' }}>S{e.season} · E{e.number}</span></div>
                 <div style={{ font: '600 13px var(--font)', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.number}. {e.title}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{cur ? `${p?.minutesLeft} min left · Resume` : p?.episode && (e.season < p.episode.season || (e.season === p.episode.season && e.number < p.episode.number)) ? 'Watched' : `${e.runtimeMin} min`}</div></button>) })}</div></div>}
+                <div className="muted" style={{ fontSize: 12 }}>{cur ? `${p?.minutesLeft} min left · Resume` : seen ? 'Watched' : `${e.runtimeMin} min`}</div></button>) })}</div></div>}
           {tab === 'Editions & sources' && <div style={{ maxWidth: 760 }}>
             {(t.editions ?? [{ name: 'Standard', spec: `${t.quality} · ${t.runtimeMin} min` }]).map((ed) => t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return (
               <div key={ed.name + sid} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1.2fr) minmax(120px,1fr) minmax(140px,1.4fr) auto', gap: 14, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: 14 }}>

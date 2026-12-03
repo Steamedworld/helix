@@ -63,7 +63,7 @@ export function Ambient() {
     <div data-screen-label="Ambient" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg,rgba(5,5,6,.9) 0%,rgba(5,5,6,.62) 30%,rgba(5,5,6,.2) 54%,transparent 72%),linear-gradient(0deg,rgba(5,5,6,' + (depth === 'browse' ? .95 : .86) + ') 0%,rgba(5,5,6,.8) 38%,transparent 66%),linear-gradient(180deg,rgba(5,5,6,.66),transparent 16%)' }} />
       <div style={{ position: 'absolute', left: imm ? 28 : 96, right: 28, top: 18, display: 'flex', alignItems: 'center', gap: 10, pointerEvents: 'auto' }}>
-        <span className="t-label">{new Date(2026, 11, 1, 20, 14).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase().replace(',', ' ·')}</span>
+        <span className="t-label">{(s.kind === 'demo' ? new Date(2026, 11, 1, 20, 14) : new Date()).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).toUpperCase().replace(',', ' ·')}</span>
         <span style={{ flex: 1 }} />
         <div role="tablist" aria-label="Ambient depth" style={{ display: 'flex', border: '1px solid var(--c-line)', borderRadius: 2, background: 'rgba(5,5,6,.6)' }}>
           {DEPTHS.map(([d, l]) => <button key={d} role="tab" aria-selected={depth === d} onClick={() => setDepth(d)}
@@ -78,7 +78,7 @@ export function Ambient() {
         {!imm && <div style={{ font: '600 11px var(--font)', letterSpacing: '.14em', color: 'var(--c-accent)', textTransform: 'uppercase' }}>{lanes[lane]?.label}</div>}
         <div className="t-display" style={{ fontSize: sizeTitle, margin: '12px 0 14px', textWrap: 'balance' as never }}>{cur.title}</div>
         <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
-          <span>{cur.year}</span><span>{cur.genre}</span><span>{cur.kind === 'series' ? seriesCount(cur) : runLabel(cur.runtimeMin)}</span><span className="chip">{cur.quality}</span>
+          {!!cur.year && <span>{cur.year}</span>}{cur.genre && <span>{cur.genre}</span>}<span>{cur.kind === 'series' ? seriesCount(cur) : runLabel(cur.runtimeMin)}</span>{cur.quality && <span className="chip">{cur.quality}</span>}
           <span className="muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span className="dot" style={{ background: where!.dot }} />{where!.label}{where!.down ? ' · not responding' : ''}</span>
         </div>
         {depth !== 'programme' && <div className="muted" style={{ fontSize: 15, lineHeight: 1.5, marginTop: 12, maxWidth: 520 }}>{cur.synopsis}</div>}
@@ -109,7 +109,7 @@ export function Ambient() {
                     {p && p.state !== 'watched' && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, background: 'rgba(0,0,0,.6)' }}><div style={{ height: '100%', background: 'var(--c-accent)', width: `${p.fraction * 100}%` }} /></div>}
                   </div>
                   <div style={{ font: '600 13px var(--font)', marginTop: 9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
-                  <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w.down ? 'Not responding' : p ? leftLabel(t, p) : `${t.genre} · ${t.year}`}</div>
+                  <div className="muted" style={{ font: '500 11px var(--font)', marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{w.down ? 'Not responding' : p ? leftLabel(t, p) : [t.genre, t.year || ''].filter(Boolean).join(' · ')}</div>
                 </button>) })}
           </div>
           {lanes[lane + 1] && (
@@ -133,7 +133,7 @@ export function Ambient() {
                       <span className="dim" style={{ flex: 'none', width: 18, font: '500 11px var(--font)' }}>{i + 1}</span>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', font: `${i === idx ? 600 : 400} 15px/1.25 var(--font)`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</span>
-                        <span className="muted" style={{ display: 'block', font: '500 11px var(--font)', marginTop: 2 }}>{t.year} · {t.genre} · {runLabel(t.runtimeMin, t.kind === 'series')}</span>
+                        <span className="muted" style={{ display: 'block', font: '500 11px var(--font)', marginTop: 2 }}>{[t.year || '', t.genre, runLabel(t.runtimeMin, t.kind === 'series')].filter(Boolean).join(' · ')}</span>
                         {p && p.state !== 'watched' && <span style={{ display: 'block', position: 'relative', height: 2, background: 'rgba(255,255,255,.2)', marginTop: 6 }}><span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p.fraction * 100}%`, background: 'var(--c-accent)' }} /></span>}
                       </span>
                     </button>) })}
