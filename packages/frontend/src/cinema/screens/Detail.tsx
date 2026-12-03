@@ -32,7 +32,7 @@ export function Detail() {
       <Key style={{ position: 'absolute', left: 96, top: 18, minHeight: 34, height: 34, padding: '0 14px 0 10px', fontSize: 13, background: 'rgba(5,5,6,.6)', pointerEvents: 'auto' }} onClick={() => nav(-1)}><CaretLeft aria-hidden />{backLabel}</Key>
       <div style={{ position: 'absolute', left: 96, right: 28, bottom: 22, animation: 'cosUp .45s .05s both' }}>
         <div style={{ maxWidth: 720, pointerEvents: 'auto' }}>
-          <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{t.kind === 'series' ? 'SERIES' : 'FILM'} · {t.genre.toUpperCase()}</div>
+          <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em' }}>{[t.kind === 'series' ? 'SERIES' : 'FILM', t.genre.toUpperCase()].filter(Boolean).join(' · ')}</div>
           <h1 className="t-display" style={{ fontSize: 'clamp(36px,5.6vw,84px)', margin: '10px 0 12px', textWrap: 'balance' as never, fontWeight: 300 }}>{t.title}</h1>
           <div style={{ fontSize: 14, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
             {!!t.year && <span>{t.year}</span>}{t.genre && <span>{t.genre}</span>}<span>{t.kind === 'series' ? seriesCount(t) : runLabel(t.runtimeMin)}</span>{t.country && <span>{t.country}</span>}{t.quality && <span className="chip">{t.quality}</span>}
@@ -64,7 +64,7 @@ export function Detail() {
                   <div style={{ position: 'absolute', inset: 0, background: `url('${t.art.thumb}') center/cover`, opacity: .55 }} />
                   <span className="muted" style={{ position: 'absolute', left: 8, bottom: 6, font: '600 11px var(--font)' }}>S{e.season} · E{e.number}</span></div>
                 <div style={{ font: '600 13px var(--font)', marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.number}. {e.title}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{cur ? `${p?.minutesLeft} min left · Resume` : seen ? 'Watched' : `${e.runtimeMin} min`}</div></button>) })}</div></div>}
+                <div className="muted" style={{ fontSize: 12 }}>{cur ? `${p?.minutesLeft} min left · Resume` : seen ? 'Watched' : e.runtimeMin ? `${e.runtimeMin} min` : ''}</div></button>) })}</div></div>}
           {tab === 'Editions & sources' && <div style={{ maxWidth: 760 }}>
             {(t.editions ?? [{ name: 'Standard', spec: `${t.quality} · ${t.runtimeMin} min` }]).map((ed) => t.sources.map((sid) => { const h = homes.find((x) => x.id === sid); return (
               <div key={ed.name + sid} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1.2fr) minmax(120px,1fr) minmax(140px,1.4fr) auto', gap: 14, alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: 14 }}>
