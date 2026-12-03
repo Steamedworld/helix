@@ -1,4 +1,5 @@
 import { getHomeFeed, getHistory, getWatchlist, setWatchlist } from '../../api/personal'
+import { getWatchState } from '../../api/watchstate'
 import { getCredits, listCollections, getCollection, listGenres, searchLibrary } from '../../api/library'
 import type { ItemCard, SearchParams } from '../../api/library'
 import { getShow, getSeasonEpisodes, getEpisode } from '../../api/tv'
@@ -267,6 +268,25 @@ export function createHelixSource(user: AuthUser): CinemaSource {
         })
         collections = out.sort((a, b) => a.title.localeCompare(b.title)); bump()
       })()
+    },
+    async refreshProgress(id) {
+      const t = titles.get(id); if (!t) return
+      if (t.kind === 'series') { detailed.delete(id); progress.delete(id); await ensureDetail(id) }
+      else {
+        const r = await getWatchState(id)
+        if (r.ok) {
+          const ws = r.data
+          if (!ws) progress.delete(id)
+          else if (ws.completed) progress.set(id, { titleId: id, fraction: 1, minutesLeft: 0, state: 'watched' })
+          else if (ws.duration_seconds && ws.position_seconds > 0) progress.set(id, { titleId: id, fraction: Math.min(1, ws.position_seconds / ws.duration_seconds), minutesLeft: Math.max(1, Math.ceil((ws.duration_seconds - ws.position_seconds) / 60)), state: 'saved' })
+        }
+      }
+      // Continue Watching membership follows the confirmed state.
+      const p = progress.get(id); const inProgress = !!p && p.state !== 'watched'
+      const has = lanes.some((l) => l.id === 'continue' && l.titleIds.includes(id))
+      if (inProgress && !has) { const rest = lanes.filter((l) => l.id !== 'continue'); lanes = [{ id: 'continue', label: 'Continue watching', titleIds: [id, ...(lanes.find((l) => l.id === 'continue')?.titleIds ?? [])] }, ...rest] }
+      else if (!inProgress && has) lanes = lanes.map((l) => l.id === 'continue' ? { ...l, titleIds: l.titleIds.filter((x) => x !== id) } : l).filter((l) => l.titleIds.length)
+      bump()
     },
     reload() { void load() },
     viewer: () => ({ id: user.id, name: user.display_name, role: user.role }),

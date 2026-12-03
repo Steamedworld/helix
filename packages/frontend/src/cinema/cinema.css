@@ -122,3 +122,10 @@
 @keyframes cosTrack { from { opacity: 0 } to { opacity: .32 } }
 @media (prefers-reduced-motion: reduce) { .cos, .cos * { animation: none !important; transition: none !important; } }
 .cos[data-reduce-motion='1'], .cos[data-reduce-motion='1'] * { animation: none !important; transition: none !important; }
+
+/* Screening host: the qualified browser player keeps its behaviour; its classic tokens take the Cinema palette. */
+.cos .classic-host { --bg-0: var(--c-bg); --bg-1: var(--c-panel); --bg-2: #131315; --bg-3: #131315; --bg-4: #1b1b1e;
+  --ink-1: var(--c-text); --ink-2: var(--c-text); --ink-3: var(--c-muted); --ink-4: var(--c-dim);
+  --accent: var(--c-accent); --accent-ink: var(--c-on-accent); --line-1: var(--c-line); --line-2: rgba(255,255,255,.18);
+  --r-1: 2px; --r-2: 2px; --r-3: 2px; --r-4: 2px; font-family: var(--font); }
+.cos .classic-host video { background: #000; }

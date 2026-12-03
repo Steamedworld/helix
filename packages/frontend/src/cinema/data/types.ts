@@ -180,6 +180,8 @@ export interface CinemaSource {
   ensureLibrary?(query: LibraryQuery): void
   /** Real adapter only: load all collections' items. */
   ensureCollections?(): void
+  /** Real adapter only: re-read this title's saved place after playback so every surface agrees. */
+  refreshProgress?(titleId: string): Promise<void>
   /** Real adapter only: re-run the initial load. */
   reload?(): void
   /** Demo adapter only: sample recent searches. The real adapter keeps none. */

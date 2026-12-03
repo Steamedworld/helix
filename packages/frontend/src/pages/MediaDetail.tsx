@@ -185,7 +185,7 @@ function isRemoteDirectSource(source: PlaybackSource): source is RemoteDirectPla
   return source.code === 'remote_direct'
 }
 
-function DirectPlayer({
+export function DirectPlayer({
   source,
   mediaItemId,
   mediaItemKind,
@@ -330,7 +330,7 @@ interface PlayerUnavailableProps {
   isMissing?: boolean
 }
 
-function PlayerUnavailable({ reason, code, nodeName, isMissing }: PlayerUnavailableProps) {
+export function PlayerUnavailable({ reason, code, nodeName, isMissing }: PlayerUnavailableProps) {
   const isRemote =
     code === 'remote_playback_unsupported' || code === 'remote_available'
 
