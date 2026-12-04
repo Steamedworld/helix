@@ -94,7 +94,10 @@ export async function intelCandidates(db: DrizzleDB, query: string, mode: Exclud
   } else if (sem.length === 0) {
     ranked = lex.map((h) => ({ mediaItemId: h.mediaItemId, score: h.score }))
   } else {
-    ranked = fuseWeighted([{ weight: 1, hits: lex }, { weight: rt.settings.semanticWeight, hits: sem }])
+    // A query that IS a title stays on top: meaning never outranks an exact title match.
+    const fused = fuseWeighted([{ weight: 1, hits: lex }, { weight: rt.settings.semanticWeight, hits: sem }])
+    const exact = new Set(lex.filter((h) => h.exact).map((h) => h.mediaItemId))
+    ranked = exact.size ? [...fused.filter((h) => exact.has(h.mediaItemId)), ...fused.filter((h) => !exact.has(h.mediaItemId))] : fused
   }
   return { ranked, why, used, degraded }
 }

@@ -61,7 +61,7 @@ export function queryTerms(query: string): QueryTerms {
   return { terms, fts }
 }
 
-export interface LexHit { mediaItemId: string; score: number; terms: string[]; fields: string[] }
+export interface LexHit { mediaItemId: string; score: number; terms: string[]; fields: string[]; /** The query is exactly this item's title or original title. */ exact: boolean }
 
 const SEARCHABLE = sql`mi.kind IN ('movie','show','episode','other','track','album')`
 
@@ -149,8 +149,9 @@ export function strongLexicalSearch(db: DrizzleDB, query: string, ctx: LexicalCo
     }
     if (matched.size === 0) continue
     score *= 0.6 + 0.4 * (matched.size / terms.length)
-    if (normTitleQuery && (fields.title.join(' ') === normTitleQuery || fields.original.join(' ') === normTitleQuery)) score += 10
-    hits.push({ mediaItemId: d.id, score, terms: [...matched].sort(), fields: [...matchedFields].sort() })
+    const exact = !!normTitleQuery && (fields.title.join(' ') === normTitleQuery || fields.original.join(' ') === normTitleQuery)
+    if (exact) score += 10
+    hits.push({ mediaItemId: d.id, score, terms: [...matched].sort(), fields: [...matchedFields].sort(), exact })
   }
   hits.sort((a, b) => b.score - a.score || (a.mediaItemId < b.mediaItemId ? -1 : 1))
   return hits.slice(0, ctx.limit)

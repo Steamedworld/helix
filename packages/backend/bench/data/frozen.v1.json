@@ -1,0 +1,28 @@
+{
+  "corpusVersion": "synthetic-v1",
+  "queryVersion": "queries-v1",
+  "items": 620,
+  "queries": 194,
+  "bySplit": {
+    "dev": 111,
+    "calibration": 39,
+    "heldout": 44
+  },
+  "byCategory": {
+    "thematic": 68,
+    "negation": 8,
+    "known_item": 20,
+    "known_item_partial": 8,
+    "known_item_typo": 8,
+    "original_title": 8,
+    "ambiguous_title": 6,
+    "sparse_title": 10,
+    "person": 12,
+    "attribute": 12,
+    "permission_trap": 12,
+    "injection": 6,
+    "similar": 16
+  },
+  "corpusSha256": "95bac78263923a6b6c09e6317a1c6aa0873209b629184f568db3b0a5a322ae0d",
+  "queriesSha256": "4abbdcd1b0a17821c343d152bac29477751372e9cf68531656f343e1599f4f80"
+}

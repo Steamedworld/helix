@@ -15,6 +15,6 @@
       "@helix/shared": ["../shared/src/index.ts"]
     }
   },
-  "include": ["src", "tests"],
+  "include": ["src", "tests", "bench"],
   "exclude": ["node_modules", "dist"]
 }
