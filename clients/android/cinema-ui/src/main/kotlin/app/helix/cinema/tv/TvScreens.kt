@@ -233,7 +233,7 @@ fun TvRows(kind: String) {
             Column(Modifier.padding(start = 96.dp, top = 150.dp).width(980.dp)) {
                 CosText(if (p != null && p.fraction > 0f) "CONTINUE WATCHING" else "TONIGHT", tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
                 CosText(ft.title, tvDisplay(104), Modifier.padding(top = 12.dp, bottom = 14.dp), maxLines = 1)
-                CosText("${ft.year} · ${ft.genre} · " + if (ft.kind == TitleKind.Series) "${ft.seasons.sumOf { it.size }} episodes" else runLabel(ft.runtimeMin), tvText(26, color = Cos.Muted))
+                CosText(facts(ft.yearLabel(), ft.genre, ft.lengthLabel()), tvText(26, color = Cos.Muted))
                 CosText(ft.synopsis, tvText(26), Modifier.padding(top = 14.dp).widthIn(max = 820.dp), maxLines = 2)
             }
         } else {
@@ -342,15 +342,15 @@ fun TvSearch() {
 @Composable
 fun TvDetail(id: String) {
     val s = LocalTvSource.current; val nav = LocalTvNav.current
-    LaunchedEffect(id) { s.ensureTitle(id) }
     val t = s.title(id)
+    LaunchedEffect(id, t == null, t?.let { it.kind == TitleKind.Series && it.seasons.isEmpty() } == true) { s.ensureTitle(id) }
     if (t == null) { TvStatePanel(s, "This title can’t be loaded right now."); return }
     val p = s.progress(id); val series = t.kind == TitleKind.Series
     val inList = id in s.watchlist()
     val remote = "home" !in t.sources
     val allEps = t.seasons.flatten()
     val curEp = p?.episode?.let { (sn, en) -> allEps.firstOrNull { it.season == sn && it.number == en } }
-    val target: String? = if (!series) id else (curEp ?: allEps.firstOrNull { it.playable && !it.watched } ?: allEps.firstOrNull())?.let { it.id ?: id }
+    val target: String? = t.playTarget(p)
     val play = { what: String?, start: Double? -> nav.push(TvRoute.Player(id, play = what?.takeIf { it != id }, startSeconds = start)) }
     val epSeason = t.seasons.firstOrNull { l -> l.any { it == curEp } } ?: t.seasons.firstOrNull().orEmpty()
     Box(Modifier.fillMaxSize()) {
@@ -459,7 +459,15 @@ fun TvPlayer(r: TvRoute.Player) {
     val t = s.title(r.id)
     val screening = LocalScreening.current
     if (t == null || screening == null) { TvStatePanel(s, if (screening == null) "This build has no player." else "This title can’t be loaded right now."); return }
-    val ss = screening.session(r.play ?: r.id, r.id, r.startSeconds)
+    // A series opened from a row names no episode: play the one it resumes at, once its episodes are loaded.
+    val playId = r.play ?: t.playTarget(s.progress(r.id))
+    if (playId == null) {
+        LaunchedEffect(r.id) { s.ensureTitle(r.id) }
+        val waited by produceState(false, r.id) { kotlinx.coroutines.delay(10_000); value = true }
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) { CosText(if (waited) "NOTHING TO PLAY YET" else "LOADING", tvLabel(22, Cos.Muted)) }
+        return
+    }
+    val ss = screening.session(playId, r.id, r.startSeconds)
     val scope = rememberCoroutineScope()
     var leaving by remember { mutableStateOf(false) }
     val leave: () -> Unit = { if (!leaving) { leaving = true; scope.launch { runCatching { ss.finish() }; s.refreshProgress(r.id); nav.back() } } }

@@ -31,6 +31,13 @@ class HelixApiTest {
         val row = api().home().rows.single()
         assertEquals(12.5, row.items.single().progress!!.positionSeconds); assertTrue(row.items.single().isPlayable)
     }
+    @Test fun nextEpisodeReadsTheHomesEnvelopeAndNoneIsNull() = runBlocking {
+        server.enqueue(body("""{"episode":{"id":"e2","showId":"s","seasonNumber":1,"episodeNumber":2,"title":"Episode 2","hasPlayableFile":true}}"""))
+        assertEquals("e2", api().nextEpisode("e1")?.id)
+        assertEquals("/api/v1/episodes/e1/next", server.takeRequest().path)
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"No next episode"}"""))
+        assertNull(api().nextEpisode("e2"))
+    }
     @Test fun libraryModelCannotCarryServerPaths() = runBlocking {
         server.enqueue(body("""[{"id":"l","name":"Movies","kind":"movies","root_path":"/srv/secret"}]"""))
         val l = api().libraries().single(); assertFalse(l.toString().contains("secret"))

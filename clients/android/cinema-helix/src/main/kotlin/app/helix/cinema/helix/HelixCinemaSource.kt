@@ -34,6 +34,7 @@ class HelixCinemaSource(
     private val titles = LinkedHashMap<String, CinemaTitle>()
     private val progress = HashMap<String, Progress>()
     private val detailed = HashSet<String>()
+    private val detailing = HashSet<String>()
     private val epToShow = HashMap<String, String>()
     private var lanes: List<Lane> = emptyList()
     private var watch: List<String> = emptyList()
@@ -172,9 +173,11 @@ class HelixCinemaSource(
     }
 
     // ── CinemaSource ───────────────────────────────────────────────────────────────────────────────
-    override fun titles() = titles.values.toList()
-    override fun title(id: String) = titles[id]
+    // Every read goes through [ver], a snapshot state: a screen that reads a title recomposes when the Home's answer arrives.
+    override fun titles() = ver.let { titles.values.toList() }
+    override fun title(id: String) = ver.let { titles[id] }
     override fun library(q: LibraryQuery): List<CinemaTitle> {
+        @Suppress("UNUSED_VARIABLE") val v = ver
         val key = q.copy(source = null)
         var out = queryResults[key]?.mapNotNull { titles[it] } ?: run {
             // Until the Home answers, filter what is already loaded. Nothing is invented.
@@ -188,11 +191,11 @@ class HelixCinemaSource(
         q.source?.let { s -> out = out.filter { s in it.sources } }
         return out
     }
-    override fun lanes() = lanes
-    override fun progress(titleId: String) = progress[titleId]
-    override fun continueWatching() = lanes.firstOrNull { it.id == "continue" }?.titleIds.orEmpty().mapNotNull { progress[it] }.filter { it.state != ThreadState.Watched }
-    override fun history() = hist
-    override fun watchlist() = watch
+    override fun lanes() = ver.let { lanes }
+    override fun progress(titleId: String) = ver.let { progress[titleId] }
+    override fun continueWatching() = ver.let { lanes }.firstOrNull { it.id == "continue" }?.titleIds.orEmpty().mapNotNull { progress[it] }.filter { it.state != ThreadState.Watched }
+    override fun history() = ver.let { hist }
+    override fun watchlist() = ver.let { watch }
     override fun toggleWatchlist(titleId: String) {
         val on = titleId !in watch
         watch = if (on) listOf(titleId) + watch else watch - titleId; bump()
@@ -202,22 +205,24 @@ class HelixCinemaSource(
             if (!ok) { watch = if (on) watch - titleId else listOf(titleId) + watch; bump() }
         }
     }
-    override fun collections() = colls
+    override fun collections() = ver.let { colls }
     override fun homes(): List<Home> = listOf(Home(HOME_ID, "This Home", state != HomeState.Unreachable, if (viewer.role == "Owner") Permission.Own else Permission.Play, null, null, emptyList(), null, null))
     override fun members(): List<Member> = listOf(viewer.copy(me = true))
     override fun devices(): List<Device> = emptyList()
     override fun leases(): List<Lease> = emptyList()
-    override fun genres() = genreList
+    override fun genres() = ver.let { genreList }
     override fun version() = ver
     override fun homeState() = state
     override fun setHomeState(s: HomeState) { if (s == HomeState.Normal || s == HomeState.Loading) load() }
-    override fun unavailableReason() = reason
+    override fun unavailableReason() = ver.let { reason }
     /** The Cinema title a playable media item belongs to: a film is itself, an episode belongs to its show. */
     fun titleIdForPlay(id: String): String? = if (id in titles) id else epToShow[id]
     override fun reload() = load()
 
     override fun ensureTitle(id: String) {
-        if (id in titles) { if (id !in detailed) scope.launch { ensureDetailNow(id) }; return }
+        val t = titles[id]
+        // A series whose episodes did not arrive (loaded while the library was still being read, or the Home refused) is asked again.
+        if (t != null) { if ((id !in detailed || (t.kind == TitleKind.Series && t.seasons.isEmpty())) && detailing.add(id)) scope.launch { try { detailed.remove(id); ensureDetailNow(id) } finally { detailing.remove(id) } }; return }
         scope.launch { if (loadTitleNow(id)) ensureDetailNow(id) }
     }
 

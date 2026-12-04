@@ -39,7 +39,8 @@ class HelixApi(private val http: HelixHttp) {
     suspend fun collections(): List<CollectionSummary> = http.get("api/v1/collections", ListSerializer(CollectionSummary.serializer()))
     suspend fun collection(collectionId: String): CollectionDetail = http.get("api/v1/collections/${id(collectionId)}", CollectionDetail.serializer())
     suspend fun sources(itemId: String): SourcesResult = http.get("api/v1/media/${id(itemId)}/sources", SourcesResult.serializer())
-    suspend fun nextEpisode(episodeId: String): EpisodeInfo? = runCatching { http.get("api/v1/episodes/${id(episodeId)}/next", EpisodeInfo.serializer()) }.getOrNull()
+    /** The episode after this one. The Home answers `{"episode": {...}}`, or 404 when there is none. */
+    suspend fun nextEpisode(episodeId: String): EpisodeInfo? = runCatching { http.get("api/v1/episodes/${id(episodeId)}/next", NextEpisode.serializer()).episode }.getOrNull()
 
     suspend fun watchlist(): WatchlistPage = http.get("api/v1/me/watchlist", WatchlistPage.serializer())
     suspend fun onWatchlist(itemId: String): Boolean = http.get("api/v1/me/watchlist/${id(itemId)}", WatchlistState.serializer()).onWatchlist

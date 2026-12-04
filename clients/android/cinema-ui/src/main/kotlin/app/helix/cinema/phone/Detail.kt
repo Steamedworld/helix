@@ -38,8 +38,9 @@ fun BackKey(modifier: Modifier = Modifier, size: Int = 44, onBack: (() -> Unit)?
 @Composable
 fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
     val s = LocalSource.current; val nav = LocalNav.current; val top = LocalTopInset.current
-    LaunchedEffect(r.id) { s.ensureTitle(r.id) }
     val t = s.title(r.id)
+    // Asked again when the title appears, and when a series is still without its episodes.
+    LaunchedEffect(r.id, t == null, t?.let { it.kind == TitleKind.Series && it.seasons.isEmpty() } == true) { s.ensureTitle(r.id) }
     if (t == null) {
         Column(Modifier.fillMaxSize().padding(top = top + 8.dp).padding(horizontal = 20.dp)) {
             BackKey(Modifier.offset(x = (-8).dp))
@@ -57,7 +58,7 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
     val curEp = p?.episode?.let { (sn, en) -> allEps.firstOrNull { it.season == sn && it.number == en } }
     var season by remember(t.id) { mutableIntStateOf(t.seasons.indexOfFirst { l -> l.any { it == curEp } }.coerceAtLeast(0)) }
     // What plays: a film is its own media item; a series plays the episode it resumes at, else the first playable one.
-    val target: String? = if (!series) t.id else (curEp ?: allEps.firstOrNull { it.playable && !it.watched } ?: allEps.firstOrNull())?.let { it.id ?: t.id }
+    val target: String? = t.playTarget(p)
     val dl = target?.let { offline?.itemFor(it) }
     val onPhone = dl?.status == OfflineStatus.Available || s.leases().any { it.titleId == t.id && it.state == LeaseState.Done }
     val inList = t.id in s.watchlist()

@@ -84,8 +84,9 @@ class PlayerViewModel(app: Application, val itemId: String, private val resume: 
         engine.listener = { e ->
             when (e) {
                 is app.helix.playback.EngineEvent.IsPlaying -> {
-                    if (e.playing) offlineStarted = true else record(false)
-                    offlineState.value = PlaybackState.Active(e.playing, false, engine.positionMs, engine.durationMs)
+                    if (e.playing) { offlineStarted = true; ended = false } else record(false)
+                    // Media3 reports "not playing" after "ended": that must not replace the finished state.
+                    if (!ended) offlineState.value = PlaybackState.Active(e.playing, false, engine.positionMs, engine.durationMs)
                 }
                 app.helix.playback.EngineEvent.Ready -> {
                     if (!tracksApplied) { tracksApplied = true; wantedAudio?.let(engine::selectAudio); engine.selectOfflineSubtitle(wantedSubtitle) }

@@ -43,15 +43,30 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
     val screening = LocalScreening.current
     val landscape = LocalLandscapeRequest.current
     DisposableEffect(Unit) { landscape(true); onDispose { landscape(false) } }
-    if (screening == null || t == null) {
+    // A downloaded copy plays without the Home: its own record names it when the library cannot be loaded.
+    val copy = LocalOffline.current?.itemFor(r.play ?: r.id)?.takeIf { it.status == OfflineStatus.Available }
+    val name = t?.title ?: copy?.title
+    if (screening == null || name == null) {
         BackHandler { nav.back() }
         Column(Modifier.fillMaxSize().background(Cos.Bg).padding(top = LocalTopInset.current + 8.dp).padding(horizontal = 20.dp)) {
             BackKey(size = 48)
-            Unavailable("Playback isn’t available here", if (t == null) "This title could not be loaded from your Home." else "This build has no player.", Modifier.padding(top = 40.dp))
+            Unavailable("Playback isn’t available here", if (screening == null) "This build has no player." else "This title could not be loaded from your Home.", Modifier.padding(top = 40.dp))
         }
         return
     }
-    val ss = screening.session(r.play ?: r.id, r.id, r.startSeconds)
+    // A series opened from a lane names no episode: play the one it resumes at, once its episodes are loaded.
+    val playId = r.play ?: t?.playTarget(s.progress(r.id)) ?: if (t == null) r.id else null
+    if (playId == null) {
+        BackHandler { nav.back() }
+        LaunchedEffect(r.id) { s.ensureTitle(r.id) }
+        val waited by produceState(false, r.id) { kotlinx.coroutines.delay(10_000); value = true }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (!waited) Spinner(Modifier.align(Alignment.Center))
+            else Column(Modifier.padding(top = LocalTopInset.current + 8.dp).padding(horizontal = 20.dp)) { BackKey(size = 48); Unavailable("Nothing to play yet", "This series has no episodes your Home can play.", Modifier.padding(top = 40.dp)) }
+        }
+        return
+    }
+    val ss = screening.session(playId, r.id, r.startSeconds)
     val scope = rememberCoroutineScope()
     var leaving by remember { mutableStateOf(false) }
     val leave: () -> Unit = { if (!leaving) { leaving = true; scope.launch { runCatching { ss.finish() }; s.refreshProgress(r.id); nav.back() } } }
@@ -67,7 +82,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
     val total = ss.durationMs.coerceAtLeast(0)
     val pos = ss.positionMs.coerceIn(0, if (total > 0) total else Long.MAX_VALUE)
     val frac = if (total > 0) pos.toFloat() / total else 0f
-    val episode = s.progress(t.id)?.episode
+    val episode = s.progress(r.id)?.episode
     Box(Modifier.fillMaxSize().background(Color.Black).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { ui = !ui }) {
         ss.Surface(Modifier.fillMaxSize())
         if (phase == ScreeningPhase.Preparing || (phase as? ScreeningPhase.Active)?.buffering == true) Spinner(Modifier.align(Alignment.Center))
@@ -76,8 +91,8 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BackKey(size = 48, onBack = leave)
                 Column(Modifier.weight(1f)) {
-                    CosText(ss.title?.takeIf { it != t.title }?.let { "${t.title} · $it" } ?: (t.title + (episode?.let { " · S${it.first} E${it.second}" } ?: "")), CosType.body(16, Cos.Text, FontWeight.SemiBold), maxLines = 1)
-                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(6.dp).background(if (ss.offline) Cos.Attn else Cos.Ok, CircleShape)); CosText(ss.sourceLabel + (t.quality.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), CosType.mono.copy(fontSize = 10.sp)) }
+                    CosText(ss.title?.takeIf { it != name }?.let { "$name · $it" } ?: (name + (episode?.let { " · S${it.first} E${it.second}" } ?: "")), CosType.body(16, Cos.Text, FontWeight.SemiBold), maxLines = 1)
+                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(6.dp).background(if (ss.offline) Cos.Attn else Cos.Ok, CircleShape)); CosText(ss.sourceLabel + (t?.quality.orEmpty().takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), CosType.mono.copy(fontSize = 10.sp)) }
                 }
                 ss.badge?.let { b -> Box(Modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).padding(6.dp, 4.dp)) { CosText(b, CosType.label.copy(fontSize = 9.sp, letterSpacing = .9.sp)) } }
             }
@@ -113,7 +128,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
                 if (phase.canRetry) Key("Try again", { ss.retry() }, Modifier.weight(1f), KeyVariant.Primary, 48.dp, textSize = 13)
                 Key("Go back", leave, Modifier.weight(1f), height = 48.dp, textSize = 13)
             }
-            ScreeningPhase.Ended -> Panel(Modifier.align(Alignment.Center), "FINISHED", t.title, null) {
+            ScreeningPhase.Ended -> Panel(Modifier.align(Alignment.Center), "FINISHED", name, null) {
                 ss.nextPlayId?.let { n -> Key("Play the next episode", { nav.replace(PhoneRoute.Player(r.id, play = n)) }, Modifier.weight(2f), KeyVariant.Primary, 48.dp, textSize = 13) }
                 Key("Back to details", leave, Modifier.weight(1f), height = 48.dp, textSize = 13)
             }
@@ -123,7 +138,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
             Key("Keep my place", { ss.keepMine() }, Modifier.weight(1f), height = 48.dp, textSize = 13)
             Key("Jump to ${clockMs(at)}", { ss.adoptOther() }, Modifier.weight(1f), KeyVariant.Primary, 48.dp, textSize = 13)
         } }
-        sheet?.let { k -> SideMenu(k, ss, onClose = { sheet = null }, onConnect = { scope.launch { runCatching { ss.finish() }; nav.replace(PhoneRoute.Detail(t.id, sheet = "connect")) } }) }
+        sheet?.let { k -> SideMenu(k, ss, onClose = { sheet = null }, onConnect = { scope.launch { runCatching { ss.finish() }; nav.replace(PhoneRoute.Detail(r.id, sheet = "connect")) } }) }
     }
 }
 

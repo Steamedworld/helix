@@ -29,6 +29,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class SeasonInfo(val id: String, val seasonNumber: Int, val episodeCount: Int = 0, val posterUrl: String? = null, val overview: String? = null)
 @Serializable data class ShowDetail(val id: String, val title: String, val year: Int? = null, val posterUrl: String? = null, val backdropUrl: String? = null, val overview: String? = null, val contentRating: String? = null, val seasons: List<SeasonInfo> = emptyList())
 @Serializable data class EpisodeWatch(val position_seconds: Double = 0.0, val duration_seconds: Double? = null, val completed: Boolean = false)
+@Serializable data class NextEpisode(val episode: EpisodeInfo? = null)
 @Serializable data class EpisodeInfo(val id: String, val episodeNumber: Int? = null, val seasonNumber: Int? = null, val title: String = "", val episodeTitle: String? = null, val overview: String? = null, val runtime: Int? = null, val posterUrl: String? = null, val hasPlayableFile: Boolean = false, val watchState: EpisodeWatch? = null)
 
 @Serializable data class MediaDetail(

@@ -72,7 +72,7 @@ fun TvLandscapeTile(t: CinemaTitle, p: Progress?, width: Int, height: Int, onFoc
         }
         TvBar(focused)
         CosText(title ?: t.title, tvText(24, FontWeight.SemiBold), Modifier.padding(top = 12.dp), maxLines = 1)
-        CosText(caption ?: if (p != null && p.state != ThreadState.Watched) (p.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${p.minutesLeft} min left" else "${t.year} · ${t.genre}", tvText(20, color = Cos.Muted), maxLines = 1)
+        CosText(caption ?: if (p != null && p.state != ThreadState.Watched) (p.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${p.minutesLeft} min left" else facts(t.yearLabel(), t.genre), tvText(20, color = Cos.Muted), maxLines = 1)
     }
 }
 
@@ -87,7 +87,7 @@ fun TvPosterTile(t: CinemaTitle, p: Progress?, onFocus: () -> Unit, onClick: () 
         }
         TvBar(focused)
         CosText(t.title, tvText(24, FontWeight.SemiBold), Modifier.padding(top = 12.dp), maxLines = 1)
-        CosText("${t.year} · ${t.genre}", tvText(20, color = Cos.Muted), maxLines = 1)
+        CosText(facts(t.yearLabel(), t.genre), tvText(20, color = Cos.Muted), maxLines = 1)
     }
 }
 

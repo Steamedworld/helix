@@ -21,6 +21,12 @@ import androidx.compose.ui.unit.sp
 
 fun tint(hue: Float, l: Float = .24f) = atmos(hue, l, .045f, 1f)
 
+/** A facts line from only the parts that are known: a Home may not know a year, genre or length, and nothing is invented. */
+fun facts(vararg parts: String?): String = parts.filter { !it.isNullOrBlank() }.joinToString(" · ")
+fun CinemaTitle.yearLabel(): String? = year.takeIf { it > 0 }?.toString()
+/** Episodes for a series once its seasons are loaded, the running time for a film once it is known. */
+fun CinemaTitle.lengthLabel(): String? = if (kind == TitleKind.Series) seasons.sumOf { it.size }.takeIf { it > 0 }?.let { "$it episodes" } else runtimeMin.takeIf { it > 0 }?.let { runLabel(it) }
+
 fun runLabel(min: Int, series: Boolean = false, seasons: Int = 0): String =
     if (series) "$seasons episodes".let { it } else if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
 
@@ -44,7 +50,7 @@ fun LandscapeTile(t: CinemaTitle, width: Dp, p: Progress?, onDevice: Boolean, on
             if (onDevice) OnDeviceBadge(Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
         CosText(t.title, CosType.body(13, Cos.Text, FontWeight.SemiBold), Modifier.padding(top = 8.dp), maxLines = 1)
-        CosText(caption ?: if (p != null && p.state != ThreadState.Watched) (p.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${p.minutesLeft} min left" else "${t.year} · ${t.genre}", CosType.body(12, Cos.Muted), Modifier.padding(top = 2.dp), maxLines = 1)
+        CosText(caption ?: if (p != null && p.state != ThreadState.Watched) (p.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${p.minutesLeft} min left" else facts(t.yearLabel(), t.genre), CosType.body(12, Cos.Muted), Modifier.padding(top = 2.dp), maxLines = 1)
     }
 }
 

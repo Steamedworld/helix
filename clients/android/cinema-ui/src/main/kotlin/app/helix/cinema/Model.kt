@@ -86,3 +86,14 @@ interface CinemaSource {
     /** The title a playable item belongs to (a film is itself; an episode belongs to its series), loaded so it can be shown. */
     suspend fun titleForPlay(playId: String): String? = playId.takeIf { title(it) != null }
 }
+
+/**
+ * What plays for a title: a film is itself; a series plays the episode it resumes at, else the first unwatched playable
+ * one. Null while a series' episodes are not loaded. (Review fixtures have episodes without ids; they play as the title.)
+ */
+fun CinemaTitle.playTarget(p: Progress?): String? {
+    if (kind != TitleKind.Series) return id
+    val all = seasons.flatten()
+    val cur = p?.episode?.let { (sn, en) -> all.firstOrNull { it.season == sn && it.number == en } }
+    return (cur ?: all.firstOrNull { it.playable && !it.watched } ?: all.firstOrNull())?.let { it.id ?: id }
+}

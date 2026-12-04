@@ -85,7 +85,7 @@ fun AmbientScreen(wide: Boolean) {
                 Column(Modifier.align(Alignment.BottomStart).padding(horizontal = gutter).padding(bottom = if (wide) 28.dp else 18.dp)) {
                     CosText(if (fp.fraction > 0) "CONTINUE WATCHING" else "TONIGHT", CosType.label.copy(fontSize = 11.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
                     CosText(ft.title, CosType.display(titleSize), Modifier.padding(vertical = 10.dp))
-                    CosText("${ft.year} · ${ft.genre} · ${runLabel(ft.runtimeMin)}".let { if (ft.kind == TitleKind.Series) "${ft.year} · ${ft.genre} · ${ft.seasons.sumOf { it.size }} episodes" else it }, CosType.body(if (wide) 15 else 13, Cos.Muted))
+                    CosText(facts(ft.yearLabel(), ft.genre, ft.lengthLabel()), CosType.body(if (wide) 15 else 13, Cos.Muted))
                     if (fp.fraction > 0f) Box(Modifier.padding(top = 16.dp).then(if (wide) Modifier.widthIn(max = 420.dp) else Modifier)) { Thread(fp.fraction, fp.state, secondFraction = fp.secondFraction, minutesLeft = fp.minutesLeft) }
                     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Key(if (fp.fraction > 0f) "Resume · ${fp.minutesLeft} min left" else "Play", { nav.push(PhoneRoute.Player(ft.id)) }, if (wide) Modifier.width(260.dp) else Modifier.weight(1f), KeyVariant.Primary, 52.dp, icon = { Glyph(Icons.Filled.PlayArrow, 20.dp, Cos.OnAccent) }, textSize = 15)
@@ -195,7 +195,7 @@ fun ExploreScreen(initial: String, wide: Boolean) {
             hits.forEach { t ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable { nav.push(PhoneRoute.Detail(t.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.width(92.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(2.dp)).background(tint(t.hue))) { ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 320) }
-                    Column(Modifier.weight(1f)) { CosText(t.title, CosType.body(15, Cos.Text, FontWeight.SemiBold), maxLines = 1); CosText("${t.year} · ${t.genre}", CosType.body(12, Cos.Muted)) }
+                    Column(Modifier.weight(1f)) { CosText(t.title, CosType.body(15, Cos.Text, FontWeight.SemiBold), maxLines = 1); CosText(facts(t.yearLabel(), t.genre), CosType.body(12, Cos.Muted)) }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
             }
@@ -344,7 +344,7 @@ private fun LibraryInspector(t: CinemaTitle?, onDevice: Set<String>, onClose: ((
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
             CosText(t.title, CosType.title(30), Modifier.padding(top = 6.dp, bottom = 6.dp))
-            CosText("${t.year} · " + (if (series) "${t.seasons.size} season${if (t.seasons.size == 1) "" else "s"} · ${t.seasons.sumOf { it.size }} episodes" else runLabel(t.runtimeMin)) + " · ${t.quality}", CosType.body(13, Cos.Muted))
+            CosText(facts(t.yearLabel(), if (series && t.seasons.isNotEmpty()) "${t.seasons.size} season${if (t.seasons.size == 1) "" else "s"}" else null, t.lengthLabel(), t.quality), CosType.body(13, Cos.Muted))
             if (p != null && p.fraction > 0f && p.state != ThreadState.Watched) Thread(p.fraction, p.state, Modifier.padding(top = 14.dp), secondFraction = p.secondFraction, minutesLeft = p.minutesLeft)
             Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val label = if (p != null && p.fraction in .001f..0.999f) "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left" else "Play"
