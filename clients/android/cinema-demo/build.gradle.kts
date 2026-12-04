@@ -12,7 +12,7 @@ val copyDemoAssets by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("generated/demoAssets"))
 }
 // Every task that reads the generated assets directory must run after the copy (a bare srcDir drops this dependency).
-tasks.configureEach { if (name != "copyDemoAssets" && (name.contains("Assets") || name.startsWith("lint") || name.contains("Test"))) dependsOn(copyDemoAssets) }
+tasks.configureEach { if (name != "copyDemoAssets" && (name.contains("Assets") || name.startsWith("lint") || name.contains("Lint") || name.contains("Test"))) dependsOn(copyDemoAssets) }
 android {
     namespace = "app.helix.cinema.demo"
     compileSdk = 35
