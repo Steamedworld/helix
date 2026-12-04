@@ -19,10 +19,10 @@ import okhttp3.Request
  * One host per member: switching member builds a fresh source, so nothing of one member's library is shown to another.
  */
 @Composable
-fun HelixCinemaPhone(account: HelixAccount, modifier: Modifier = Modifier, statusBarOverride: Dp? = null) {
+fun HelixCinemaPhone(account: HelixAccount, modifier: Modifier = Modifier, statusBarOverride: Dp? = null, onPlaying: (Boolean) -> Unit = {}) {
     val ready = account.entry as? EntryState.Ready ?: return
     key(ready.member.id) {
-        HelixPlatform(account, ready) { source -> PhoneApp(source, remember { PhoneNav(PhoneRoute.Ambient) }, modifier, statusBarOverride) }
+        HelixPlatform(account, ready, onPlaying) { source -> PhoneApp(source, remember { PhoneNav(PhoneRoute.Ambient) }, modifier, statusBarOverride) }
     }
 }
 
@@ -30,12 +30,12 @@ fun HelixCinemaPhone(account: HelixAccount, modifier: Modifier = Modifier, statu
 fun HelixCinemaTv(account: HelixAccount, modifier: Modifier = Modifier) {
     val ready = account.entry as? EntryState.Ready ?: return
     key(ready.member.id) {
-        HelixPlatform(account, ready) { source -> TvApp(source, remember { TvNav(TvRoute.Home) }, modifier) }
+        HelixPlatform(account, ready, {}) { source -> TvApp(source, remember { TvNav(TvRoute.Home) }, modifier) }
     }
 }
 
 @Composable
-private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, content: @Composable (HelixCinemaSource) -> Unit) {
+private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, onPlaying: (Boolean) -> Unit, content: @Composable (HelixCinemaSource) -> Unit) {
     val c = Helix.container
     val api = c.api() ?: return
     val scope = rememberCoroutineScope()
@@ -45,5 +45,6 @@ private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, conten
         ArtCache.remote = { url -> c.mediaClient.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null } }
         onDispose { }
     }
-    CompositionLocalProvider(LocalAccount provides account) { content(source) }
+    val screening = remember { HelixScreening({ ready.home.ifBlank { "Your Home" } }, onPlaying) }
+    CompositionLocalProvider(LocalAccount provides account, LocalScreening provides screening) { content(source) }
 }
