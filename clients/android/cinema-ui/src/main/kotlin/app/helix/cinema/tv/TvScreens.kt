@@ -57,7 +57,13 @@ private fun TvTopNav() {
             }
         }
         Spacer(Modifier.weight(1f))
-        CosText("INES · 20:14", tvLabel(22).copy(letterSpacing = (0.08f * 22).sp), maxLines = 1)
+        // Who is watching and the local time, from the signed-in member and this television's clock.
+        val src = LocalTvSource.current
+        val who = (LocalAccount.current?.entry as? EntryState.Ready)?.member?.name ?: src.members().firstOrNull { it.me }?.name
+        val now by produceState(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())) {
+            while (true) { kotlinx.coroutines.delay(15_000); value = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date()) }
+        }
+        CosText(listOfNotNull(who?.uppercase(), now).joinToString(" · "), tvLabel(22).copy(letterSpacing = (0.08f * 22).sp), maxLines = 1)
     }
 }
 
@@ -458,6 +464,7 @@ fun TvPlayer(r: TvRoute.Player) {
     var leaving by remember { mutableStateOf(false) }
     val leave: () -> Unit = { if (!leaving) { leaving = true; scope.launch { runCatching { ss.finish() }; s.refreshProgress(r.id); nav.back() } } }
     androidx.activity.compose.BackHandler(nav.dialog == null) { leave() }
+    LaunchedEffect(ss.closed) { if (ss.closed) leave() }
     LaunchedEffect(ss) { ss.begin() }
     var panel by remember { mutableStateOf<String?>(null) }
     val phase = ss.phase
@@ -473,13 +480,23 @@ fun TvPlayer(r: TvRoute.Player) {
             else -> nav.dialog?.takeIf { false }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // Remote media keys work wherever focus is (play/pause, rewind, fast-forward), as on the Wave VI television player.
+    Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { e ->
+        if (e.type != KeyEventType.KeyDown || nav.dialog != null) false else when (e.key) {
+            Key.MediaPlayPause -> { ss.playPause(); true }
+            Key.MediaPlay -> { if (!playing) ss.playPause(); true }
+            Key.MediaPause -> { if (playing) ss.playPause(); true }
+            Key.MediaRewind -> { ss.seekBy(-10_000); true }
+            Key.MediaFastForward -> { ss.seekBy(10_000); true }
+            else -> false
+        }
+    }) {
         ss.Surface(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB3000000), .3f to Color.Transparent, .62f to Color.Transparent, 1f to Color(0xE6000000))))
         Column(Modifier.padding(start = 96.dp, top = 60.dp)) {
             CosText(ss.title?.takeIf { it != t.title }?.let { "${t.title} · $it" } ?: t.title, tvText(36, FontWeight.SemiBold)); Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(10.dp).background(Cos.Ok, CircleShape)); CosText(ss.sourceLabel + (t.quality.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), tvText(22, color = Cos.Muted)) }
         }
-        if (ss.simulated) Box(Modifier.align(Alignment.TopEnd).padding(end = 96.dp, top = 64.dp).border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) { CosText("PLAYBACK SIMULATED", tvLabel(18, Cos.Muted)) }
+        ss.badge?.let { b -> Box(Modifier.align(Alignment.TopEnd).padding(end = 96.dp, top = 64.dp).border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) { CosText(b, tvLabel(18, Cos.Muted)) } }
         if (phase == ScreeningPhase.Preparing || (phase as? ScreeningPhase.Active)?.buffering == true) CosText("LOADING", tvLabel(22, Cos.Muted), Modifier.align(Alignment.Center))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 96.dp).padding(bottom = 90.dp).fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {

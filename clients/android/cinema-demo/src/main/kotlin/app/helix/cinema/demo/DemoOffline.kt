@@ -104,7 +104,8 @@ class DemoConnect(private val source: CinemaSource) : CinemaConnect {
     override val families = listOf(ReceiverFamily("Google Cast", "Optional. Not built and not qualified; Helix will never require it.", "NOT AVAILABLE"), ReceiverFamily("DLNA", "Deferred. No date.", "DEFERRED"))
     override var link by mutableStateOf<ConnectLink>(ConnectLink.Idle)
     override val status: String? = null
-    override val simulated = true
+    override val badge = "SIMULATED"
+    override val lossControl = "DEMO · LOSE CONNECTION"
     private var pending: Triple<String, String, Long>? = null
     @Composable override fun Drive() {
         val svc = LocalCinemaServices.current

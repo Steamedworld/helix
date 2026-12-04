@@ -218,12 +218,23 @@ class HelixCinemaSource(
 
     override fun ensureTitle(id: String) {
         if (id in titles) { if (id !in detailed) scope.launch { ensureDetailNow(id) }; return }
-        scope.launch {
-            val d = runCatching { api.item(id) }.getOrNull() ?: return@launch
-            if (d.kind != "movie" && d.kind != "show") return@launch
-            titles[id] = cardToTitle(ItemCard(id, d.kind, d.title, d.year, d.overview, runtimeSeconds = d.runtime_seconds, contentRating = d.content_rating, posterUrl = d.posterUrl, backdropUrl = d.backdropUrl))
-            bump(); ensureDetailNow(id)
-        }
+        scope.launch { if (loadTitleNow(id)) ensureDetailNow(id) }
+    }
+
+    private suspend fun loadTitleNow(id: String): Boolean {
+        if (id in titles) return true
+        val d = runCatching { api.item(id) }.getOrNull() ?: return false
+        if (d.kind != "movie" && d.kind != "show") return false
+        titles[id] = cardToTitle(ItemCard(id, d.kind, d.title, d.year, d.overview, runtimeSeconds = d.runtime_seconds, contentRating = d.content_rating, posterUrl = d.posterUrl, backdropUrl = d.backdropUrl))
+        bump(); return true
+    }
+
+    /** A handed-off item may be an episode this television has not listed yet: ask the Home which series it belongs to. */
+    override suspend fun titleForPlay(playId: String): String? {
+        titleIdForPlay(playId)?.let { return it }
+        val showId = runCatching { api.episode(playId).showId }.getOrNull()
+        if (showId != null) { epToShow[playId] = showId; return showId.takeIf { loadTitleNow(it) }?.also { scope.launch { ensureDetailNow(it) } } }
+        return playId.takeIf { loadTitleNow(it) }?.also { scope.launch { ensureDetailNow(it) } }
     }
 
     override fun ensureLibrary(q: LibraryQuery) {

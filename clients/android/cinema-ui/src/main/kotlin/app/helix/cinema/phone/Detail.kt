@@ -239,7 +239,7 @@ private fun QualitySheet(t: CinemaTitle, playId: String, offline: CinemaOffline,
 fun ConnectSheet(t: CinemaTitle, connect: CinemaConnect, onClose: () -> Unit, onPick: (String) -> Unit) {
     connect.Drive()
     BottomSheet(onClose) {
-        Label("Helix Connect" + if (connect.simulated) " · SIMULATED" else "", Modifier.padding(top = 14.dp)); CosText("Play “${t.title}” on", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
+        Label("Helix Connect" + (connect.badge?.let { " · $it" } ?: ""), Modifier.padding(top = 14.dp)); CosText("Play “${t.title}” on", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
         Label("Your televisions", Modifier.padding(top = 6.dp, bottom = 2.dp))
         connect.receivers.forEach { d ->
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = d.ready, role = Role.Button) { onPick(d.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

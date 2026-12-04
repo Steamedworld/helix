@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -58,8 +59,36 @@ fun TvApp(source: CinemaSource, nav: TvNav = remember { TvNav() }, modifier: Mod
         CompositionLocalProvider(LocalDensity provides d, LocalTvSource provides source, LocalTvNav provides nav) {
             BackHandler(nav.dialog != null || nav.stack.size > 1) { nav.back() }
             Box(Modifier.width(1920.dp).height(1080.dp)) { TvRouteHost(nav) }
+            LocalConnect.current?.let { c -> if (c.receiving != null) TvIncoming(c, nav, source) }
         }
     }
+}
+
+/**
+ * Requests from the member's other devices (Helix Connect). Nothing plays until the viewer accepts on screen, unless
+ * they chose automatic play on this television. Dismissing the request with Back declines it.
+ */
+@Composable
+private fun TvIncoming(connect: CinemaConnect, nav: TvNav, source: CinemaSource) {
+    connect.Listen()
+    val scope = rememberCoroutineScope()
+    val inc = connect.incoming
+    var shown by remember { mutableStateOf<TvDialog?>(null) }
+    fun play(a: IncomingHandoff) { scope.launch {
+        val id = source.titleForPlay(a.playId) ?: a.playId
+        nav.push(TvRoute.Player(id, play = a.playId, startSeconds = a.startSeconds))
+    } }
+    LaunchedEffect(inc?.id) {
+        val i = inc ?: return@LaunchedEffect
+        if (i.automatic) { connect.answer(true)?.let(::play); return@LaunchedEffect }
+        val from = i.from
+        val d = TvDialog("HELIX CONNECT · ${from.uppercase()}", "$from wants to play ${i.title.ifBlank { "a title" }} here",
+            "It will start where it stopped there, at ${app.helix.cinema.phone.clockMs((i.startSeconds * 1000).toLong())}. Nothing changes on this television until you accept.",
+            listOf("Play here" to { connect.answer(true)?.let(::play); Unit }, "Not now" to { connect.answer(false); Unit }), attention = false)
+        shown = d; nav.dialog = d
+    }
+    // Back (or anything else) closed the request without an answer: that is a decline.
+    LaunchedEffect(nav.dialog) { val d = shown; if (d != null && nav.dialog != d) { shown = null; if (connect.incoming != null) connect.answer(false) } }
 }
 
 @Composable

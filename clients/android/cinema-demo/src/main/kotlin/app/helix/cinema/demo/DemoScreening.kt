@@ -41,7 +41,7 @@ class DemoScreening(private val source: CinemaSource, var fail: Boolean = false)
         override val qualities get() = listOf("auto" to "Auto", "orig" to "Original · ${t?.quality}", "high" to "High · 1080p", "bal" to "Balanced · 720p").map { TrackChoice(it.first, it.second, qSel == it.first) }
         override val conflictAtMs: Long? = null
         override val nextPlayId: String? = null
-        override val simulated = true
+        override val badge = "PLAYBACK SIMULATED"
         override fun begin() {}
         override fun playPause() { playing = !playing }
         override fun seekTo(ms: Long) { pos = (ms / 1000).toInt().coerceIn(0, total) }

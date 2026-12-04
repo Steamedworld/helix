@@ -56,6 +56,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
     var leaving by remember { mutableStateOf(false) }
     val leave: () -> Unit = { if (!leaving) { leaving = true; scope.launch { runCatching { ss.finish() }; s.refreshProgress(r.id); nav.back() } } }
     BackHandler { leave() }
+    LaunchedEffect(ss.closed) { if (ss.closed) leave() }
     var ui by remember { mutableStateOf(r.ui) }
     var sheet by remember { mutableStateOf(r.sheet) }
     val svc = LocalCinemaServices.current
@@ -78,7 +79,7 @@ fun PlayerScreen(r: PhoneRoute.Player, wide: Boolean) {
                     CosText(ss.title?.takeIf { it != t.title }?.let { "${t.title} · $it" } ?: (t.title + (episode?.let { " · S${it.first} E${it.second}" } ?: "")), CosType.body(16, Cos.Text, FontWeight.SemiBold), maxLines = 1)
                     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(6.dp).background(if (ss.offline) Cos.Attn else Cos.Ok, CircleShape)); CosText(ss.sourceLabel + (t.quality.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), CosType.mono.copy(fontSize = 10.sp)) }
                 }
-                if (ss.simulated) Box(Modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).padding(6.dp, 4.dp)) { CosText("PLAYBACK SIMULATED", CosType.label.copy(fontSize = 9.sp, letterSpacing = .9.sp)) }
+                ss.badge?.let { b -> Box(Modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).padding(6.dp, 4.dp)) { CosText(b, CosType.label.copy(fontSize = 9.sp, letterSpacing = .9.sp)) } }
             }
             Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 SeekKey("−10", "Back 10 seconds") { ss.seekBy(-10_000) }
@@ -190,7 +191,7 @@ fun RemoteScreen(r: PhoneRoute.Remote, wide: Boolean) {
         Stage(t, Modifier.fillMaxSize(), dim = .35f, cardTop = LocalTopInset.current + 56.dp, cardWidthFraction = 1f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Cos.Bg.copy(alpha = .6f), .7f to Cos.Bg)))
         Column(Modifier.fillMaxSize().padding(top = LocalTopInset.current).padding(24.dp).widthIn(max = 560.dp).align(Alignment.Center)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glyph(Icons.Outlined.Cast, 16.dp, kc); CosText(when (link) { is ConnectLink.Pending -> "WAITING FOR ${name.uppercase()}"; is ConnectLink.Active -> "PLAYING ON ${name.uppercase()}"; is ConnectLink.Lost -> "CONNECTION LOST"; is ConnectLink.Ended -> "NOT PLAYING ON A TELEVISION"; ConnectLink.Idle -> "HELIX CONNECT" } + if (connect.simulated) " · SIMULATED" else "", CosType.label.copy(color = kc, fontSize = 10.sp, letterSpacing = 1.2.sp)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Glyph(Icons.Outlined.Cast, 16.dp, kc); CosText(when (link) { is ConnectLink.Pending -> "WAITING FOR ${name.uppercase()}"; is ConnectLink.Active -> "PLAYING ON ${name.uppercase()}"; is ConnectLink.Lost -> "CONNECTION LOST"; is ConnectLink.Ended -> "NOT PLAYING ON A TELEVISION"; ConnectLink.Idle -> "HELIX CONNECT" } + (connect.badge?.let { " · $it" } ?: ""), CosType.label.copy(color = kc, fontSize = 10.sp, letterSpacing = 1.2.sp)) }
             Spacer(Modifier.weight(1f))
             CosText(t.title, CosType.display(44))
             CosText(when (link) { is ConnectLink.Pending -> "The television shows a confirmation. Nothing starts until someone accepts it there."; is ConnectLink.Active -> "The television plays with its own sign-in. Use this phone to control it."; is ConnectLink.Lost -> "This phone can’t reach the television. It may have gone to sleep or left the network. Your place is kept."; is ConnectLink.Ended -> link.message; ConnectLink.Idle -> "Nothing is being sent." }, CosType.body(14, Cos.Muted), Modifier.padding(top = 10.dp))
@@ -206,7 +207,7 @@ fun RemoteScreen(r: PhoneRoute.Remote, wide: Boolean) {
             }
             Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Key(if (link is ConnectLink.Lost) "Play on this phone instead" else "Continue on this phone", playHere, Modifier.fillMaxWidth(), height = 54.dp, textSize = 15)
-                if (link is ConnectLink.Active && connect.simulated) Box(Modifier.fillMaxWidth().height(44.dp).border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).clickable { connect.simulateLoss() }, contentAlignment = Alignment.Center) { CosText("DEMO · LOSE CONNECTION", CosType.mono.copy(letterSpacing = .7.sp, fontSize = 11.sp)) }
+                if (link is ConnectLink.Active) connect.lossControl?.let { lc -> Box(Modifier.fillMaxWidth().height(44.dp).border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).clickable { connect.simulateLoss() }, contentAlignment = Alignment.Center) { CosText(lc, CosType.mono.copy(letterSpacing = .7.sp, fontSize = 11.sp)) } }
                 if (link is ConnectLink.Lost) Key("Keep waiting", { connect.keepWaiting() }, Modifier.fillMaxWidth(), KeyVariant.Text, 48.dp)
                 if (link is ConnectLink.Pending) Key("Cancel", { connect.cancel(); nav.back() }, Modifier.fillMaxWidth(), KeyVariant.Text, 44.dp)
                 Key("Back", { nav.back() }, Modifier.fillMaxWidth(), KeyVariant.Text, 44.dp)

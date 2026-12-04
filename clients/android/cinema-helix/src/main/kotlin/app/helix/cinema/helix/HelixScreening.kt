@@ -32,6 +32,8 @@ class HelixScreening(
     private val sourceLabel: () -> String = { "This Home" },
     /** Told whether a video is genuinely playing, so the activity offers picture-in-picture only then (as the classic app does). */
     private val playing: (Boolean) -> Unit = {},
+    /** On a television: the accepted Helix Connect request, bridged to the player it opens. */
+    private val receiver: HelixReceiver? = null,
 ) : CinemaScreening {
     @Composable
     override fun session(playId: String, titleId: String, startSeconds: Double?): ScreeningSession {
@@ -48,6 +50,7 @@ class HelixScreening(
             // The online path polls the controller into positionMs; the offline path drives the engine directly.
             if (vm.isOffline) while (true) { s.pos = vm.engine.positionMs; delay(500) } else vm.positionMs.collect { s.pos = it }
         }
+        receiver?.let { rc -> if (rc.acceptedFor(playId) || s.bridged) { s.bridged = true; rc.Bridge(vm) { s.closedFlag = true } } }
         val live = (s.state as? PlaybackState.Active)?.playing == true
         LaunchedEffect(live) { playing(live) }
         DisposableEffect(Unit) { onDispose { playing(false) } }
@@ -60,6 +63,9 @@ class HelixScreening(
         var name by mutableStateOf<String?>(null)
         var next by mutableStateOf<String?>(null)
         var other by mutableStateOf<Double?>(null)
+        var bridged = false
+        var closedFlag by mutableStateOf(false)
+        override val closed get() = closedFlag
         private var audioSel by mutableStateOf<Int?>(null)
         private var subSel by mutableStateOf<String?>(null)
         private var alternatives: List<FailoverAlternative> = emptyList()

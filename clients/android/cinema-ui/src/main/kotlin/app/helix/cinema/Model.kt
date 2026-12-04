@@ -83,4 +83,6 @@ interface CinemaSource {
     fun ensureCollections() {}
     /** After playback or a handoff: fetch the confirmed place for this title. */
     fun refreshProgress(id: String) {}
+    /** The title a playable item belongs to (a film is itself; an episode belongs to its series), loaded so it can be shown. */
+    suspend fun titleForPlay(playId: String): String? = playId.takeIf { title(it) != null }
 }

@@ -270,7 +270,7 @@ fun TabletConnectSettings(modifier: Modifier) {
     val nav = LocalNav.current; val connect = LocalConnect.current
     Column(modifier.verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp, end = 24.dp, bottom = 28.dp)) {
         Column(Modifier.fillMaxWidth().background(Cos.Panel).border(1.dp, Cos.Line).padding(18.dp)) {
-            Label("Helix Connect" + if (connect?.simulated == true) " · SIMULATED" else "")
+            Label("Helix Connect" + (connect?.badge?.let { " · $it" } ?: ""))
             CosText("Send what you’re watching to one of your own televisions. This tablet becomes the remote.", CosType.body(13, Cos.Muted).copy(lineHeight = 19.sp), Modifier.padding(top = 6.dp))
             if (connect == null) { CosText("Not available in this build.", CosType.body(13, Cos.Muted), Modifier.padding(top = 14.dp)); return@Column }
             connect.Drive()

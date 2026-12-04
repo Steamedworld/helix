@@ -49,7 +49,7 @@ fun ConnectScreen(wide: Boolean) {
         }
         val lost = link is ConnectLink.Lost || link is ConnectLink.Ended
         Column(Modifier.padding(top = 18.dp).fillMaxWidth().background(Cos.Panel).border(1.dp, if (lost) Cos.Attn.copy(alpha = .4f) else Cos.Line).padding(18.dp)) {
-            Label(kick + if (connect.simulated) " · SIMULATED" else "", color = when { lost -> Cos.Attn; link is ConnectLink.Active -> Cos.Accent; else -> Cos.Muted })
+            Label(kick + (connect.badge?.let { " · $it" } ?: ""), color = when { lost -> Cos.Attn; link is ConnectLink.Active -> Cos.Accent; else -> Cos.Muted })
             CosText(head, CosType.title(26), Modifier.padding(top = 8.dp))
             CosText(body, CosType.body(14, Cos.Muted).copy(lineHeight = 20.sp), Modifier.padding(top = 6.dp))
             if (link is ConnectLink.Active) {
@@ -67,7 +67,7 @@ fun ConnectScreen(wide: Boolean) {
                 if (link is ConnectLink.Active || link is ConnectLink.Lost) Key("Stop on the television", { scope.launch { connect.returnHere() } }, height = 44.dp)
                 if (link is ConnectLink.Lost) Key("Keep waiting", { connect.keepWaiting() }, height = 44.dp)
             }
-            if (link is ConnectLink.Active && connect.simulated) CosText("DEMO · LOSE CONNECTION", CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 12.dp).border(1.dp, Cos.Line).clickable { connect.simulateLoss() }.padding(horizontal = 10.dp, vertical = 8.dp))
+            if (link is ConnectLink.Active) connect.lossControl?.let { lc -> CosText(lc, CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 12.dp).border(1.dp, Cos.Line).clickable { connect.simulateLoss() }.padding(horizontal = 10.dp, vertical = 8.dp)) }
         }
         Row(Modifier.padding(top = 26.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { Label("Your receivers", Modifier.weight(1f)); Key("Refresh", { connect.refresh() }, variant = KeyVariant.Text, height = 36.dp, textSize = 12) }
         HRule()

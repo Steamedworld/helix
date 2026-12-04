@@ -40,7 +40,10 @@ interface ScreeningSession {
     /** The next episode's media id when there is one. */
     val nextPlayId: String?
     /** Review builds draw a fixed frame and a clock; production never sets this. */
-    val simulated: Boolean get() = false
+    /** A label the implementation shows on the picture (review builds mark simulated playback); null in production. */
+    val badge: String? get() = null
+    /** True when the viewing was ended from elsewhere (for example, the phone that handed it here took it back): the screen leaves. */
+    val closed: Boolean get() = false
 
     fun begin()
     fun playPause()
@@ -136,7 +139,10 @@ interface CinemaConnect {
     val link: ConnectLink
     /** Words for the state of the receiver list (loading, the Home's refusal); null when the list is current. */
     val status: String?
-    val simulated: Boolean get() = false
+    /** A label appended to Helix Connect headings (review builds mark the simulation); null in production. */
+    val badge: String? get() = null
+    /** Review only: the label of a control that calls [simulateLoss]; null in production, where the control does not exist. */
+    val lossControl: String? get() = null
     fun refresh()
     /** Asks a receiver to play [playId] from [positionSeconds], the viewer's confirmed place. Nothing starts until the television accepts. */
     fun send(receiverId: String, playId: String, positionSeconds: Double)

@@ -21,6 +21,19 @@ class MainActivity : ComponentActivity() {
         setContent { HelixTheme { AppRoot(this) } }
     }
 
+    /**
+     * Screening asks for landscape on phones. Tablets (smallest width >= 600 dp) keep the user's rotation: forcing it
+     * rewrites the system rotation lock on some devices. System bars hide while in landscape and return on a swipe.
+     */
+    fun landscape(on: Boolean) {
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+            requestedOrientation = if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (pipEligible.value && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
