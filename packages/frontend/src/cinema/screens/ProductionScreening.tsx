@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CaretLeft } from '@phosphor-icons/react'
 import type { WatchState } from '@helix/shared'
 import { useSource, useStage } from '../CinemaContext'
@@ -8,7 +8,8 @@ import { Thread } from '../components/Thread'
 import { LoadingGrid } from '../components/States'
 import { getPlaybackSource, type PlaybackSource, type PlaybackCode } from '../../api/playback'
 import { getWatchState, onProgressConflict, resolveProgressConflict } from '../../api/watchstate'
-import { getNextEpisode, getShowUpNext } from '../../api/tv'
+import { getEpisode, getNextEpisode, getShowUpNext } from '../../api/tv'
+import { switchedResume } from '../../lib/switchResume'
 import { getViewerPreferences } from '../../api/playbackEngine'
 import { usePlaybackRefresh } from '../../hooks/usePlaybackRefresh'
 import { LocalEnginePlayer } from '../../components/player/LocalEnginePlayer'
@@ -84,7 +85,9 @@ function Playback({ itemId, titleId, fromStart }: { itemId: string; titleId: str
   const [ws, setWs] = useState<WatchState | null>(null)
   const [wsLoaded, setWsLoaded] = useState(false)
   const [conflict, setConflict] = useState<WatchState | null>(null)
-  const [override, setOverride] = useState<number | null>(fromStart ? 0 : null)
+  // "Continue on another copy" arrives with the confirmed position; it is the viewer's choice, so it is applied without asking.
+  const switched = switchedResume(useLocation().state)
+  const [override, setOverride] = useState<number | null>(fromStart ? 0 : switched)
   const [next, setNext] = useState<{ id: string; label: string } | 'finished' | null>(null)
   const [autoplay, setAutoplay] = useState(true)
   const [proxyError, setProxyError] = useState('')
@@ -149,4 +152,23 @@ function Playback({ itemId, titleId, fromStart }: { itemId: string; titleId: str
           {next !== 'finished' && <Key variant="primary" onClick={() => playNext(next.id)}>Play next</Key>}
           <Key onClick={() => { setNext(null); if (next === 'finished') nav(`/title/${titleId}`, { replace: true }) }}>{next === 'finished' ? 'Back to series' : 'Stay here'}</Key></div>)}
     </div>)
+}
+
+/**
+ * Media-item links (`/media/:id`): the failover prompt's "Continue from <Home>" and links from the classic console name a
+ * media item, not a Cinema title. An episode opens its show's Screening at that episode; anything else opens its own.
+ * The navigation state (the confirmed resume position of a switch) is carried over.
+ */
+export function MediaLink() {
+  const { id } = useParams(); const loc = useLocation(); const nav = useNavigate()
+  useEffect(() => {
+    if (!id) return
+    let on = true
+    void getEpisode(id).then((r) => {
+      if (!on) return
+      nav(r.ok ? `/watch/${r.data.showId}?ep=${r.data.seasonNumber}-${r.data.episodeNumber}` : `/watch/${id}`, { replace: true, state: loc.state })
+    })
+    return () => { on = false }
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div role="status" className="muted" style={{ padding: 28 }}>Opening…</div>
 }

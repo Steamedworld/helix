@@ -41,8 +41,10 @@ export function Shell() {
 
   return (
     <div className="cos" data-reduce-motion={reduceMotion ? '1' : '0'} style={{ ['--hue' as string]: stageTitle?.hue ?? 215 }}>
+      <a href="#helix-main" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('helix-main')?.focus() }}>Skip to content</a>
       {!entry && <Stage title={atmosphere ? stageTitle : stageTitle} dim={overStage || player ? stageDim : 0.74} />}
-      <Outlet />
+      {/* The landmark spans the stage like .cos does, so the screens' absolute layout is unchanged; no z-index, so no new stacking context. */}
+      <main id="helix-main" tabIndex={-1} style={{ position: 'absolute', inset: 0, outline: 'none' }}><Outlet /></main>
       {!entry && !player && !immersive && (
         <nav aria-label="Helix" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 72, zIndex: 35, background: overStage ? 'rgba(5,5,6,.55)' : '#08080a', borderRight: `1px solid ${overStage ? 'transparent' : 'var(--c-line)'}`, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '14px 0 12px', gap: 2 }}>
           <div style={{ marginBottom: 12 }}><Mark scale={.5} label="Helix" /></div>

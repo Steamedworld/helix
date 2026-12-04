@@ -44,6 +44,8 @@
 
 /* Focus: always visible, never colour-only (outline + offset). */
 .cos :focus-visible { outline: 2px solid var(--c-text); outline-offset: 2px; }
+.cos .skip-link { position: absolute; left: 8px; top: -60px; z-index: 200; padding: 10px 14px; background: var(--c-panel); color: var(--c-text); border: 1px solid var(--c-line); text-decoration: none; font-size: 13px; }
+.cos .skip-link:focus { top: 8px; }
 .cos .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Type roles */

@@ -12,7 +12,7 @@ import { ProductionMembers } from './screens/ProductionEntry'
 import { Unavailable, AdminOnly } from './screens/Unavailable'
 import { ProductionControl } from './screens/ProductionControl'
 import { ProductionHomes } from './screens/ProductionHomes'
-import { ProductionScreening } from './screens/ProductionScreening'
+import { MediaLink, ProductionScreening } from './screens/ProductionScreening'
 
 /** Production route table: only screens backed by real services. Demonstration screens are not imported here. */
 export function ProductionApp({ source, session }: { source: CinemaSource; session: CinemaSession }) {
@@ -28,6 +28,7 @@ export function ProductionApp({ source, session }: { source: CinemaSource; sessi
             <Route path="library" element={<Library />} />
             <Route path="title/:id" element={<Detail />} />
             <Route path="watch/:id" element={<ProductionScreening />} />
+            <Route path="media/:id" element={<MediaLink />} />
             <Route path="offline" element={<Unavailable title="Offline" text="Downloads are managed in the Helix app for Android. This browser does not store media." />} />
             <Route path="connect-devices" element={<Unavailable title="Helix Connect" text="Send playback to a receiver from the Helix app. Browser-controlled handoff is not available." />} />
             <Route path="homes" element={<ProductionHomes />} />

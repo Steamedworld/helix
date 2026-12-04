@@ -40,7 +40,7 @@ export function ProductionSignIn() {
           <Mark />
           <h1 style={{ font: '300 44px/1 var(--font)', letterSpacing: '-.03em', margin: '32px 0 0' }}>Sign in</h1>
           <label htmlFor="hx-name" style={{ ...lab, margin: '32px 0 8px' }}>Name</label>
-          <input id="hx-name" value={name} onChange={(e) => { setName(e.target.value); setErr('') }} autoComplete="username" autoCapitalize="off" spellCheck={false} style={field} aria-invalid={!!err} />
+          <input id="hx-name" type="text" value={name} onChange={(e) => { setName(e.target.value); setErr('') }} autoComplete="username" autoCapitalize="off" spellCheck={false} style={field} aria-invalid={!!err} />
           <label htmlFor="hx-pass" style={{ ...lab, margin: '18px 0 8px' }}>Password</label>
           <input id="hx-pass" type="password" value={pass} onChange={(e) => { setPass(e.target.value); setErr('') }} autoComplete="current-password" style={field} aria-invalid={!!err} aria-describedby={err ? 'hx-err' : undefined} />
           {err && <div id="hx-err" role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, color: 'var(--c-attn)', marginTop: 12, lineHeight: 1.45 }}><Warning size={16} style={{ flex: 'none', marginTop: 1 }} aria-hidden /><span>{err}</span></div>}

@@ -187,7 +187,7 @@ export function Control() {
           <div style={{ padding: '20px 18px 0', fontSize: 12, color: M, lineHeight: 1.5 }}>Only the Home’s owner sees Control. Viewers never do.<br />
             <button onClick={() => go('/')} style={{ marginTop: 8, border: 0, background: 'none', color: A, font: '600 11px var(--font)', letterSpacing: '.08em', padding: 0, minHeight: 44 }}>← BACK TO HELIX</button></div>
         </nav>)}
-      <main style={{ flex: 1, minWidth: 0, padding: '22px 28px 60px' }}>
+      <section aria-label="Helix Control content" style={{ flex: 1, minWidth: 0, padding: '22px 28px 60px' }}>
         {!wide && <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}><span className="t-label" style={{ letterSpacing: '.2em' }}>HELIX CONTROL</span>
           <select value={sec} onChange={(e) => setSec(e.target.value)} aria-label="Section" style={{ flex: 1, height: 44, border: '1px solid var(--c-line)', borderRadius: 2, background: '#131315', color: W, padding: '0 8px', font: '500 13px var(--font)' }}>{flatNav.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>}
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}><h1 style={{ margin: 0, font: '300 30px var(--font)', letterSpacing: '-.03em' }}>{S.title}</h1><span className="t-label">{S.line}</span><span className="t-label" style={{ fontSize: 10, color: WN, border: '1px solid var(--c-attn-line)', padding: '1px 5px', borderRadius: 2 }}>Demonstration values</span></div>
@@ -225,6 +225,6 @@ export function Control() {
             {t.note && <div style={{ fontSize: 13, color: M, marginTop: 10, lineHeight: 1.5, maxWidth: 760 }}>{t.note}</div>}
           </div>))}
         {toast && <div role="status" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 24, background: W, color: 'var(--c-bg)', borderRadius: 2, padding: '10px 16px', font: '600 13px var(--font)', animation: 'cosUp .25s both', maxWidth: 'calc(100% - 40px)' }}>{toast}</div>}
-      </main>
+      </section>
     </div>)
 }
