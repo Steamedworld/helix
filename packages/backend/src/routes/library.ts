@@ -17,6 +17,9 @@ import {
 } from '../services/library/collections'
 import { editMetadata, getGenres, getPeople, parseLockedFields, MetadataEditError } from '../services/library/metadataStore'
 import { rebuildSearchIndex } from '../services/library/searchIndex'
+import { SEARCH_MODES, type SearchMode } from '../services/intel/search'
+import { similarTitles } from '../services/intel/similar'
+import { makeScope } from '../services/intel/scope'
 
 /**
  * Living library API: search/browse, genres, collections, credits and metadata edits.
@@ -82,7 +85,10 @@ export async function libraryExperienceRoutes(
       const sort = qs.sort
       if (sort !== undefined && !(SORTS as readonly string[]).includes(sort)) throw new Error('invalid')
       const q = qs.q?.slice(0, 200)
+      if (qs.mode !== undefined && !(SEARCH_MODES as readonly string[]).includes(qs.mode)) throw new Error('invalid')
       parsed = {
+        mode: qs.mode as SearchMode | undefined,
+        explain: qs.explain === '1' || qs.explain === 'true' ? true : undefined,
         query: q,
         kinds: kinds as BrowseKind[] | undefined,
         genres: listParam(qs.genre),
@@ -104,8 +110,37 @@ export async function libraryExperienceRoutes(
     const result = await searchLibrary(db, parsed)
     // Unified Home: one card per title across this Home and Trusted Homes.
     const unified = unifyIds(db, result.ids, localNodeId, parsed.viewableLibraryIds)
-    const items = await buildItemCards(db, unified.ids, user.id, baseUrl, localNodeId, unified.alsoOn)
-    return ok({ items, total: result.total, providers: result.providers })
+    const cards = await buildItemCards(db, unified.ids, user.id, baseUrl, localNodeId, unified.alsoOn)
+    let items: Array<(typeof cards)[number] & { why?: unknown }> = cards
+    if (result.why) {
+      // A hit may be represented by another Home's copy of the same title: carry the explanation to the card shown.
+      const byCard: Record<string, unknown> = {}
+      for (const [id, w] of Object.entries(result.why)) byCard[unified.repOf.get(id) ?? id] = byCard[unified.repOf.get(id) ?? id] ?? w
+      items = cards.map((c) => (byCard[c.id] ? { ...c, why: byCard[c.id] } : c))
+    }
+    return ok({ items, total: result.total, providers: result.providers, ...(result.degraded !== undefined ? { degraded: result.degraded } : {}) })
+  })
+
+  // GET /discover/similar/:id — titles like this one, inside the viewer's libraries only
+  app.get<{ Params: { id: string }; Querystring: { limit?: string } }>('/discover/similar/:id', { preHandler: requireAuth }, async (req, reply) => {
+    const user = req.user!
+    let limit = 12
+    try { limit = intParam(req.query.limit, 1, 40) ?? 12 } catch { reply.status(400); return err('Invalid limit') }
+    const viewable = await getViewableLibraryIds(user, db)
+    const hits = await similarTitles(db, makeScope(viewable), req.params.id, limit * 3)
+    // A title the viewer cannot see is reported exactly like a missing one.
+    if (hits === null) { reply.status(404); return err('Media item not found') }
+    const unified = unifyIds(db, hits.map((h) => h.mediaItemId), localNodeId, viewable)
+    const keep = new Set(unified.ids.slice(0, limit))
+    const cards = await buildItemCards(db, [...keep], user.id, baseUrl, localNodeId, unified.alsoOn)
+    const byId = new Map(cards.map((c) => [c.id, c]))
+    const meta = new Map(hits.map((h) => [unified.repOf.get(h.mediaItemId) ?? h.mediaItemId, h]))
+    const items = unified.ids.slice(0, limit).map((id) => {
+      const c = byId.get(id)
+      const h = meta.get(id)
+      return c && h ? { ...c, why: { method: h.method, similarity: h.score, ...(h.shared ? { shared: h.shared } : {}) } } : null
+    }).filter(Boolean)
+    return ok({ items, method: hits[0]?.method ?? null })
   })
 
   // GET /media/:id/sources — every copy of this title the viewer may play, and the one Helix would use

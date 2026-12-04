@@ -31,6 +31,8 @@ import { webhookRoutes } from './routes/webhooks'
 import { enrichmentQueueRoutes } from './routes/enrichmentQueue'
 import { trustedHomeInviteRoutes, acceptInviteRoutes } from './routes/trustedHomeInvites'
 import { adminRoutes } from './routes/admin'
+import { intelligenceRoutes } from './routes/intelligence'
+import { getIntelRuntime } from './services/intel/runtime'
 import { enrichmentQueue } from './services/enrichmentQueue'
 import { createTrustedHomeSyncScheduler } from './services/federation/trustedHomeSyncScheduler'
 import { createTombstonePruner } from './services/federation/tombstonePruner'
@@ -257,6 +259,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
   } as Parameters<typeof acceptInviteRoutes>[1] & { prefix: string })
 
   // Admin routes (admin-only, read-only diagnostics)
+  app.register(intelligenceRoutes, { prefix: '/api/v1', db } as Parameters<typeof intelligenceRoutes>[1] & { prefix: string })
   app.register(adminRoutes, {
     prefix: '/api/v1',
     db,
@@ -312,6 +315,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
 
   app.addHook('onReady', async () => {
     ensureSearchIndex(db)
+    getIntelRuntime(db).reconfigure() // inert unless an administrator enabled intelligence
     remoteRevocationWorker.start()
     enrichmentQueue.start(db)
     trustedHomeSyncScheduler.start()
@@ -322,6 +326,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
   })
 
   app.addHook('onClose', async () => {
+    getIntelRuntime(db).stop()
     enrichmentQueue.stop()
     await trustedHomeSyncScheduler.stop()
     await tombstonePruner.stop()

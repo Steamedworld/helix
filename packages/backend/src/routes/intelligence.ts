@@ -1,0 +1,63 @@
+import type { FastifyInstance } from 'fastify'
+import { sql } from 'drizzle-orm'
+import type { DrizzleDB } from '../db/client'
+import { ok, err } from '../lib/response'
+import { makeRequireAdmin } from '../middleware/auth'
+import { getIntelRuntime } from '../services/intel/runtime'
+import { readSettings, validateSettings, writeSettings, SettingsError } from '../services/intel/settings'
+import { MODEL_PROFILES } from '../services/intel/providers/modelProfiles'
+
+/**
+ * Helix Control → Intelligence (administrators only). Diagnostics are aggregate counts and
+ * provider health: never a query, a title, a member's history or a taste profile.
+ * There is deliberately no endpoint that downloads or installs a model.
+ */
+export async function intelligenceRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) {
+  const { db } = opts
+  const requireAdmin = makeRequireAdmin(db)
+
+  app.get('/admin/intelligence/status', { preHandler: requireAdmin }, async () => {
+    const rt = getIntelRuntime(db)
+    const audit = db.get<{ n: number; bytes: number | null; last: string | null }>(sql`SELECT count(*) AS n, sum(bytes_sent) AS bytes, max(at) AS last FROM intel_disclosure_audit`)
+    return ok({
+      ...rt.status(),
+      profiles: Object.values(MODEL_PROFILES).map((p) => ({ id: p.id, label: p.label, dims: p.dims, multilingual: p.multilingual, upstream: p.upstream, expectedLicense: p.expectedLicense })),
+      lanDisclosure: { requests: audit?.n ?? 0, bytesSent: audit?.bytes ?? 0, lastAt: audit?.last ?? null },
+    })
+  })
+
+  app.get('/admin/intelligence/settings', { preHandler: requireAdmin }, async () => ok(readSettings(db)))
+
+  app.put<{ Body: unknown }>('/admin/intelligence/settings', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const s = validateSettings(req.body)
+      writeSettings(db, s)
+      getIntelRuntime(db).reconfigure()
+      return ok(s)
+    } catch (e) {
+      if (e instanceof SettingsError) { reply.status(400); return err(e.message) }
+      throw e
+    }
+  })
+
+  // Re-check every document against the catalog and resume embedding. Idempotent.
+  app.post('/admin/intelligence/reindex', { preHandler: requireAdmin }, async (_req, reply) => {
+    const rt = getIntelRuntime(db)
+    if (!rt.enabled) { reply.status(409); return err('Intelligence is not enabled or has no provider configured') }
+    rt.reconfigure()
+    return ok({ started: true })
+  })
+
+  // Provider health probe: embeds a fixed neutral phrase, so no catalog or member data is sent.
+  app.post('/admin/intelligence/provider/test', { preHandler: requireAdmin }, async (_req, reply) => {
+    const rt = getIntelRuntime(db)
+    if (!rt.provider) { reply.status(409); return err('No provider configured') }
+    const started = Date.now()
+    try {
+      const v = await rt.provider.embedQuery('health check')
+      return ok({ ok: true, dims: v.length, latencyMs: Date.now() - started })
+    } catch (e) {
+      return ok({ ok: false, error: e instanceof Error ? e.message : 'failed', latencyMs: Date.now() - started })
+    }
+  })
+}

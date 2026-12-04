@@ -74,9 +74,26 @@ function writeRows(db: DrizzleDB, rows: IndexSource[]): void {
   }
 }
 
+/** ids === null means "everything may have changed" (full rebuild). */
+type ReindexListener = (db: DrizzleDB, ids: string[] | null) => void
+const reindexListeners: ReindexListener[] = []
+
+/** Extension point: derived indexes (e.g. Helix Intelligence) learn which items changed. Listeners must never throw. */
+export function registerReindexListener(fn: ReindexListener): void {
+  if (!reindexListeners.includes(fn)) reindexListeners.push(fn)
+}
+
+function notifyReindexed(db: DrizzleDB, ids: string[] | null): void {
+  for (const fn of reindexListeners) {
+    try { fn(db, ids) } catch (e) { logger.warn({ err: e }, 'Reindex listener failed') }
+  }
+}
+
 /** Re-derive the index rows for the given items (missing items are removed). Never throws. */
 export function reindexMediaItems(db: DrizzleDB, ids: string[]): void {
-  if (ids.length === 0 || !searchIndexAvailable(db)) return
+  if (ids.length === 0) return
+  notifyReindexed(db, ids)
+  if (!searchIndexAvailable(db)) return
   try {
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200)
@@ -99,6 +116,7 @@ export function reindexMediaItem(db: DrizzleDB, id: string): void {
 /** Full rebuild. Used at startup when the index is empty or out of step, and by admins. */
 export function rebuildSearchIndex(db: DrizzleDB): number {
   if (!searchIndexAvailable(db)) return 0
+  notifyReindexed(db, null)
   db.run(sql`DELETE FROM media_search`)
   const rows = loadSources(db, null)
   writeRows(db, rows)

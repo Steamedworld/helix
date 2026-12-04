@@ -1,6 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { searchIndexAvailable, toFtsQuery } from './searchIndex'
+import { intelCandidates, type SearchMode, type Why } from '../intel/search'
+import { makeScope } from '../intel/scope'
 
 /**
  * Library search and filtered browse.
@@ -31,6 +33,10 @@ export interface LibraryFilters {
 export interface SearchRequest extends LibraryFilters {
   query?: string
   sort?: SortKey
+  /** `lexical` (default) is the shipped search. `strong`, `hybrid` and `semantic` are the Helix Intelligence modes. */
+  mode?: SearchMode
+  /** Collect per-result match explanations (why each item matched). */
+  explain?: boolean
   limit: number
   offset: number
   /** null = all libraries (admin). Empty array = none. */
@@ -109,9 +115,13 @@ export function fuseRankings(lists: SearchHit[][]): SearchHit[] {
 }
 
 function filterClauses(req: LibraryFilters & { userId: string }): SQL[] {
-  const c: SQL[] = []
   const kinds = req.kinds?.length ? req.kinds : ['movie', 'show', 'other']
-  c.push(sql`mi.kind IN (${inList(kinds)})`)
+  return [sql`mi.kind IN (${inList(kinds)})`, ...nonKindClauses(req)]
+}
+
+/** Every filter except kind. Intelligence retrieval applies these before its candidate cap; kind is applied after episodes lift to shows. */
+function nonKindClauses(req: LibraryFilters & { userId: string }): SQL[] {
+  const c: SQL[] = []
   if (req.libraryIds?.length) c.push(sql`mi.library_id IN (${inList(req.libraryIds)})`)
   if (req.yearFrom !== undefined) c.push(sql`mi.year >= ${req.yearFrom}`)
   if (req.yearTo !== undefined) c.push(sql`mi.year <= ${req.yearTo}`)
@@ -135,7 +145,7 @@ function orderClause(sort: SortKey): SQL {
   }
 }
 
-export interface SearchResult { ids: string[]; total: number; providers: string[] }
+export interface SearchResult { ids: string[]; total: number; providers: string[]; why?: Record<string, Why>; degraded?: string | null }
 
 /**
  * Search (when `query` is given) or browse (no query). Always permission-scoped.
@@ -157,22 +167,37 @@ export async function searchLibrary(db: DrizzleDB, req: SearchRequest): Promise<
   }
 
   const candidateLimit = 500
-  const lists: SearchHit[][] = [lexicalSearch(db, q, req.viewableLibraryIds, candidateLimit)]
-  const used = ['lexical']
-  for (const p of providers) {
-    try {
-      lists.push(await p.search(db, q, { viewableLibraryIds: req.viewableLibraryIds, limit: candidateLimit }))
-      used.push(p.id)
-    } catch {
-      // a failing optional provider never breaks search
+  const mode: SearchMode = req.mode ?? 'lexical'
+  let lists: SearchHit[][]
+  let used: string[]
+  let hitWhy: Map<string, Why> | undefined
+  let degraded: string | null = null
+  if (mode === 'lexical') {
+    lists = [lexicalSearch(db, q, req.viewableLibraryIds, candidateLimit)]
+    used = ['lexical']
+    for (const p of providers) {
+      try {
+        lists.push(await p.search(db, q, { viewableLibraryIds: req.viewableLibraryIds, limit: candidateLimit }))
+        used.push(p.id)
+      } catch {
+        // a failing optional provider never breaks search
+      }
     }
+  } else {
+    // Helix Intelligence: scope and filters are applied while selecting candidates, before any cap.
+    const r = await intelCandidates(db, q, mode, { scope: makeScope(req.viewableLibraryIds), filters: nonKindClauses(req), limit: candidateLimit })
+    lists = [r.ranked]
+    used = r.used
+    hitWhy = r.why
+    degraded = r.degraded
   }
   const ranked = lists.length === 1 ? lists[0] : fuseRankings(lists)
-  if (ranked.length === 0) return { ids: [], total: 0, providers: used }
+  if (ranked.length === 0) return { ids: [], total: 0, providers: used, degraded }
 
   // Episodes match their show: lift an episode hit to its show unless episodes were asked for.
   const wantEpisodes = req.kinds?.includes('episode')
   let candidateIds = ranked.map((h) => h.mediaItemId)
+  const candidateToShow = new Map<string, string>()
   if (!wantEpisodes) {
     const lifts = db.all<{ id: string; show_id: string | null }>(sql`
       SELECT e.id, s.parent_id AS show_id FROM media_items e
@@ -180,6 +205,7 @@ export async function searchLibrary(db: DrizzleDB, req: SearchRequest): Promise<
       WHERE e.kind = 'episode' AND e.id IN (${inList(candidateIds)})
     `)
     const toShow = new Map(lifts.map((l) => [l.id, l.show_id]))
+    for (const [id, show] of toShow) if (show) candidateToShow.set(id, show)
     const seen = new Set<string>()
     candidateIds = candidateIds
       .map((id) => toShow.get(id) ?? id)
@@ -198,7 +224,28 @@ export async function searchLibrary(db: DrizzleDB, req: SearchRequest): Promise<
     `)
     ordered = sortedRows.map((r) => r.id)
   }
-  return { ids: ordered.slice(req.offset, req.offset + req.limit), total: ordered.length, providers: used }
+  const pageIds = ordered.slice(req.offset, req.offset + req.limit)
+  let why: Record<string, Why> | undefined
+  if (req.explain && hitWhy) {
+    why = {}
+    const lift = new Map<string, string>()
+    for (const h of ranked) {
+      // an episode hit explains its show; merge when several hits lift to one title
+      const target = (candidateToShow.get(h.mediaItemId) ?? h.mediaItemId)
+      const w = hitWhy.get(h.mediaItemId)
+      if (!w || !pageIds.includes(target)) continue
+      const cur = why[target]
+      if (!cur) why[target] = { ...w, by: [...w.by] }
+      else {
+        for (const b of w.by) if (!cur.by.includes(b)) cur.by.push(b)
+        if (w.terms) cur.terms = [...new Set([...(cur.terms ?? []), ...w.terms])].sort()
+        if (w.fields) cur.fields = [...new Set([...(cur.fields ?? []), ...w.fields])].sort()
+        if (w.similarity !== undefined) cur.similarity = w.similarity
+      }
+      lift.set(target, target)
+    }
+  }
+  return { ids: pageIds, total: ordered.length, providers: used, ...(why ? { why } : {}), ...(mode !== 'lexical' ? { degraded } : {}) }
 }
 
 /** Genres present in the viewer's permitted libraries, with item counts. */
