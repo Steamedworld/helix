@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path'
 
 const api = vi.hoisted(() => ({
   getHomeFeed: vi.fn(), getHistory: vi.fn(), getWatchlist: vi.fn(), setWatchlist: vi.fn(),
-  getCredits: vi.fn(), listCollections: vi.fn(), getCollection: vi.fn(), listGenres: vi.fn(), searchLibrary: vi.fn(),
+  getCredits: vi.fn(), listCollections: vi.fn(), getCollection: vi.fn(), listGenres: vi.fn(), searchLibrary: vi.fn(), getDiscoveryCapabilities: vi.fn(), getSimilarTitles: vi.fn(),
   getShow: vi.fn(), getSeasonEpisodes: vi.fn(), getEpisode: vi.fn(), getMediaItem: vi.fn(),
 }))
 vi.mock('../api/personal', () => ({ getHomeFeed: api.getHomeFeed, getHistory: api.getHistory, getWatchlist: api.getWatchlist, setWatchlist: api.setWatchlist }))
-vi.mock('../api/library', () => ({ getCredits: api.getCredits, listCollections: api.listCollections, getCollection: api.getCollection, listGenres: api.listGenres, searchLibrary: api.searchLibrary }))
+vi.mock('../api/library', () => ({ getCredits: api.getCredits, listCollections: api.listCollections, getCollection: api.getCollection, listGenres: api.listGenres, searchLibrary: api.searchLibrary, getDiscoveryCapabilities: api.getDiscoveryCapabilities, getSimilarTitles: api.getSimilarTitles }))
 vi.mock('../api/tv', () => ({ getShow: api.getShow, getSeasonEpisodes: api.getSeasonEpisodes, getEpisode: api.getEpisode }))
 vi.mock('../api/media', () => ({ getMediaItem: api.getMediaItem }))
 
@@ -27,6 +27,7 @@ beforeEach(() => {
   api.getHistory.mockResolvedValue({ ok: true, data: { items: [], total: 0 } })
   api.listGenres.mockResolvedValue({ ok: true, data: [{ genre: 'Drama', count: 1 }] })
   api.searchLibrary.mockResolvedValue({ ok: true, data: { items: [], total: 0, providers: [] } })
+  api.getDiscoveryCapabilities.mockResolvedValue({ ok: true, data: { mode: 'lexical', semantic: false, similar: true } })
   api.getCredits.mockResolvedValue({ ok: true, data: { genres: ['Drama'], people: [] } })
 })
 

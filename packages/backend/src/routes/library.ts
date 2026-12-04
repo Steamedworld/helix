@@ -19,6 +19,7 @@ import { editMetadata, getGenres, getPeople, parseLockedFields, MetadataEditErro
 import { rebuildSearchIndex } from '../services/library/searchIndex'
 import { SEARCH_MODES, type SearchMode } from '../services/intel/search'
 import { similarTitles } from '../services/intel/similar'
+import { getIntelRuntime } from '../services/intel/runtime'
 import { makeScope } from '../services/intel/scope'
 
 /**
@@ -119,6 +120,13 @@ export async function libraryExperienceRoutes(
       items = cards.map((c) => (byCard[c.id] ? { ...c, why: byCard[c.id] } : c))
     }
     return ok({ items, total: result.total, providers: result.providers, ...(result.degraded !== undefined ? { degraded: result.degraded } : {}) })
+  })
+
+  // GET /discover/capabilities — what discovery the member's search may use right now (no admin or provider detail)
+  app.get('/discover/capabilities', { preHandler: requireAuth }, async () => {
+    const rt = getIntelRuntime(db)
+    const semantic = rt.semanticAvailable
+    return ok({ mode: !rt.settings.enabled ? 'lexical' : semantic ? 'hybrid' : 'strong', semantic, similar: true })
   })
 
   // GET /discover/similar/:id — titles like this one, inside the viewer's libraries only

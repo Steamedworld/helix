@@ -1,13 +1,13 @@
 import { getHomeFeed, getHistory, getWatchlist, setWatchlist } from '../../api/personal'
 import { getWatchState } from '../../api/watchstate'
-import { getCredits, listCollections, getCollection, listGenres, searchLibrary } from '../../api/library'
+import { getCredits, listCollections, getCollection, listGenres, searchLibrary, getDiscoveryCapabilities, getSimilarTitles } from '../../api/library'
 import type { ItemCard, SearchParams } from '../../api/library'
 import { getShow, getSeasonEpisodes, getEpisode } from '../../api/tv'
 import { getMediaItem } from '../../api/media'
 import type { AuthUser } from '../../api/auth'
 import type {
   ActivityEntry, Collection, CinemaSource, CinemaTitle, Device, Episode, Home, HomeState, Lane, Lease,
-  LibraryQuery, Member, Progress,
+  LibraryQuery, Member, Progress, DiscoveryState, TitleWhy,
 } from './types'
 
 /**
@@ -72,7 +72,11 @@ export function createHelixSource(user: AuthUser): CinemaSource {
   let genres: string[] = []
   let libraryIds: string[] = []
   const queryResults = new Map<string, string[]>()
+  const queryWhy = new Map<string, Map<string, TitleWhy>>()
   const queryInFlight = new Set<string>()
+  const similarResults = new Map<string, { ids: string[]; method: 'meaning' | 'metadata' | null }>()
+  const similarInFlight = new Set<string>()
+  let discoveryState: DiscoveryState = { mode: 'lexical', semantic: false }
   let collectionsLoaded = false
   let state: HomeState = 'loading'
   let reason: string | undefined
@@ -155,6 +159,11 @@ export function createHelixSource(user: AuthUser): CinemaSource {
   async function load() {
     const gen = ++generation
     state = 'loading'; reason = undefined; bump()
+    const caps = await getDiscoveryCapabilities()
+    if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic)) {
+      discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic }
+      queryResults.clear(); queryWhy.clear()
+    }
     const home = await getHomeFeed()
     if (gen !== generation) return
     if (!home.ok) return fail(`Helix could not load your library. ${home.error ?? 'The Home did not answer.'}`)
@@ -199,6 +208,8 @@ export function createHelixSource(user: AuthUser): CinemaSource {
   const toParams = (q: LibraryQuery): SearchParams => ({
     q: q.q || undefined, kind: q.kind && q.kind !== 'all' ? [q.kind === 'film' ? 'movie' : 'show'] : ['movie', 'show'],
     genre: q.genre ? [q.genre] : undefined, sort: q.q ? 'relevance' : q.sort === 'year' ? 'year' : q.sort === 'recent' ? 'added' : 'title', limit: PAGE,
+    // Classic search is unchanged unless an administrator enabled intelligence; then text queries are explained.
+    ...(q.q && discoveryState.mode !== 'lexical' ? { mode: discoveryState.mode, explain: true } : {}),
   })
 
   const source: CinemaSource = {
@@ -251,7 +262,23 @@ export function createHelixSource(user: AuthUser): CinemaSource {
       void searchLibrary(toParams(q)).then((r) => {
         queryInFlight.delete(key)
         if (!r.ok) return
-        queryResults.set(key, r.data.items.map(remember)); bump()
+        queryResults.set(key, r.data.items.map(remember))
+        const why = new Map<string, TitleWhy>()
+        for (const c of r.data.items) if (c.why?.by) why.set(c.id, { by: c.why.by, terms: c.why.terms ?? [] })
+        queryWhy.set(key, why)
+        bump()
+      })
+    },
+    discovery: () => discoveryState,
+    matchWhy: (q, id) => queryWhy.get(queryKey(q))?.get(id),
+    similar: (id) => similarResults.get(id),
+    ensureSimilar(id) {
+      if (similarResults.has(id) || similarInFlight.has(id)) return
+      similarInFlight.add(id)
+      void getSimilarTitles(id).then((r) => {
+        similarInFlight.delete(id)
+        if (!r.ok) return
+        similarResults.set(id, { ids: r.data.items.map(remember), method: r.data.method }); bump()
       })
     },
     ensureCollections() {

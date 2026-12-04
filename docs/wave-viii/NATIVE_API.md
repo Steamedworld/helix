@@ -10,6 +10,8 @@ All additions are backward compatible. Existing clients are unaffected: a reques
 
 * `GET /api/v1/discover/similar/:id` titles like this one, restricted to the caller's libraries. A title the caller cannot see answers 404, exactly like a missing one.
 
+* `GET /api/v1/discover/capabilities` which search mode the caller should use now: `lexical` (intelligence off, the default), `strong`, or `hybrid`; plus whether semantic matching is currently available. Contains no provider or administrator detail.
+
 ## Added (administrator)
 
 * `GET /api/v1/admin/intelligence/status` aggregate counts, provider health, queue state. Never contains queries, titles, histories or taste data.

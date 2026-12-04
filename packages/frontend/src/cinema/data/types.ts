@@ -139,6 +139,18 @@ export interface LibraryQuery {
   q?: string
 }
 
+/** Why a title matched a search. `meaning` is an inference by a model, `text` is your words in the catalogue. */
+export interface TitleWhy {
+  by: Array<'text' | 'meaning'>
+  terms: string[]
+}
+
+export interface DiscoveryState {
+  /** How search runs for this member right now. `lexical` is the unchanged classic search. */
+  mode: 'lexical' | 'strong' | 'hybrid'
+  semantic: boolean
+}
+
 export type HomeState = 'normal' | 'loading' | 'degraded' | 'unreachable' | 'empty'
 
 export interface ActivityEntry {
@@ -178,6 +190,13 @@ export interface CinemaSource {
   ensureTitle?(id: string): Promise<void>
   /** Real adapter only: run a server-side library query; results arrive through subscribe(). */
   ensureLibrary?(query: LibraryQuery): void
+  /** Real adapter only: how search runs now, and whether match explanations are available. */
+  discovery?(): DiscoveryState
+  /** Real adapter only: why a title matched this query (absent in classic search). */
+  matchWhy?(query: LibraryQuery, titleId: string): TitleWhy | undefined
+  /** Real adapter only: titles like this one, within this member's libraries; ensureSimilar fetches them. */
+  similar?(titleId: string): { ids: string[]; method: 'meaning' | 'metadata' | null } | undefined
+  ensureSimilar?(titleId: string): void
   /** Real adapter only: load all collections' items. */
   ensureCollections?(): void
   /** Real adapter only: re-read this title's saved place after playback so every surface agrees. */

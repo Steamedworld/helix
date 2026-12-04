@@ -99,11 +99,15 @@ export function Search() {
           <div className="muted" style={{ fontSize: 13, marginTop: 22, lineHeight: 1.5, maxWidth: 460 }}>Search covers this Home and every library a Trusted Home shares with you. Titles you can browse but not play are marked.</div></div>}
         {none && <div style={{ marginTop: 44 }}><div style={{ font: '300 26px var(--font)', letterSpacing: '-.02em' }}>Nothing matches “{q}”</div><div className="muted" style={{ fontSize: 14, marginTop: 8 }}>Check the spelling, or try a director, a year or a genre.</div></div>}
         <div role="status" aria-live="polite" className="sr-only">{needle ? `${titles.length} titles` : ''}</div>
+        {!!needle && s.discovery?.().mode === 'strong' && <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Matching by your words. Matching by meaning is not available right now.</div>}
         {titles.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>TITLES · {titles.length}</div>
           {titles.map((t) => { const w = whereOf(t, homes); return (
             <button key={t.id} onClick={() => nav(`/title/${t.id}`)} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 8, width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left', borderRadius: 2 }}>
               <div style={{ flex: 'none', width: 96, aspectRatio: '16/9', background: `${tint(t.hue)} url('${t.art.thumb}') center/cover`, borderRadius: 2 }} />
-              <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{[t.year || '', t.genre, t.director].filter(Boolean).join(' · ')}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{[t.year || '', t.genre, t.director].filter(Boolean).join(' · ')}</div>
+                {(() => { const why = s.matchWhy?.({ q: needle }, t.id); if (!why) return null
+                  return <div className="muted" style={{ fontSize: 11, marginTop: 3, letterSpacing: '.04em' }} title={why.by.includes('meaning') ? 'Matched by what the description is about: an inference, not a fact in the catalogue.' : 'Matched words in the catalogue.'}>
+                    {why.by.includes('meaning') ? 'MATCHED BY MEANING · INFERRED' : 'MATCHED YOUR WORDS'}{why.by.includes('text') && why.terms.length > 0 ? ` · ${why.terms.slice(0, 4).join(', ')}` : ''}</div> })()}</div>
               <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, whiteSpace: 'nowrap' }}><span className="dot" style={{ background: w.dot }} />{w.label}{w.remote && s.homes().find((h) => h.id === t.sources[0])?.permission === 'view' ? ' · browse only' : ''}</span>
             </button>) })}</>}
         {people.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>PEOPLE</div>

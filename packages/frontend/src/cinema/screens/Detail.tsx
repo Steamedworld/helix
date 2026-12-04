@@ -18,12 +18,16 @@ export function Detail() {
   const [season, setSeason] = useState(0)
   const [loading, setLoading] = useState(!!id && s.kind === 'helix')
   useEffect(() => { if (!id || !s.ensureTitle) return; let on = true; setLoading(true); void s.ensureTitle(id).finally(() => { if (on) setLoading(false) }); return () => { on = false } }, [id, s.ensureTitle]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (id && tab === 'Related') s.ensureSimilar?.(id) }, [id, tab, s]) // eslint-disable-line react-hooks/exhaustive-deps
   useStage(t?.id)
   if (!t && loading) return <div style={{ position: 'absolute', inset: '0 0 0 72px', padding: 28 }}><LoadingGrid label="Opening title…" count={4} /></div>
   if (!t) return <div style={{ position: 'absolute', inset: '0 0 0 72px' }}><EmptyState title="That title isn’t here" text="It may have been removed from its library, or a Trusted Home stopped sharing it." action="Back to Library" onAction={() => nav('/library')} /></div>
   const homes = s.homes(); const w = whereOf(t, homes); const p = s.progress(t.id); const inList = s.watchlist().includes(t.id)
   const tabs = TABS.filter((x) => (x !== 'Episodes' || t.seasons) && true)
-  const related = s.titles().filter((x) => x.id !== t.id && (x.genre === t.genre || x.hue - t.hue < 20 && x.hue - t.hue > -20)).slice(0, 6)
+  // The real adapter answers from the server (only this member's libraries). The classic heuristic remains for the demo adapter.
+  const sim = s.similar?.(t.id)
+  const related = sim ? sim.ids.map((i) => s.title(i)).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 12)
+    : s.titles().filter((x) => x.id !== t.id && (x.genre === t.genre || x.hue - t.hue < 20 && x.hue - t.hue > -20)).slice(0, 6)
   const eps = t.seasons?.[season] ?? []
   const why = w.down ? `${w.label} isn’t responding. This title stays visible, and Play returns when it answers.` : ''
   return (
@@ -73,6 +77,8 @@ export function Detail() {
             <div className="muted" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>Helix only moves between copies of the same cut. A different edition is always your choice.</div></div>}
           {tab === 'Technical' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '14px 32px', maxWidth: 900 }}>
             {[['VIDEO', t.quality], ['AUDIO', t.audio], ['RUNTIME', `${t.runtimeMin} min`], ['CONTAINER', 'Matroska'], ['SOURCE', w.label]].map(([k, v]) => <div key={k}><div className="t-label" style={{ fontSize: 10 }}>{k}</div><div style={{ fontSize: 14, marginTop: 4, fontFamily: k === 'CONTAINER' ? 'var(--mono)' : undefined }}>{v}</div></div>)}</div>}
+          {tab === 'Related' && !!sim && <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>{sim.method === 'meaning' ? 'Similar by meaning · inferred from descriptions' : 'Similar by shared genres and credits · from catalogue facts'}</div>}
+          {tab === 'Related' && !!sim && !related.length && <div className="muted" style={{ fontSize: 13 }}>Nothing similar was found in the libraries you can see.</div>}
           {tab === 'Related' && <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: 3 }}>{related.map((r) => (
             <button key={r.id} onClick={() => nav(`/title/${r.id}`, { replace: true })} style={{ flex: 'none', width: 208, padding: 0, border: 0, background: 'none', textAlign: 'left' }}>
               <div style={{ aspectRatio: '16/9', borderRadius: 2, background: `${tint(r.hue)} url('${r.art.thumb}') center/cover` }} /><div style={{ font: '600 13px var(--font)', marginTop: 8 }}>{r.title}</div><div className="muted" style={{ fontSize: 12 }}>{r.year} · {r.genre}</div></button>))}</div>}
