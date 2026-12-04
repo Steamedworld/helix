@@ -27,86 +27,97 @@ import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
 import kotlinx.coroutines.delay
 
-data class Tier(val key: String, val name: String, val spec: String, val size: String)
-val TIERS = listOf(
-    Tier("original", "Original", "4K HDR · exactly as stored", "≈ 38 GB"),
-    Tier("high", "High", "Up to 1080p · prepared on your Home first", "≈ 5.6 GB"),
-    Tier("balanced", "Balanced", "Up to 720p · prepared on your Home first", "≈ 2.4 GB"),
-    Tier("saver", "Storage saver", "Up to 480p · prepared on your Home first", "≈ 900 MB"),
-)
-
 @Composable fun HRule(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
 
 @Composable
-fun BackKey(modifier: Modifier = Modifier, size: Int = 44) {
+fun BackKey(modifier: Modifier = Modifier, size: Int = 44, onBack: (() -> Unit)? = null) {
     val nav = LocalNav.current
-    Box(modifier.size(size.dp).background(Color(0x99050506), RoundedCornerShape(2.dp)).border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).semantics { contentDescription = "Back" }.clickable(role = Role.Button) { nav.back() }, contentAlignment = Alignment.Center) { Glyph(Icons.Outlined.ChevronLeft, 20.dp) }
+    Box(modifier.size(size.dp).background(Color(0x99050506), RoundedCornerShape(2.dp)).border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).semantics { contentDescription = "Back" }.clickable(role = Role.Button) { onBack?.invoke() ?: nav.back() }, contentAlignment = Alignment.Center) { Glyph(Icons.Outlined.ChevronLeft, 20.dp) }
 }
 
 @Composable
 fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
     val s = LocalSource.current; val nav = LocalNav.current; val top = LocalTopInset.current
-    val t = s.title(r.id) ?: return
+    LaunchedEffect(r.id) { s.ensureTitle(r.id) }
+    val t = s.title(r.id)
+    if (t == null) {
+        Column(Modifier.fillMaxSize().padding(top = top + 8.dp).padding(horizontal = 20.dp)) {
+            BackKey(Modifier.offset(x = (-8).dp))
+            if (s.homeState() == HomeState.Unreachable) Unavailable("Can’t reach your Home", s.unavailableReason() ?: "This title can’t be loaded right now.", Modifier.padding(top = 40.dp), "Try again" to { s.reload() })
+            else Spinner(Modifier.padding(top = 80.dp).align(Alignment.CenterHorizontally))
+        }
+        return
+    }
     val p = s.progress(t.id)
+    val offline = LocalOffline.current?.takeIf { it.supported }
+    val connect = LocalConnect.current
     var sheet by remember(r) { mutableStateOf(r.sheet) }
-    var season by remember { mutableIntStateOf(0) }
-    val dl = nav.dl[t.id]
-    val onPhone = s.leases().any { it.titleId == t.id && it.state == LeaseState.Done }
+    val series = t.kind == TitleKind.Series
+    val allEps = t.seasons.flatten()
+    val curEp = p?.episode?.let { (sn, en) -> allEps.firstOrNull { it.season == sn && it.number == en } }
+    var season by remember(t.id) { mutableIntStateOf(t.seasons.indexOfFirst { l -> l.any { it == curEp } }.coerceAtLeast(0)) }
+    // What plays: a film is its own media item; a series plays the episode it resumes at, else the first playable one.
+    val target: String? = if (!series) t.id else (curEp ?: allEps.firstOrNull { it.playable && !it.watched } ?: allEps.firstOrNull())?.let { it.id ?: t.id }
+    val dl = target?.let { offline?.itemFor(it) }
+    val onPhone = dl?.status == OfflineStatus.Available || s.leases().any { it.titleId == t.id && it.state == LeaseState.Done }
     val inList = t.id in s.watchlist()
     val homes = s.homes()
     val remote = "home" !in t.sources
-    val homeReachable = homes.firstOrNull { it.id in t.sources }?.reachable != false && nav.online
-    val canPlay = homeReachable || onPhone
-    val series = t.kind == TitleKind.Series
+    val homeReachable = s.homeState() != HomeState.Unreachable && homes.firstOrNull { it.id in t.sources }?.reachable != false
+    val canPlay = (homeReachable || onPhone) && target != null
     val heroH = if (wide) 420.dp else 330.dp
-    val dlSvc = LocalCinemaServices.current
-    // Simulated download progress: advances while not paused; labelled as simulated in the card.
-    LaunchedEffect(dl?.paused, dl?.tier) { while (dl != null && !dl.paused && (nav.dl[t.id]?.pct ?: 100) < 100) { val step = dlSvc.downloadStep(); nav.dl[t.id]?.let { nav.dl[t.id] = it.copy(pct = minOf(100, it.pct + step)) } } }
     val split = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+    val playRoute = { id: String? -> PhoneRoute.Player(t.id, play = id?.takeIf { it != t.id }) }
     val head: @Composable ColumnScope.() -> Unit = {
-                CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
+                CosText((if (series) "SERIES" else "FILM") + (t.genre.takeIf { it.isNotBlank() }?.let { " · " + it.uppercase() } ?: ""), CosType.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Cos.Accent))
                 CosText(t.title, CosType.display(if (wide) 52 else 40), Modifier.padding(top = 8.dp, bottom = 10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CosText("${t.year}", CosType.body(13, Cos.Muted))
-                    CosText(if (series) "${t.seasons.sumOf { it.size }} episodes" else runLabel(t.runtimeMin), CosType.body(13, Cos.Muted))
-                    Box(Modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) { CosText(t.quality, CosType.mono.copy(fontSize = 10.sp, color = Cos.Text, fontWeight = FontWeight.Medium)) }
+                    if (t.year > 0) CosText("${t.year}", CosType.body(13, Cos.Muted))
+                    if (series) { if (allEps.isNotEmpty()) CosText("${allEps.size} episodes", CosType.body(13, Cos.Muted)) } else if (t.runtimeMin > 0) CosText(runLabel(t.runtimeMin), CosType.body(13, Cos.Muted))
+                    if (t.quality.isNotBlank()) Box(Modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) { CosText(t.quality, CosType.mono.copy(fontSize = 10.sp, color = Cos.Text, fontWeight = FontWeight.Medium)) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(6.dp).background(if (remote) Cos.Remote else Cos.Ok, CircleShape)); CosText(if (remote) homes.firstOrNull { it.id in t.sources }?.name ?: "Remote" else "This Home", CosType.body(13, Cos.Muted))
+                        Box(Modifier.size(6.dp).background(if (remote) Cos.Remote else Cos.Ok, CircleShape)); CosText(if (remote) homes.firstOrNull { it.id in t.sources }?.name ?: "Another Home" else "This Home", CosType.body(13, Cos.Muted))
                     }
                 }
                 if (p != null && p.fraction > 0f && p.state != ThreadState.Watched) Thread(p.fraction, p.state, Modifier.padding(top = 16.dp), secondFraction = p.secondFraction, minutesLeft = p.minutesLeft,
-                    words = p.episode?.let { "S${it.first} E${it.second} · ${p.minutesLeft} min left" } ?: if (p.state == ThreadState.Saved) null else null)
-                val label = when { !canPlay -> "Can’t reach this Home"; p != null && p.fraction in .001f..0.999f -> "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left"; else -> "Play" }
-                Key(label, { nav.push(PhoneRoute.Player(t.id)) }, Modifier.fillMaxWidth().padding(top = 16.dp), KeyVariant.Primary, 54.dp, enabled = canPlay, icon = { Glyph(Icons.Filled.PlayArrow, 20.dp, Cos.OnAccent) }, textSize = 16)
+                    words = p.episode?.let { "S${it.first} E${it.second} · ${p.minutesLeft} min left" })
+                val label = when { !canPlay -> if (target == null) "Nothing to play yet" else "Can’t reach this Home"; p != null && p.fraction in .001f..0.999f -> "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left"; else -> "Play" }
+                Key(label, { nav.push(playRoute(target)) }, Modifier.fillMaxWidth().padding(top = 16.dp), KeyVariant.Primary, 54.dp, enabled = canPlay, icon = { Glyph(Icons.Filled.PlayArrow, 20.dp, Cos.OnAccent) }, textSize = 16)
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionKey(if (inList) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, "Watchlist", Modifier.weight(1f), on = inList) { s.toggleWatchlist(t.id) }
-                    ActionKey(if (onPhone || (dl?.pct ?: 0) >= 100) Icons.Outlined.CheckBox else Icons.Outlined.FileDownload, if (onPhone || (dl?.pct ?: 0) >= 100) "On this phone" else "Download", Modifier.weight(1f), on = onPhone) { if (dl == null && !onPhone) sheet = "quality" }
-                    ActionKey(Icons.Outlined.Cast, "Play on TV", Modifier.weight(1f)) { sheet = "connect" }
+                    if (offline != null && target != null && !remote) ActionKey(if (onPhone) Icons.Outlined.CheckBox else Icons.Outlined.FileDownload, if (onPhone) "On this device" else if (series) "Download episode" else "Download", Modifier.weight(1f), on = onPhone) { if (dl == null && homeReachable) sheet = "quality" }
+                    if (connect != null && target != null) ActionKey(Icons.Outlined.Cast, "Play on TV", Modifier.weight(1f)) { sheet = "connect" }
                 }
-                if (dl != null && !onPhone) DownloadCard(t, dl, nav)
-                if (!canPlay) CosText("Your Home can’t be reached. Downloaded titles still play.", CosType.body(13, Cos.Attn), Modifier.padding(top = 12.dp))
+                if (dl != null && dl.status != OfflineStatus.Available && offline != null) DownloadCard(dl, offline)
+                if (!canPlay && target != null) CosText(s.unavailableReason() ?: "Your Home can’t be reached. Downloaded titles still play.", CosType.body(13, Cos.Attn), Modifier.padding(top = 12.dp))
+                if (remote && offline != null) CosText("Titles from another Home can’t be downloaded.", CosType.body(12, Cos.Muted), Modifier.padding(top = 10.dp))
     }
     val body: @Composable ColumnScope.() -> Unit = {
-                CosText(t.synopsis, CosType.body(15), Modifier.padding(top = 18.dp))
-                CosText("${t.director} · ${t.country}".let { if (t.director.startsWith("Created") || t.director.startsWith("Directed")) it else (if (series) "Created by " else "Directed by ") + it }, CosType.body(13, Cos.Muted), Modifier.padding(top = 8.dp))
-                if (series) {
+                if (t.synopsis.isNotBlank()) CosText(t.synopsis, CosType.body(15), Modifier.padding(top = 18.dp))
+                listOf(t.director, t.country).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }?.let { line ->
+                    CosText(if (line.startsWith("Created") || line.startsWith("Directed")) line else (if (series) "Created by " else "Directed by ") + line, CosType.body(13, Cos.Muted), Modifier.padding(top = 8.dp))
+                }
+                if (series && t.seasons.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.weight(1f)) { Label("Episodes") }
-                        t.seasons.indices.forEach { i ->
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { t.seasons.forEachIndexed { i, l ->
                             val on = i == season
-                            Box(Modifier.height(32.dp).background(if (on) Cos.Accent else Color.Transparent, RoundedCornerShape(2.dp)).border(1.dp, if (on) Cos.Accent else Cos.Line, RoundedCornerShape(2.dp)).clickable { season = i }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { CosText("S${i + 1}", CosType.label.copy(fontSize = 10.sp, color = if (on) Cos.OnAccent else Cos.Muted)) }
-                        }
+                            Box(Modifier.height(32.dp).background(if (on) Cos.Accent else Color.Transparent, RoundedCornerShape(2.dp)).border(1.dp, if (on) Cos.Accent else Cos.Line, RoundedCornerShape(2.dp)).clickable { season = i }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { CosText("S${l.firstOrNull()?.season ?: (i + 1)}", CosType.label.copy(fontSize = 10.sp, color = if (on) Cos.OnAccent else Cos.Muted)) }
+                        } }
                     }
                     t.seasons.getOrNull(season)?.forEach { e ->
-                        val cur = p?.episode == (e.season to e.number); val watched = p?.episode?.let { ep -> e.season < ep.first || (e.season == ep.first && e.number < ep.second) } == true
-                        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = canPlay) { nav.push(PhoneRoute.Player(t.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val cur = p?.episode == (e.season to e.number)
+                        val watched = if (e.id != null) e.watched else p?.episode?.let { ep -> e.season < ep.first || (e.season == ep.first && e.number < ep.second) } == true
+                        val frac = if (e.id != null) (if (e.watched) 1f else e.fraction ?: 0f) else if (watched) 1f else if (cur) (p?.fraction ?: 0f) else 0f
+                        val playable = canPlay && e.playable
+                        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = playable) { nav.push(playRoute(e.id ?: t.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.width(104.dp).aspectRatio(16f / 9f).then(if (cur) Modifier.border(2.dp, Cos.Text, RoundedCornerShape(2.dp)).padding(2.dp) else Modifier).clip(RoundedCornerShape(2.dp)).background(tint(t.hue, .2f))) {
                                 ArtImage(t.art.thumb, Modifier.fillMaxSize(), decodeWidth = 320)
-                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x99000000))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (watched) 1f else if (cur) (p?.fraction ?: 0f) else 0f).background(if (watched) Cos.Muted else Cos.Accent)) }
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x99000000))) { Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(if (watched) Cos.Muted else Cos.Accent)) }
                             }
                             Column(Modifier.weight(1f)) {
-                                CosText("%02d · %s".format(e.number, e.title), CosType.body(14, Cos.Text, FontWeight.SemiBold), maxLines = 1)
-                                CosText(if (watched) "Watched" else if (cur) "${p?.minutesLeft} min left" else "${e.runtimeMin} min", CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 3.dp))
+                                CosText("%02d · %s".format(e.number, e.title), CosType.body(14, if (e.playable) Cos.Text else Cos.Muted, FontWeight.SemiBold), maxLines = 1)
+                                CosText(when { !e.playable -> "Not available"; watched -> "Watched"; cur -> "${p?.minutesLeft} min left"; e.runtimeMin > 0 -> "${e.runtimeMin} min"; else -> "" }, CosType.body(11, Cos.Muted, FontWeight.Medium), Modifier.padding(top = 3.dp))
                             }
                         }
                         HRule()
@@ -117,7 +128,7 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
                 t.sources.forEach { sid -> val h = homes.firstOrNull { it.id == sid }; eds.take(if (t.sources.size > 1) 1 else 2).forEach { ed ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.size(6.dp).background(if (sid == "home") Cos.Ok else Cos.Remote, CircleShape))
-                        Row(Modifier.weight(1f)) { CosText(h?.name ?: "This Home", CosType.body(14, Cos.Text, FontWeight.SemiBold)); CosText(" · ${ed.name}", CosType.body(14)) }
+                        Row(Modifier.weight(1f)) { CosText(h?.name ?: if (sid == "home") "This Home" else "Another Home", CosType.body(14, Cos.Text, FontWeight.SemiBold)); CosText(" · ${ed.name}", CosType.body(14)) }
                         CosText(ed.spec.substringBefore(" ·"), CosType.body(11, Cos.Muted, FontWeight.Medium))
                     }; HRule()
                 } }
@@ -148,8 +159,15 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
             }
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 36.dp).offset(y = (-64).dp).widthIn(max = 720.dp)) { head(); body() }
         }
-        if (sheet == "connect") ConnectSheet(t, onClose = { sheet = null }) { nav.push(PhoneRoute.Remote(t.id)); sheet = null }
-        if (sheet == "quality") QualitySheet(t, onClose = { sheet = null }) { tier -> nav.dl[t.id] = DlSim(tier.key, 3, size = tier.size); sheet = null }
+        if (sheet == "connect" && connect != null && target != null) ConnectSheet(t, connect, onClose = { sheet = null }) { rid ->
+            val runtimeSec = (if (series) (curEp?.runtimeMin ?: t.runtimeMin) else t.runtimeMin) * 60.0
+            connect.send(rid, target, (p?.takeIf { it.state != ThreadState.Watched }?.fraction ?: 0f) * runtimeSec)
+            sheet = null; nav.push(PhoneRoute.Remote(t.id, play = target.takeIf { it != t.id }))
+        }
+        if (sheet == "quality" && offline != null && target != null) QualitySheet(t, target, offline, onClose = { sheet = null }) { tier ->
+            val ep = if (series) allEps.firstOrNull { (it.id ?: t.id) == target }?.let { " · S${it.season} E${it.number}" } ?: "" else ""
+            offline.download(target, t.title + ep, tier.id); sheet = null
+        }
     }
 }
 
@@ -160,18 +178,21 @@ private fun ActionKey(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     }
 
 @Composable
-private fun DownloadCard(t: CinemaTitle, d: DlSim, nav: PhoneNav) {
-    val done = d.pct >= 100
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Cos.Panel, RoundedCornerShape(3.dp)).border(1.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(14.dp)) {
+private fun DownloadCard(d: OfflineItem, offline: CinemaOffline) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Cos.Panel, RoundedCornerShape(3.dp)).border(1.dp, if (d.attention) Cos.AttnLine else Cos.Line, RoundedCornerShape(3.dp)).padding(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            CosText(if (done) "On this phone" else if (d.paused) "Paused" else "Downloading", CosType.body(14, Cos.Text, FontWeight.SemiBold), Modifier.weight(1f))
-            CosText("${d.pct}% · ${TIERS.first { it.key == d.tier }.name} · ${d.size}", CosType.body(11, Cos.Muted, FontWeight.Medium))
+            CosText(when (d.status) { OfflineStatus.Paused -> "Paused"; OfflineStatus.Failed -> "Download failed"; OfflineStatus.Preparing -> "Preparing on your Home"; OfflineStatus.Waiting -> "Waiting"; OfflineStatus.Expired -> "Permission ended"; else -> "Downloading" }, CosType.body(14, Cos.Text, FontWeight.SemiBold), Modifier.weight(1f))
+            d.fraction?.let { CosText("${(it * 100).toInt()}%", CosType.body(11, Cos.Muted, FontWeight.Medium)) }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(4.dp).background(Color(0x1AFFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(d.pct / 100f).background(Cos.Accent)) }
-        CosText("Simulated transfer for design review. Nothing is being downloaded.", CosType.body(12, Cos.Muted), Modifier.padding(top = 8.dp))
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(4.dp).background(Color(0x1AFFFFFF))) { Box(Modifier.fillMaxHeight().fillMaxWidth(d.fraction ?: 0f).background(if (d.status == OfflineStatus.Failed) Cos.Bad else Cos.Accent)) }
+        CosText(d.caption, CosType.body(11, if (d.attention) Cos.Attn else Cos.Muted, FontWeight.Medium).copy(letterSpacing = .4.sp), Modifier.padding(top = 8.dp))
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!done) Key(if (d.paused) "Resume" else "Pause", { nav.dl[t.id] = d.copy(paused = !d.paused) }, Modifier.weight(1f), height = 44.dp, textSize = 13)
-            Key("Cancel", { nav.dl.remove(t.id) }, Modifier.weight(1f), height = 44.dp, textSize = 13)
+            when (d.status) {
+                OfflineStatus.Paused, OfflineStatus.Failed -> Key(if (d.status == OfflineStatus.Failed) "Try again" else "Resume", { offline.resume(d.key) }, Modifier.weight(1f), height = 44.dp, textSize = 13)
+                OfflineStatus.Downloading, OfflineStatus.Waiting, OfflineStatus.Preparing -> Key("Pause", { offline.pause(d.key) }, Modifier.weight(1f), height = 44.dp, textSize = 13)
+                else -> {}
+            }
+            Key("Cancel", { offline.remove(d.key) }, Modifier.weight(1f), height = 44.dp, textSize = 13)
         }
     }
 }
@@ -188,38 +209,46 @@ fun BottomSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit
 }
 
 @Composable
-private fun QualitySheet(t: CinemaTitle, onClose: () -> Unit, onPick: (Tier) -> Unit) {
-    var sel by remember { mutableStateOf("balanced") }
+private fun QualitySheet(t: CinemaTitle, playId: String, offline: CinemaOffline, onClose: () -> Unit, onPick: (OfflineTier) -> Unit) {
+    val tiers by produceState<List<OfflineTier>?>(null, playId) { value = runCatching { offline.tiers(playId) }.getOrDefault(emptyList()) }
+    var sel by remember { mutableStateOf<String?>(null) }
     BottomSheet(onClose) {
         Label("Download · ${t.title}", Modifier.padding(top = 14.dp)); CosText("Choose a quality", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
-        TIERS.forEach { q ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.RadioButton) { sel = q.key }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(20.dp).border(1.5.dp, if (sel == q.key) Cos.Accent else Cos.Muted, RoundedCornerShape(2.dp)).padding(3.dp)) { if (sel == q.key) Box(Modifier.fillMaxSize().background(Cos.Accent)) }
-                Column(Modifier.weight(1f)) { CosText(q.name, CosType.body(15, Cos.Text, FontWeight.SemiBold)); CosText(q.spec, CosType.body(12, Cos.Muted)) }
-                CosText(q.size, CosType.body(12, Cos.Muted, FontWeight.Medium))
+        val list = tiers
+        when {
+            list == null -> CosText("Asking your Home what it can offer…", CosType.body(14, Cos.Muted), Modifier.padding(vertical = 14.dp))
+            list.isEmpty() -> CosText("Your Home doesn’t offer a download of this title.", CosType.body(14, Cos.Muted), Modifier.padding(vertical = 14.dp))
+            else -> {
+                val chosen = sel ?: list.firstOrNull { it.id == offline.defaultTier && it.available }?.id ?: list.firstOrNull { it.available }?.id
+                list.forEach { q ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = q.available, role = Role.RadioButton) { sel = q.id }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(20.dp).border(1.5.dp, if (chosen == q.id) Cos.Accent else Cos.Muted, RoundedCornerShape(2.dp)).padding(3.dp)) { if (chosen == q.id) Box(Modifier.fillMaxSize().background(Cos.Accent)) }
+                        Column(Modifier.weight(1f)) { CosText(q.name, CosType.body(15, if (q.available) Cos.Text else Cos.Muted, FontWeight.SemiBold)); if (q.spec.isNotBlank()) CosText(q.spec, CosType.body(12, Cos.Muted)) }
+                        CosText(q.size, CosType.body(12, Cos.Muted, FontWeight.Medium))
+                    }
+                    HRule()
+                }
+                CosText("Sizes are estimates until the copy is ready." + if (offline.wifiOnly) " Downloads wait for Wi-Fi." else "", CosType.body(12, Cos.Muted), Modifier.padding(vertical = 12.dp))
+                list.firstOrNull { it.id == chosen }?.let { q -> Key("Download · ${q.name}", { onPick(q) }, Modifier.fillMaxWidth(), KeyVariant.Primary, 54.dp, textSize = 15) }
             }
-            HRule()
         }
-        CosText("Sizes are upper estimates. The exact size is known once the copy is ready. Downloads wait for Wi-Fi.", CosType.body(12, Cos.Muted), Modifier.padding(vertical = 12.dp))
-        val q = TIERS.first { it.key == sel }
-        Key("Download · ${q.name}", { onPick(q) }, Modifier.fillMaxWidth(), KeyVariant.Primary, 54.dp, textSize = 15)
     }
 }
 
 @Composable
-fun ConnectSheet(t: CinemaTitle, onClose: () -> Unit, onPick: () -> Unit) {
-    val s = LocalSource.current
+fun ConnectSheet(t: CinemaTitle, connect: CinemaConnect, onClose: () -> Unit, onPick: (String) -> Unit) {
+    connect.Drive()
     BottomSheet(onClose) {
-        Label("Helix Connect", Modifier.padding(top = 14.dp)); CosText("Play “${t.title}” on", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
+        Label("Helix Connect" + if (connect.simulated) " · SIMULATED" else "", Modifier.padding(top = 14.dp)); CosText("Play “${t.title}” on", CosType.title(24), Modifier.padding(top = 6.dp, bottom = 8.dp))
         Label("Your televisions", Modifier.padding(top = 6.dp, bottom = 2.dp))
-        s.devices().filter { it.receiver != null }.forEach { d ->
-            val ready = d.receiver == "ready"
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = ready, role = Role.Button, onClick = onPick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Glyph(Icons.Outlined.Tv, 22.dp, if (ready) Cos.Text else Cos.Dim)
-                Column(Modifier.weight(1f)) { CosText(d.name, CosType.body(15, if (ready) Cos.Text else Cos.Muted, FontWeight.SemiBold)); CosText(when (d.receiver) { "ready" -> "Ready · this Home"; "off" -> "Receiver switched off"; else -> "Can’t be reached" }, CosType.body(12, if (ready) Cos.Ok else Cos.Muted)) }
+        connect.receivers.forEach { d ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = d.ready, role = Role.Button) { onPick(d.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Glyph(Icons.Outlined.Tv, 22.dp, if (d.ready) Cos.Text else Cos.Dim)
+                Column(Modifier.weight(1f)) { CosText(d.name, CosType.body(15, if (d.ready) Cos.Text else Cos.Muted, FontWeight.SemiBold)); CosText(d.status, CosType.body(12, if (d.ready) Cos.Ok else Cos.Muted)) }
             }
             HRule()
         }
-        CosText("Casting to Google Cast devices is not available yet.", CosType.body(12, Cos.Muted), Modifier.padding(top = 12.dp))
+        connect.status?.let { CosText(it, CosType.body(13, Cos.Muted), Modifier.padding(vertical = 12.dp)) }
+        connect.families.firstOrNull()?.let { f -> CosText("${f.name}: ${f.note}", CosType.body(12, Cos.Muted), Modifier.padding(top = 12.dp)) }
     }
 }

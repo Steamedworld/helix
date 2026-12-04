@@ -32,6 +32,12 @@ class HelixApi(private val http: HelixHttp) {
     suspend fun show(showId: String): ShowDetail = http.get("api/v1/shows/${id(showId)}", ShowDetail.serializer())
     suspend fun episodes(seasonId: String): List<EpisodeInfo> = http.get("api/v1/seasons/${id(seasonId)}/episodes", ListSerializer(EpisodeInfo.serializer()))
     suspend fun item(itemId: String): MediaDetail = http.get("api/v1/media/${id(itemId)}", MediaDetail.serializer())
+    /** Wave VII (Cinema OS): episode → show, credits, genres and collections, as the web client reads them. */
+    suspend fun episode(episodeId: String): EpisodeRef = http.get("api/v1/episodes/${id(episodeId)}", EpisodeRef.serializer())
+    suspend fun credits(itemId: String): Credits = http.get("api/v1/media/${id(itemId)}/credits", Credits.serializer())
+    suspend fun genres(): List<GenreCount> = http.get("api/v1/genres", ListSerializer(GenreCount.serializer()))
+    suspend fun collections(): List<CollectionSummary> = http.get("api/v1/collections", ListSerializer(CollectionSummary.serializer()))
+    suspend fun collection(collectionId: String): CollectionDetail = http.get("api/v1/collections/${id(collectionId)}", CollectionDetail.serializer())
     suspend fun sources(itemId: String): SourcesResult = http.get("api/v1/media/${id(itemId)}/sources", SourcesResult.serializer())
     suspend fun nextEpisode(episodeId: String): EpisodeInfo? = runCatching { http.get("api/v1/episodes/${id(episodeId)}/next", EpisodeInfo.serializer()) }.getOrNull()
 

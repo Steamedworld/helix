@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.Modifier
 import app.helix.cinema.demo.DemoSource
 import app.helix.cinema.tv.TvApp
@@ -18,7 +19,8 @@ class CinemaTvActivity : ComponentActivity() {
         setContent {
             val source = remember { DemoSource(applicationContext) }
             val nav = remember { TvNav() }
-            Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalCinemaServices provides app.helix.cinema.demo.DemoServices) { TvApp(source, nav) } }
+            val platform = remember { app.helix.cinema.demo.DemoPlatform(source, lifecycleScope) }
+            Box(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalCinemaServices provides app.helix.cinema.demo.DemoServices) { platform.Provide { TvApp(source, nav) } } }
         }
     }
 }

@@ -22,7 +22,7 @@ import app.helix.cinema.phone.*
  * offline. It is not part of the product UI and is only reachable from the debug demo activities.
  */
 @Composable
-fun PhoneReviewOverlay(nav: PhoneNav, source: CinemaSource) {
+fun PhoneReviewOverlay(nav: PhoneNav, source: CinemaSource, platform: DemoPlatform) {
     var open by remember { mutableStateOf(false) }
     // The player screens carry their own "PLAYBACK SIMULATED" label, so the chip steps aside there instead of covering it.
     if (nav.current is PhoneRoute.Player || nav.current is PhoneRoute.Remote) return
@@ -37,14 +37,17 @@ fun PhoneReviewOverlay(nav: PhoneNav, source: CinemaSource) {
             CosText(source.label, CosType.body(11, Cos.Attn, FontWeight.Medium))
             CosText("Playback, downloads and connections here are simulated. Nothing contacts a Helix server.", CosType.body(11, Cos.Muted), Modifier.padding(top = 4.dp, bottom = 8.dp))
             Label("Journeys", Modifier.padding(bottom = 4.dp))
+            data class J(val label: String, val route: PhoneRoute, val prep: () -> Unit = { platform.downloads(); platform.screening.fail = false })
             (listOf(
-                "Launch" to PhoneRoute.Launch, "Connect, sign in, member" to PhoneRoute.Connect, "Ambient" to PhoneRoute.Ambient, "Explore and search" to PhoneRoute.Explore(), "Library and collections" to PhoneRoute.Library(),
-                "Series detail and episodes" to PhoneRoute.Detail("harbour"), "Quality sheet" to PhoneRoute.Detail("glasshouse", "quality"), "Play on TV sheet" to PhoneRoute.Detail("perihelion", "connect"),
-                "Downloads" to PhoneRoute.Downloads(), "Progress conflict" to PhoneRoute.Downloads(conflict = true), "Downloads: Home unreachable" to PhoneRoute.Downloads(scenario = "unreachable"), "Downloads: waiting" to PhoneRoute.Downloads(scenario = "waiting"), "Downloads: preparing" to PhoneRoute.Downloads(scenario = "preparing"), "Downloads: downloading" to PhoneRoute.Downloads(scenario = "downloading"), "Downloads: paused" to PhoneRoute.Downloads(scenario = "paused"), "Downloads: available" to PhoneRoute.Downloads(scenario = "available"), "Downloads: lease expiring" to PhoneRoute.Downloads(scenario = "expiring"), "Downloads: failed" to PhoneRoute.Downloads(scenario = "failed"), "Screening" to PhoneRoute.Player("nightbus"), "Source interruption" to PhoneRoute.Player("nightbus", fail = true),
-                "Helix Connect remote" to PhoneRoute.Remote("nightbus"), "You" to PhoneRoute.You, "Helix Connect" to PhoneRoute.Devices, "Trusted Homes" to PhoneRoute.TrustedHomes, "Settings" to PhoneRoute.Settings,
-            ) + (if (source.title("tidewater") != null) listOf("Multi-season Inspector" to PhoneRoute.Library("series", "tidewater")) else emptyList())).forEach { (l, r) -> Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { nav.top(r); open = false }.padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) { CosText(l, CosType.body(13, Cos.Text, FontWeight.Medium)) } }
+                J("Launch", PhoneRoute.Launch), J("Connect, sign in, member", PhoneRoute.Connect), J("Ambient", PhoneRoute.Ambient), J("Explore and search", PhoneRoute.Explore()), J("Library and collections", PhoneRoute.Library()),
+                J("Series detail and episodes", PhoneRoute.Detail("harbour")), J("Quality sheet", PhoneRoute.Detail("glasshouse", "quality")), J("Play on TV sheet", PhoneRoute.Detail("perihelion", "connect")),
+                J("Downloads", PhoneRoute.Downloads), J("Progress conflict", PhoneRoute.Downloads) { platform.downloads(conflict = true) },
+            ) + listOf("unreachable" to "Home unreachable", "waiting" to "waiting", "preparing" to "preparing", "downloading" to "downloading", "paused" to "paused", "available" to "available", "expiring" to "lease expiring", "failed" to "failed").map { (k, l) -> J("Downloads: $l", PhoneRoute.Downloads) { platform.downloads(k) } } + listOf(
+                J("Screening", PhoneRoute.Player("nightbus")), J("Source interruption", PhoneRoute.Player("nightbus")) { platform.screening.fail = true },
+                J("Helix Connect remote", PhoneRoute.Remote("nightbus")), J("You", PhoneRoute.You), J("Helix Connect", PhoneRoute.Devices), J("Trusted Homes", PhoneRoute.TrustedHomes), J("Settings", PhoneRoute.Settings),
+            ) + (if (source.title("tidewater") != null) listOf(J("Multi-season Inspector", PhoneRoute.Library("series", "tidewater"))) else emptyList())).forEach { j -> Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { j.prep(); nav.top(j.route); open = false }.padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) { CosText(j.label, CosType.body(13, Cos.Text, FontWeight.Medium)) } }
             Label("Simulate", Modifier.padding(top = 10.dp, bottom = 6.dp))
-            Key(if (nav.online) "Go offline" else "Go online", { nav.online = !nav.online }, Modifier.fillMaxWidth(), height = 44.dp, textSize = 13)
+            Key(if (platform.online) "Go offline" else "Go online", { platform.goOnline(!platform.online) }, Modifier.fillMaxWidth(), height = 44.dp, textSize = 13)
         }
     }
 }

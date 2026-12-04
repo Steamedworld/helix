@@ -41,7 +41,7 @@ private fun EntryPage(content: @Composable ColumnScope.() -> Unit) =
 @Composable fun Modifier.statusBarsPaddingCompat(): Modifier = this.then(Modifier.padding(top = LocalTopInset.current))
 
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, mono: Boolean = false, password: Boolean = false, error: Boolean = false, uri: Boolean = false) {
+internal fun Field(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, mono: Boolean = false, password: Boolean = false, error: Boolean = false, uri: Boolean = false) {
     Box(modifier.fillMaxWidth().height(50.dp).background(Cos.Fill, RoundedCornerShape(2.dp)).border(1.dp, if (error) Cos.Bad else Cos.Line, RoundedCornerShape(2.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
         if (value.isEmpty()) CosText(placeholder, CosType.body(15, Cos.Dim))
         BasicTextField(value, onChange, singleLine = true, textStyle = CosType.body(15, Cos.Text, FontWeight.Medium), cursorBrush = SolidColor(Cos.Accent),

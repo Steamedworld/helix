@@ -20,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Small bitmap loader for artwork: decodes `asset:` or `file:` URIs, down-sampled, behind an LRU cache.
+ * Small bitmap loader for artwork: decodes `asset:`, `file:` or (through [remote]) `http(s):` URIs, down-sampled, behind an LRU cache.
  * (No image library: keeps dependencies minimal and lets screenshot tests preload deterministically.)
  */
 object ArtCache {
@@ -29,9 +29,16 @@ object ArtCache {
     }
     fun peek(uri: String, width: Int): ImageBitmap? = cache.get("$uri@$width")
 
+    /**
+     * Fetches `http(s)` artwork for production hosts (the Home's image URLs). Null in review builds, which only use
+     * bundled assets; remote URIs then draw nothing rather than anything invented.
+     */
+    @Volatile var remote: ((String) -> ByteArray?)? = null
+
     fun load(ctx: Context, uri: String, width: Int): ImageBitmap? {
         cache.get("$uri@$width")?.let { return it }
-        val open = { if (uri.startsWith("asset:")) ctx.assets.open(uri.removePrefix("asset:")) else java.io.File(uri.removePrefix("file:")).inputStream() }
+        val bytes = if (uri.startsWith("http://") || uri.startsWith("https://")) (runCatching { remote?.invoke(uri) }.getOrNull() ?: return null) else null
+        val open = { if (bytes != null) bytes.inputStream() else if (uri.startsWith("asset:")) ctx.assets.open(uri.removePrefix("asset:")) else java.io.File(uri.removePrefix("file:")).inputStream() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching { open().use { BitmapFactory.decodeStream(it, null, bounds) } }
         var sample = 1
@@ -49,7 +56,7 @@ val LocalArtSync = androidx.compose.runtime.staticCompositionLocalOf { false }
 /** Artwork fill. `decodeWidth` bounds memory (px): thumbs 480, posters 520, backdrops 1280. */
 @Composable
 fun ArtImage(uri: String?, modifier: Modifier = Modifier, decodeWidth: Int = 960, alignment: Alignment = Alignment.Center, scale: ContentScale = ContentScale.Crop, alpha: Float = 1f) {
-    if (uri == null) return
+    if (uri.isNullOrBlank()) return
     val ctx = LocalContext.current.applicationContext
     val sync = LocalArtSync.current
     val bmp by produceState<ImageBitmap?>(ArtCache.peek(uri, decodeWidth) ?: if (sync) ArtCache.load(ctx, uri, decodeWidth) else null, uri, decodeWidth) {

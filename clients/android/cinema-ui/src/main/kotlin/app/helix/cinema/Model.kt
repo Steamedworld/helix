@@ -1,16 +1,19 @@
 package app.helix.cinema
 
-// Cinema OS presentation contract. Screens talk ONLY to CinemaSource. The shapes follow the existing Helix
-// API (MediaItem / WatchState / Library) so a production adapter can map /api/v1 responses onto them
-// without touching a screen. The only implementation in this campaign stage is the demonstration adapter
-// in :cinema-demo, which is a debugImplementation dependency of the apps.
+// Cinema OS presentation contract. Screens talk ONLY to CinemaSource (and the platform contracts in Platform.kt).
+// The shapes follow the existing Helix API (MediaItem / WatchState / Library). Production: HelixCinemaSource in
+// :cinema-helix over /api/v1. Design review: the demonstration adapter in :cinema-demo (debug builds only).
 
 enum class TitleKind { Film, Series }
 enum class Framing { Clean, Provisional }
 enum class ThreadState { Saved, OnDevice, Waiting, TwoPlaces, Watched }
 
 data class Art(val backdrop: String, val thumb: String, val poster: String?, val framing: Framing)
-data class Episode(val season: Int, val number: Int, val title: String, val runtimeMin: Int)
+data class Episode(
+    val season: Int, val number: Int, val title: String, val runtimeMin: Int,
+    /** The media item that plays this episode; null in fixtures (the title's own id plays). */
+    val id: String? = null, val watched: Boolean = false, val fraction: Float? = null, val playable: Boolean = true,
+)
 data class Cast(val name: String, val role: String)
 data class Edition(val name: String, val spec: String)
 
@@ -69,4 +72,15 @@ interface CinemaSource {
     fun version(): Int
     fun homeState(): HomeState
     fun setHomeState(s: HomeState)
+
+    /** Why the library is not available, in the Home's or the platform's words; null when it is. */
+    fun unavailableReason(): String? = null
+    /** Ask the Home again (after Unreachable). */
+    fun reload() {}
+    /** Hints from screens: load what this screen needs if it is not loaded yet. Reads stay synchronous. */
+    fun ensureTitle(id: String) {}
+    fun ensureLibrary(q: LibraryQuery) {}
+    fun ensureCollections() {}
+    /** After playback or a handoff: fetch the confirmed place for this title. */
+    fun refreshProgress(id: String) {}
 }

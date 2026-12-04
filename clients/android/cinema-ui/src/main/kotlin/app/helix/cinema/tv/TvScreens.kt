@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val NAV = listOf("Search" to TvRoute.Search, "Home" to TvRoute.Home, "Explore" to TvRoute.Explore, "Library" to TvRoute.Library(), "Collections" to TvRoute.Collections, "Settings" to TvRoute.Settings)
 private fun navKey(r: TvRoute) = when (r) { is TvRoute.Search -> "Search"; is TvRoute.Home -> "Home"; is TvRoute.Explore -> "Explore"; is TvRoute.Library -> "Library"; is TvRoute.Collections -> "Collections"; is TvRoute.Settings -> "Settings"; else -> "" }
@@ -209,13 +210,14 @@ fun TvRows(kind: String) {
     val lanes = remember(kind, s.version()) {
         when (kind) {
             "home" -> s.lanes()
-            "explore" -> s.library(LibraryQuery()).groupBy { it.genre }.entries.sortedByDescending { it.value.size }.map { Lane("g-" + it.key, it.key, it.value.map { t -> t.id }) }
+            "explore" -> s.library(LibraryQuery()).filter { it.genre.isNotBlank() }.groupBy { it.genre }.entries.sortedByDescending { it.value.size }.map { Lane("g-" + it.key, it.key, it.value.map { t -> t.id }) }
             else -> s.collections().map { Lane("c-" + it.id, it.title, it.titleIds) }
         }
     }
+    LaunchedEffect(kind) { if (kind == "collections") s.ensureCollections() }
     var focus by remember { mutableStateOf(lanes.firstOrNull()?.titleIds?.firstOrNull()) }
+    if (kind == "home" && lanes.none { l -> l.titleIds.any { s.title(it) != null } }) { Box(Modifier.fillMaxSize()) { TvTopNav(); TvStatePanel(s, "Nothing to show yet.") }; return }
     val ft = focus?.let { s.title(it) }
-    val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
     Box(Modifier.fillMaxSize()) {
         Stage(ft, Modifier.fillMaxSize(), cardTop = 150.dp, cardWidthFraction = .52f, cardAlign = Alignment.End)
         Scrim()
@@ -298,7 +300,8 @@ fun TvLibrary(filter0: String) {
 fun TvSearch() {
     val s = LocalTvSource.current; val nav = LocalTvNav.current
     val q = nav.query
-    val hits = remember(q, s.version()) { if (q.isBlank()) s.lanes().first { it.id == "recent" }.titleIds.mapNotNull { s.title(it) } else s.library(LibraryQuery(q = q)) }
+    LaunchedEffect(q) { if (q.isNotBlank()) s.ensureLibrary(LibraryQuery(q = q)) }
+    val hits = remember(q, s.version()) { if (q.isBlank()) (s.lanes().firstOrNull { it.id == "recent" } ?: s.lanes().firstOrNull())?.titleIds.orEmpty().mapNotNull { s.title(it) } else s.library(LibraryQuery(q = q)) }
     var focus by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
         Stage(focus?.let { s.title(it) }, Modifier.fillMaxSize(), dim = .55f, cardTop = 150.dp, cardWidthFraction = .4f, cardAlign = Alignment.End)
@@ -333,40 +336,74 @@ fun TvSearch() {
 @Composable
 fun TvDetail(id: String) {
     val s = LocalTvSource.current; val nav = LocalTvNav.current
-    val t = s.title(id) ?: return
+    LaunchedEffect(id) { s.ensureTitle(id) }
+    val t = s.title(id)
+    if (t == null) { TvStatePanel(s, "This title can’t be loaded right now."); return }
     val p = s.progress(id); val series = t.kind == TitleKind.Series
     val inList = id in s.watchlist()
     val remote = "home" !in t.sources
+    val allEps = t.seasons.flatten()
+    val curEp = p?.episode?.let { (sn, en) -> allEps.firstOrNull { it.season == sn && it.number == en } }
+    val target: String? = if (!series) id else (curEp ?: allEps.firstOrNull { it.playable && !it.watched } ?: allEps.firstOrNull())?.let { it.id ?: id }
+    val play = { what: String?, start: Double? -> nav.push(TvRoute.Player(id, play = what?.takeIf { it != id }, startSeconds = start)) }
+    val epSeason = t.seasons.firstOrNull { l -> l.any { it == curEp } } ?: t.seasons.firstOrNull().orEmpty()
     Box(Modifier.fillMaxSize()) {
         Stage(t, Modifier.fillMaxSize(), cardTop = 150.dp, cardWidthFraction = .5f, cardAlign = Alignment.End)
         Scrim(.9f)
-        Column(Modifier.padding(start = 96.dp, top = if (series) 100.dp else 100.dp).width(1100.dp)) {
-            CosText((if (series) "SERIES" else "FILM") + " · " + t.genre.uppercase(), tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
-            CosText(t.title, tvDisplay(if (series) 112 else 128), Modifier.padding(top = 16.dp, bottom = 18.dp))
+        Column(Modifier.padding(start = 96.dp, top = 100.dp).width(1100.dp)) {
+            CosText((if (series) "SERIES" else "FILM") + (t.genre.takeIf { it.isNotBlank() }?.let { " · " + it.uppercase() } ?: ""), tvLabel(22, Cos.Accent).copy(letterSpacing = (0.14f * 22).sp))
+            CosText(t.title, tvDisplay(if (series) 112 else 128), Modifier.padding(top = 16.dp, bottom = 18.dp), maxLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                CosText("${t.year}", tvText(26)); CosText(if (series) "${t.seasons.sumOf { it.size }} episodes" else runLabel(t.runtimeMin), tvText(26))
-                Box(Modifier.border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 10.dp)) { CosText(t.quality, tvText(22, FontWeight.SemiBold)) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Box(Modifier.size(12.dp).background(if (remote) Cos.Remote else Cos.Ok, CircleShape)); CosText(if (remote) s.homes().firstOrNull { it.id in t.sources }?.name ?: "Remote" else "This Home", tvText(26, color = Cos.Muted)) }
+                if (t.year > 0) CosText("${t.year}", tvText(26))
+                if (series) { if (allEps.isNotEmpty()) CosText("${allEps.size} episodes", tvText(26)) } else if (t.runtimeMin > 0) CosText(runLabel(t.runtimeMin), tvText(26))
+                if (t.quality.isNotBlank()) Box(Modifier.border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 10.dp)) { CosText(t.quality, tvText(22, FontWeight.SemiBold)) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Box(Modifier.size(12.dp).background(if (remote) Cos.Remote else Cos.Ok, CircleShape)); CosText(if (remote) s.homes().firstOrNull { it.id in t.sources }?.name ?: "Another Home" else "This Home", tvText(26, color = Cos.Muted)) }
             }
             if (p != null && p.fraction > 0f && p.state != ThreadState.Watched) Row(Modifier.padding(top = 28.dp).widthIn(max = 760.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 Thread(p.fraction, p.state, Modifier.weight(1f), secondFraction = p.secondFraction, large = true, showWords = false)
                 CosText((p.episode?.let { "S${it.first} E${it.second} · " } ?: "") + "${p.minutesLeft} min left", tvText(22, color = Cos.Muted))
             }
-            CosText(t.synopsis, tvText(26), Modifier.padding(top = 22.dp).widthIn(max = 900.dp), maxLines = 2)
+            if (t.synopsis.isNotBlank()) CosText(t.synopsis, tvText(26), Modifier.padding(top = 22.dp).widthIn(max = 900.dp), maxLines = 2)
             Row(Modifier.padding(top = 36.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                TvButton(if (p != null && p.fraction in .001f..0.999f) "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left" else "Play", { if (p?.state == ThreadState.TwoPlaces) nav.dialog = TvDialog.Conflict else nav.push(TvRoute.Player(id)) }, Modifier.initialFocus(key = id), TvKeyKind.Primary)
-                if (p != null && p.fraction > 0f) TvButton("Start over", { nav.push(TvRoute.Player(id)) })
-                TvButton(if (inList) "On your Watchlist" else "Add to Watchlist", { s.toggleWatchlist(id) })
+                if (target != null) TvButton(if (p != null && p.fraction in .001f..0.999f) "Resume" + (p.episode?.let { " · S${it.first} E${it.second}" } ?: "") + " · ${p.minutesLeft} min left" else "Play", {
+                    if (p?.state == ThreadState.TwoPlaces) nav.dialog = TvDialog("TWO PLACES · ${t.title.uppercase()}", "Where do you want to resume?", "This title has a different place on another device. Nothing is overwritten until you choose.", listOf("Resume" to { play(target, null) }, "Decide later" to {}))
+                    else play(target, null) }, Modifier.initialFocus(key = id), TvKeyKind.Primary)
+                if (target != null && p != null && p.fraction > 0f && !series) TvButton("Start over", { play(target, 0.0) })
+                TvButton(if (inList) "On your Watchlist" else "Add to Watchlist", { s.toggleWatchlist(id) }, if (target == null) Modifier.initialFocus(key = id) else Modifier)
             }
         }
-        val label = if (series) "SEASON 1 · EPISODES" else "MORE LIKE THIS"
+        val label = if (series) (epSeason.firstOrNull()?.let { "SEASON ${it.season} · EPISODES" } ?: "EPISODES") else "MORE LIKE THIS"
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(400.dp)) {
             CosText(label, tvLabel(22), Modifier.padding(horizontal = 96.dp).height(44.dp))
             LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 96.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                if (series) items(t.seasons.firstOrNull().orEmpty(), key = { it.number }) { e ->
+                if (series) items(epSeason, key = { it.id ?: "${it.season}-${it.number}" }) { e ->
                     val cur = p?.episode == (e.season to e.number)
-                    TvLandscapeTile(t, if (cur) p else null, 400, 225, {}, { nav.push(TvRoute.Player(id)) }, title = "%02d · %s".format(e.number, e.title), caption = if (cur) "${p?.minutesLeft} min left" else "${e.runtimeMin} min")
-                } else items((s.library(LibraryQuery(genre = t.genre)).filter { it.id != id } + s.titles().filter { it.id != id }).distinctBy { it.id }.take(8), key = { it.id }) { o -> TvLandscapeTile(o, s.progress(o.id), 400, 225, {}, { nav.push(TvRoute.Detail(o.id)) }) }
+                    TvLandscapeTile(t, if (cur) p else null, 400, 225, {}, { if (e.playable) play(e.id ?: id, null) }, title = "%02d · %s".format(e.number, e.title), caption = when { !e.playable -> "Not available"; e.watched -> "Watched"; cur -> "${p?.minutesLeft} min left"; e.runtimeMin > 0 -> "${e.runtimeMin} min"; else -> "" })
+                } else items((s.library(LibraryQuery(genre = t.genre.takeIf { it.isNotBlank() })).filter { it.id != id } + s.titles().filter { it.id != id }).distinctBy { it.id }.take(8), key = { it.id }) { o -> TvLandscapeTile(o, s.progress(o.id), 400, 225, {}, { nav.push(TvRoute.Detail(o.id)) }) }
+            }
+        }
+        HintBar()
+    }
+}
+
+/** Loading, unreachable or empty, in the Home's words. A television plays only from its Home, so this is all it can say. */
+@Composable
+fun TvStatePanel(s: CinemaSource, fallback: String) {
+    val account = LocalAccount.current
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(start = 96.dp, top = 220.dp).width(1200.dp).focusGroup()) {
+            val (kick, head, body) = when (s.homeState()) {
+                HomeState.Loading -> Triple("OPENING YOUR HOME", "One moment", "Fetching what you can watch.")
+                HomeState.Unreachable -> Triple("CAN’T REACH YOUR HOME", "Can’t reach your Home", s.unavailableReason() ?: "This television plays only from your Home, so nothing can start until it answers.")
+                HomeState.Empty -> Triple("NOTHING HERE YET", "Nothing to watch yet", "Your Home has no titles you can see. Its owner adds libraries, or shares one with you, in Helix Control.")
+                else -> Triple("NOT AVAILABLE", "Not available", fallback)
+            }
+            CosText(kick, tvLabel(22, if (s.homeState() == HomeState.Unreachable) Cos.Attn else Cos.Accent).copy(letterSpacing = (0.1f * 22).sp))
+            CosText(head, tvDisplay(88), Modifier.padding(top = 14.dp))
+            CosText(body, tvText(28, color = Cos.Muted), Modifier.padding(top = 16.dp).widthIn(max = 1000.dp))
+            Row(Modifier.padding(top = 40.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (s.homeState() != HomeState.Loading) TvButton("Try again", { s.reload() }, Modifier.initialFocus(), TvKeyKind.Primary)
+                if (account != null) TvButton("Switch member", { account.addMember() }, if (s.homeState() == HomeState.Loading) Modifier.initialFocus() else Modifier)
             }
         }
         HintBar()
@@ -377,23 +414,26 @@ fun TvDetail(id: String) {
 
 @Composable
 fun TvSettings() {
-    val nav = LocalTvNav.current
-    var auto by remember { mutableStateOf(true) }
+    val s = LocalTvSource.current; val nav = LocalTvNav.current; val account = LocalAccount.current; val connect = LocalConnect.current
+    val me = currentMember(account, s)
+    val home = (account?.entry as? EntryState.Ready)?.home ?: "This Home"
+    val reachable = s.homeState() != HomeState.Unreachable
     Box(Modifier.fillMaxSize()) {
         TvTopNav()
         Column(Modifier.padding(start = 96.dp, top = 150.dp).width(1300.dp)) {
             CosText("Settings", tvDisplay(72))
             Column(Modifier.padding(top = 36.dp).focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(
-                    Triple("Play the next episode automatically", "Pauses after three in a row.", if (auto) "ON" else "OFF"),
-                    Triple("Audio language", "The last track you chose is remembered.", "ORIGINAL"),
-                    Triple("This television", "Signed in as Ines · Alder Row · its own sign-in", "CONNECTED"),
-                    Triple("Switch member", "Each member keeps their own place.", ""),
-                    Triple("Disconnect from this Home", "Signs this television out.", ""),
-                ).forEachIndexed { i, (l, d, v) ->
-                    Row(Modifier.fillMaxWidth().height(104.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ if (i == 0) auto = !auto else if (i == 3) nav.top(TvRoute.Members) }, scale = 1.02f).background(Cos.Panel, RoundedCornerShape(4.dp)).padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                buildList<Triple<Triple<String, String, String>, Boolean, () -> Unit>> {
+                    add(Triple(Triple("This television", "Signed in as ${me?.name ?: "a member"} · $home · its own sign-in", if (reachable) "CONNECTED" else "CAN’T REACH"), false) {})
+                    connect?.receiving?.let { on -> add(Triple(Triple("Play from my other devices", "Lets your phone or tablet send what you’re watching here. Each request asks on screen first.", if (on) "ON" else "OFF"), true) { connect.setReceiving(!on) }) }
+                    add(Triple(Triple("Switch member", "Each member keeps their own place.", ""), true) { account?.addMember() ?: nav.top(TvRoute.Members) })
+                    if (account != null) add(Triple(Triple("Sign out", "Signs ${me?.name ?: "this member"} out of this television.", ""), true) { account.signOut() })
+                    if (account != null) add(Triple(Triple("Use a different Home", "Forgets $home on this television.", ""), true) { account.forgetHome() })
+                }.forEachIndexed { i, (row, focusable, go) ->
+                    val (l, d, v) = row
+                    Row(Modifier.fillMaxWidth().height(104.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ if (focusable) go() }, scale = 1.02f).background(Cos.Panel, RoundedCornerShape(4.dp)).padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { CosText(l, tvText(30, FontWeight.SemiBold)); CosText(d, tvText(22, color = Cos.Muted)) }
-                        if (v.isNotEmpty()) CosText(v, tvLabel(22, if (v == "CONNECTED") Cos.Ok else Cos.Muted))
+                        if (v.isNotEmpty()) CosText(v, tvLabel(22, if (v == "CONNECTED" || v == "ON") Cos.Ok else if (v == "CAN’T REACH") Cos.Attn else Cos.Muted))
                     }
                 }
             }
@@ -402,62 +442,80 @@ fun TvSettings() {
     }
 }
 
-// ───────────── screening (SIMULATED) ─────────────
+// ───────────── screening ─────────────
 
-private fun clock(sec: Int): String { val h = sec / 3600; val m = sec % 3600 / 60; val x = sec % 60; return "%d:%02d:%02d".format(h, m, x) }
+private fun clock(ms: Long): String { val sec = ms / 1000; val h = sec / 3600; val m = sec % 3600 / 60; val x = sec % 60; return "%d:%02d:%02d".format(h, m, x) }
 
+/** Screening on the television over [LocalScreening]; without one it says playback is not available here. */
 @Composable
-fun TvPlayer(id: String) {
+fun TvPlayer(r: TvRoute.Player) {
     val s = LocalTvSource.current; val nav = LocalTvNav.current
-    val t = s.title(id) ?: return
-    val total = t.runtimeMin * 60
-    var pos by remember { mutableIntStateOf(((s.progress(id)?.fraction ?: 0f) * total).toInt()) }
-    var playing by remember { mutableStateOf(true) }
+    val t = s.title(r.id)
+    val screening = LocalScreening.current
+    if (t == null || screening == null) { TvStatePanel(s, if (screening == null) "This build has no player." else "This title can’t be loaded right now."); return }
+    val ss = screening.session(r.play ?: r.id, r.id, r.startSeconds)
+    val scope = rememberCoroutineScope()
+    var leaving by remember { mutableStateOf(false) }
+    val leave: () -> Unit = { if (!leaving) { leaving = true; scope.launch { runCatching { ss.finish() }; s.refreshProgress(r.id); nav.back() } } }
+    androidx.activity.compose.BackHandler(nav.dialog == null) { leave() }
+    LaunchedEffect(ss) { ss.begin() }
     var panel by remember { mutableStateOf<String?>(null) }
-    val svc = LocalCinemaServices.current
-    LaunchedEffect(playing, nav.dialog) { while (playing && nav.dialog == null && pos < total) { svc.playbackTick(); pos++ } }
-    Box(Modifier.fillMaxSize()) {
-        Stage(t, Modifier.fillMaxSize(), cardTop = 150.dp, cardWidthFraction = .62f, cardAlign = Alignment.CenterHorizontally, dim = .1f)
+    val phase = ss.phase
+    val playing = (phase as? ScreeningPhase.Active)?.playing == true
+    val total = ss.durationMs.coerceAtLeast(0); val pos = ss.positionMs.coerceAtLeast(0)
+    // Decisions the player needs are television dialogs, so they take focus the same way.
+    LaunchedEffect(phase, ss.conflictAtMs) {
+        nav.dialog = when {
+            ss.conflictAtMs != null -> TvDialog("WATCHED ON ANOTHER DEVICE", "Where do you want to resume?", "This title is now at ${clock(ss.conflictAtMs!!)} on another device.", listOf("Jump to ${clock(ss.conflictAtMs!!)}" to { ss.adoptOther() }, "Keep my place" to { ss.keepMine() }))
+            phase is ScreeningPhase.SwitchOffer -> TvDialog("PLAYBACK INTERRUPTED · ${phase.resumeLabel.uppercase()}", phase.message, "Another copy can continue from your place.", phase.options.take(2).mapIndexed { i, o -> o to { ss.switchTo(i) } } + ("Stop" to leave))
+            phase is ScreeningPhase.Failed -> TvDialog("CAN’T PLAY THIS", "Playback stopped", phase.message, (if (phase.canRetry) listOf("Try again" to { ss.retry() }) else emptyList()) + ("Go back" to leave))
+            phase == ScreeningPhase.Ended -> TvDialog("FINISHED", t.title, "", (ss.nextPlayId?.let { n -> listOf("Play the next episode" to { nav.stack[nav.stack.lastIndex] = TvRoute.Player(r.id, play = n) }) } ?: emptyList()) + ("Back to details" to leave), attention = false)
+            else -> nav.dialog?.takeIf { false }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        ss.Surface(Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xB3000000), .3f to Color.Transparent, .62f to Color.Transparent, 1f to Color(0xE6000000))))
         Column(Modifier.padding(start = 96.dp, top = 60.dp)) {
-            CosText(t.title, tvText(36, FontWeight.SemiBold)); Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(10.dp).background(Cos.Ok, CircleShape)); CosText("This Home · ${t.quality}", tvText(22, color = Cos.Muted)) }
+            CosText(ss.title?.takeIf { it != t.title }?.let { "${t.title} · $it" } ?: t.title, tvText(36, FontWeight.SemiBold)); Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.size(10.dp).background(Cos.Ok, CircleShape)); CosText(ss.sourceLabel + (t.quality.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""), tvText(22, color = Cos.Muted)) }
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(end = 96.dp, top = 64.dp).border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) { CosText("PLAYBACK SIMULATED", tvLabel(18, Cos.Muted)) }
+        if (ss.simulated) Box(Modifier.align(Alignment.TopEnd).padding(end = 96.dp, top = 64.dp).border(2.dp, Cos.Line, RoundedCornerShape(3.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) { CosText("PLAYBACK SIMULATED", tvLabel(18, Cos.Muted)) }
+        if (phase == ScreeningPhase.Preparing || (phase as? ScreeningPhase.Active)?.buffering == true) CosText("LOADING", tvLabel(22, Cos.Muted), Modifier.align(Alignment.Center))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 96.dp).padding(bottom = 90.dp).fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 CosText(clock(pos), tvText(26, FontWeight.Medium))
                 // Focusable timeline: LEFT/RIGHT seek 10 s while it holds focus.
                 var f by remember { mutableStateOf(false) }
                 Box(Modifier.weight(1f).height(48.dp).initialFocus().onKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown) when (e.key) { Key.DirectionLeft -> { pos = maxOf(0, pos - 10); true }; Key.DirectionRight -> { pos = minOf(total, pos + 10); true }; else -> false } else false
-                }.tvFocusable({ playing = !playing }, { f = it }, scale = 1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    Thread(pos.toFloat() / total, ThreadState.Saved, Modifier.fillMaxWidth(), large = true, showWords = false)
+                    if (e.type == KeyEventType.KeyDown) when (e.key) { Key.DirectionLeft -> { ss.seekBy(-10_000); true }; Key.DirectionRight -> { ss.seekBy(10_000); true }; else -> false } else false
+                }.tvFocusable({ ss.playPause() }, { f = it }, scale = 1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    Thread(if (total > 0) pos.toFloat() / total else 0f, ThreadState.Saved, Modifier.fillMaxWidth(), large = true, showWords = false)
                 }
-                CosText("−" + clock(total - pos), tvText(26, color = Cos.Muted))
+                CosText("−" + clock((total - pos).coerceAtLeast(0)), tvText(26, color = Cos.Muted))
             }
             Row(Modifier.padding(top = 24.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                TvButton("−10", { pos = maxOf(0, pos - 10) }, height = 72, hPad = 32, fontSize = 26)
-                TvButton(if (playing) "Pause" else "Play", { playing = !playing }, kind = TvKeyKind.Primary, height = 72, hPad = 40, fontSize = 26)
-                TvButton("+10", { pos = minOf(total, pos + 10) }, height = 72, hPad = 32, fontSize = 26)
+                TvButton("−10", { ss.seekBy(-10_000) }, height = 72, hPad = 32, fontSize = 26)
+                TvButton(if (playing) "Pause" else "Play", { ss.playPause() }, kind = TvKeyKind.Primary, height = 72, hPad = 40, fontSize = 26)
+                TvButton("+10", { ss.seekBy(10_000) }, height = 72, hPad = 32, fontSize = 26)
                 Spacer(Modifier.width(40.dp))
-                TvButton("Audio", { panel = "Audio" }, height = 72, hPad = 32, fontSize = 26); TvButton("Subtitles", { panel = "Subtitles" }, height = 72, hPad = 32, fontSize = 26); TvButton("Source", { panel = "Source" }, height = 72, hPad = 32, fontSize = 26)
+                if (ss.audio.size > 1) TvButton("Audio", { panel = "Audio" }, height = 72, hPad = 32, fontSize = 26)
+                if (ss.subtitles.isNotEmpty()) TvButton("Subtitles", { panel = "Subtitles" }, height = 72, hPad = 32, fontSize = 26)
             }
         }
         CosText("◀ ▶ SEEK ON THE TIMELINE · ▲ ▼ MOVE · OK SELECT · BACK", tvLabel(18, Cos.Dim).copy(letterSpacing = 1.5.sp), Modifier.align(Alignment.BottomEnd).padding(end = 96.dp, bottom = 28.dp))
-        panel?.let { k -> SidePanel(k, t, { panel = null }) }
+        panel?.let { k -> SidePanel(k, ss, { panel = null }) }
     }
 }
 
 @Composable
-private fun SidePanel(kind: String, t: CinemaTitle, onClose: () -> Unit) {
-    val rows = when (kind) { "Audio" -> listOf(t.audio, "Commentary · Stereo"); "Subtitles" -> listOf("Off", "English", "English (SDH)"); else -> listOf("This Home · ${t.quality}", "Okafor Home · same cut · 1080p") }
-    var sel by remember(kind) { mutableIntStateOf(0) }
+private fun SidePanel(kind: String, ss: ScreeningSession, onClose: () -> Unit) {
+    val rows = if (kind == "Audio") ss.audio else listOf(TrackChoice("", "Off", ss.subtitles.none { it.selected })) + ss.subtitles
     BackHandlerPanel(onClose)
     Box(Modifier.fillMaxSize().background(Color(0x66000000))) {
         Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(640.dp).background(Cos.Panel).border(2.dp, Cos.Line).padding(48.dp).testTag("tv-panel").focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
             CosText(kind.uppercase(), tvLabel(22)); Spacer(Modifier.height(24.dp))
-            rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().height(88.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ sel = i; onClose() }, scale = 1.02f).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                CosText(r, tvText(30, if (sel == i) FontWeight.SemiBold else FontWeight.Normal, if (sel == i) Cos.Text else Cos.Muted), Modifier.weight(1f)); if (sel == i) CosText("✓", tvText(30, color = Cos.Accent)) } }
+            rows.forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().height(88.dp).then(if (i == 0) Modifier.initialFocus() else Modifier).tvFocusable({ if (r.available) { if (kind == "Audio") ss.selectAudio(r.id) else ss.selectSubtitle(r.id.ifEmpty { null }) }; onClose() }, scale = 1.02f).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                CosText(r.label, tvText(30, if (r.selected) FontWeight.SemiBold else FontWeight.Normal, if (r.selected) Cos.Text else if (r.available) Cos.Muted else Cos.Dim), Modifier.weight(1f)); if (r.selected) CosText("✓", tvText(30, color = Cos.Accent)) } }
         }
     }
 }
@@ -468,21 +526,14 @@ private fun SidePanel(kind: String, t: CinemaTitle, onClose: () -> Unit) {
 @Composable
 fun TvDialogHost(d: TvDialog) {
     val nav = LocalTvNav.current
-    val (kick, title, body, buttons) = when (d) {
-        TvDialog.Conflict -> Quad("TWO PLACES · MERIDIAN · S1 E2", "Where do you want to resume?", "Your Home has 12:40. The kitchen tablet, watched offline, has 31:05. Nothing is overwritten until you choose.", listOf("Keep the Home’s · 12:40", "Use the tablet’s · 31:05", "Decide later"))
-        TvDialog.Unreachable -> Quad("ALDER ROW · LAST REACHED 19:52", "Can’t reach your Home", "This television plays only from your Home, so nothing can start until it answers. Helix tries again every 30 seconds.", listOf("Try again", "Use a different Home"))
-        TvDialog.Interruption -> Quad("PLAYBACK INTERRUPTED · PLACE KEPT AT 0:00:00", "This Home stopped responding", "Another copy of the same cut is available.", listOf("Continue from Okafor Home", "Try again", "Stop"))
-        TvDialog.Handoff -> Quad("HELIX CONNECT · INES’S PHONE", "Ines’s phone wants to play Perihelion here", "It will start where the phone stopped, at 1:19:22. Nothing changes on this television until you accept.", listOf("Play here", "Not now"))
-    }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(1180.dp).background(Cos.Panel, RoundedCornerShape(4.dp)).border(2.dp, if (d == TvDialog.Handoff) Cos.Line else Cos.AttnLine, RoundedCornerShape(4.dp)).padding(48.dp).testTag("tv-dialog").focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
-            CosText(kick, tvLabel(22, if (d == TvDialog.Handoff) Cos.Accent else Cos.Attn).copy(letterSpacing = (0.1f * 22).sp))
-            CosText(title, tvText(52, FontWeight.Light), Modifier.padding(top = 14.dp))
-            CosText(body, tvText(26, color = Cos.Muted), Modifier.padding(top = 14.dp))
+        Column(Modifier.width(1180.dp).background(Cos.Panel, RoundedCornerShape(4.dp)).border(2.dp, if (!d.attention) Cos.Line else Cos.AttnLine, RoundedCornerShape(4.dp)).padding(48.dp).testTag("tv-dialog").focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()) {
+            CosText(d.kick, tvLabel(22, if (!d.attention) Cos.Accent else Cos.Attn).copy(letterSpacing = (0.1f * 22).sp))
+            CosText(d.title, tvText(52, FontWeight.Light), Modifier.padding(top = 14.dp))
+            if (d.body.isNotBlank()) CosText(d.body, tvText(26, color = Cos.Muted), Modifier.padding(top = 14.dp))
             Row(Modifier.padding(top = 36.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                buttons.forEachIndexed { i, b -> TvButton(b, { nav.dialog = null }, if (i == 0) Modifier.initialFocus(key = d) else Modifier, if (i == 0) TvKeyKind.Primary else TvKeyKind.Default, height = 80, hPad = 36) }
+                d.actions.forEachIndexed { i, (b, go) -> TvButton(b, { if (nav.dialog == d) nav.dialog = null; go() }, if (i == 0) Modifier.initialFocus(key = d) else Modifier, if (i == 0) TvKeyKind.Primary else TvKeyKind.Default, height = 80, hPad = 36) }
             }
         }
     }
 }
-private data class Quad(val a: String, val b: String, val c: String, val d: List<String>)

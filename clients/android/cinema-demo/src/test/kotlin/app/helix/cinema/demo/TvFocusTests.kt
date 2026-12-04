@@ -22,7 +22,7 @@ class TvFocusTests : ShotBase() {
     private fun tvApp(route: TvRoute, dialog: TvDialog? = null, nav: TvNav = TvNav(route, dialog)) {
         runCatching { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false) }
         rule.mainClock.autoAdvance = false
-        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalArtSync provides true, app.helix.cinema.LocalCinemaServices provides DemoServices) { KeyboardInput(); TvApp(source(), nav) } }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(app.helix.cinema.LocalArtSync provides true, app.helix.cinema.LocalCinemaServices provides DemoServices) { KeyboardInput(); val src = source(); DemoPlatform(src).Provide { TvApp(src, nav) } } }
         rule.mainClock.advanceTimeBy(500)
     }
     private fun press(k: Key) { rule.onRoot().performKeyInput { pressKey(k) }; rule.mainClock.advanceTimeBy(300) }
@@ -56,7 +56,7 @@ class TvFocusTests : ShotBase() {
     }
 
     @Test fun dialogContainsFocus() {
-        tvApp(TvRoute.Home, TvDialog.Handoff)
+        tvApp(TvRoute.Home, DemoDialogs.Handoff)
         repeat(3) { for (k in listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionUp, Key.DirectionLeft, Key.DirectionRight)) {
             press(k)
             check(focusedCount() == 1) { "DIAG focus lost inside dialog on $k" }

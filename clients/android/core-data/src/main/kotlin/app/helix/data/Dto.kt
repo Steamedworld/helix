@@ -34,7 +34,18 @@ import kotlinx.serialization.Serializable
 @Serializable data class MediaDetail(
     val id: String, val kind: String, val title: String, val year: Int? = null, val overview: String? = null,
     val content_rating: String? = null, val runtime_seconds: Int? = null, val posterUrl: String? = null, val backdropUrl: String? = null,
+    /** Wave VII: the stored versions (quality, resolution, audio), as the Home lists them. */
+    val versions: List<MediaVersionInfo> = emptyList(),
 )
+@Serializable data class MediaVersionInfo(val id: String = "", val label: String? = null, val quality_label: String? = null, val resolution_height: Int? = null, val audio_codec: String? = null)
+
+/** Wave VII: an episode with the show and season it belongs to (`/api/v1/episodes/:id`). */
+@Serializable data class EpisodeRef(val id: String, val showId: String, val seasonId: String = "", val showTitle: String = "", val seasonNumber: Int? = null, val episodeNumber: Int? = null)
+@Serializable data class CreditPerson(val name: String, val role: String, val character: String? = null)
+@Serializable data class Credits(val genres: List<String> = emptyList(), val people: List<CreditPerson> = emptyList())
+@Serializable data class GenreCount(val genre: String, val count: Int = 0)
+@Serializable data class CollectionSummary(val id: String, val name: String, val description: String? = null, val kind: String = "manual", val visibility: String = "private", val itemCount: Int? = null)
+@Serializable data class CollectionDetail(val id: String, val name: String, val items: List<ItemCard> = emptyList())
 
 @Serializable data class WatchState(val position_seconds: Double = 0.0, val duration_seconds: Double? = null, val completed: Boolean = false, val updated_at: String? = null, val revision: Int = 0)
 @Serializable data class WatchProgressBody(val position_seconds: Double, val duration_seconds: Double? = null, val completed: Boolean = false, val base_revision: Int? = null, val force: Boolean = false)

@@ -35,23 +35,18 @@ sealed interface PhoneRoute {
     data object Ambient : PhoneRoute
     data class Explore(val query: String = "") : PhoneRoute
     data class Library(val tab: String = "all", val select: String? = null) : PhoneRoute
-    data class Downloads(val conflict: Boolean = false, val scenario: String? = null) : PhoneRoute
+    data object Downloads : PhoneRoute
     data object You : PhoneRoute
     data object Settings : PhoneRoute
     data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
-    data class Player(val id: String, val ui: Boolean = true, val fail: Boolean = false, val sheet: String? = null) : PhoneRoute
-    data class Remote(val id: String) : PhoneRoute
+    /** [id] is the title; [play] the media item when it is not the title itself (an episode); [startSeconds] a place to start from. */
+    data class Player(val id: String, val play: String? = null, val startSeconds: Double? = null, val ui: Boolean = true, val sheet: String? = null) : PhoneRoute
+    data class Remote(val id: String, val play: String? = null) : PhoneRoute
 }
 
-/** Navigation + simulated environment state. Everything here is presentation state; nothing is persisted. */
-data class DlSim(val tier: String, val pct: Int, val paused: Boolean = false, val size: String = "")
-
-class PhoneNav(start: PhoneRoute = PhoneRoute.Launch, online: Boolean = true) {
+/** Navigation only. Connectivity, downloads and playback belong to the platform contracts, never to navigation. */
+class PhoneNav(start: PhoneRoute = PhoneRoute.Launch) {
     val stack = mutableStateListOf(start)
-    var online by mutableStateOf(online)
-    /** Simulated download state per title (demonstration only; never a real transfer). */
-    val dl = mutableStateMapOf<String, DlSim>()
-    var tvBusy by mutableStateOf(false)
     val current: PhoneRoute get() = stack.last()
     fun push(r: PhoneRoute) { stack.add(r) }
     /** Switch top-level destination: the bottom bar replaces the stack, keeping a single entry. */
@@ -69,7 +64,7 @@ val LocalTopInset = compositionLocalOf { 0.dp }
 private data class Tab(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
 private val TABS = listOf(
     Tab("home", "HOME", Icons.Outlined.Movie, PhoneRoute.Ambient), Tab("explore", "EXPLORE", Icons.Outlined.Explore, PhoneRoute.Explore()),
-    Tab("library", "LIBRARY", Icons.Outlined.LibraryBooks, PhoneRoute.Library()), Tab("offline", "OFFLINE", Icons.Outlined.FileDownload, PhoneRoute.Downloads()),
+    Tab("library", "LIBRARY", Icons.Outlined.LibraryBooks, PhoneRoute.Library()), Tab("offline", "OFFLINE", Icons.Outlined.FileDownload, PhoneRoute.Downloads),
     Tab("you", "YOU", Icons.Outlined.PersonOutline, PhoneRoute.You),
 )
 internal fun navTabs() = TABS.map { listOf(it.key, it.label, it.icon, it.route) }.map { Quad(it[0] as String, it[1] as String, it[2] as ImageVector, it[3] as PhoneRoute) }
@@ -105,7 +100,6 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
                         Box(Modifier.weight(1f).fillMaxWidth()) { Route(r, wide, tick) { tick++ } }
                         if (chrome && !expanded) BottomBar(tab!!, nav)
                     }
-                    if (!nav.online && r !is PhoneRoute.Player) Unit
                 }
             }
             // Scrolling content must stay legible under the system status bar: a scrim sized by the real inset.
@@ -177,7 +171,7 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Explore -> ExploreScreen(r.query, wide)
         is PhoneRoute.Library -> LibraryScreen(r.tab, wide, r.select)
         is PhoneRoute.Detail -> DetailScreen(r, wide)
-        is PhoneRoute.Downloads -> DownloadsScreen(r.conflict, wide, r.scenario)
+        is PhoneRoute.Downloads -> DownloadsScreen(wide)
         is PhoneRoute.You -> YouScreen(wide)
         is PhoneRoute.Settings -> SettingsScreen(wide)
         is PhoneRoute.Devices -> ConnectScreen(wide)

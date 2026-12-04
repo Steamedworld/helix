@@ -35,15 +35,21 @@ import androidx.compose.ui.unit.sp
 import app.helix.cinema.*
 import androidx.compose.ui.semantics.selected
 
+/** Titles with a finished copy on this device: the platform's downloads, else the review fixtures' leases. */
+@Composable
+internal fun onDeviceIds(s: CinemaSource): Set<String> =
+    (LocalOffline.current?.items.orEmpty().filter { it.status == OfflineStatus.Available }.mapNotNull { it.titleId } + s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }).toSet()
+
 private fun whereOf(t: CinemaTitle, s: CinemaSource) = if ("home" in t.sources) "This Home" else s.homes().firstOrNull { it.id in t.sources }?.name ?: "Remote"
 
 @Composable
 fun AmbientScreen(wide: Boolean) {
     val s = LocalSource.current; val nav = LocalNav.current; val top = LocalTopInset.current
-    val feat = remember(s.version()) { s.continueWatching().take(3).ifEmpty { s.lanes()[1].titleIds.take(1).map { Progress(it, 0f, 0, ThreadState.Saved) } } }
+    val feat = remember(s.version()) { s.continueWatching().filter { s.title(it.titleId) != null }.take(3).ifEmpty { (s.lanes().firstOrNull { it.id != "continue" && it.titleIds.any { id -> s.title(id) != null } } ?: s.lanes().firstOrNull())?.titleIds.orEmpty().filter { s.title(it) != null }.take(1).map { Progress(it, 0f, 0, ThreadState.Saved) } } }
     var idx by remember { mutableIntStateOf(0) }
-    val fp = feat[idx.coerceIn(0, feat.lastIndex)]; val ft = s.title(fp.titleId)!!
-    val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
+    if (feat.isEmpty()) { HomeStatePanel(s, nav, top); return }
+    val fp = feat[idx.coerceIn(0, feat.lastIndex)]; val ft = s.title(fp.titleId) ?: return
+    val onDevice = onDeviceIds(s)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Window classes by available width, never by device model: compact < 600, medium 600-899, expanded >= 900.
         val availW = maxWidth
@@ -117,6 +123,24 @@ fun AmbientScreen(wide: Boolean) {
     }
 }
 
+/** Loading, unreachable or empty: the Home said so, or has not answered yet. Never demonstration titles. */
+@Composable
+private fun HomeStatePanel(s: CinemaSource, nav: PhoneNav, top: androidx.compose.ui.unit.Dp) {
+    val account = LocalAccount.current
+    Column(Modifier.fillMaxSize().padding(top = top + 28.dp).padding(horizontal = 24.dp)) {
+        ThreadMark(.55f, Modifier.padding(bottom = 28.dp))
+        when (s.homeState()) {
+            HomeState.Loading -> { Unavailable("Opening your Home…", "Fetching what you can watch."); Spinner(Modifier.padding(top = 24.dp)) }
+            HomeState.Unreachable -> Unavailable("Can’t reach your Home", s.unavailableReason() ?: "Check that it is switched on and that this device is online. Downloaded titles still play.", action = "Try again" to { s.reload() })
+            else -> Unavailable("Nothing to watch yet", "Your Home has no titles you can see. Its owner adds libraries, or shares one with you, in Helix Control.", action = "Check again" to { s.reload() })
+        }
+        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Key("Downloads", { nav.top(PhoneRoute.Downloads) }, height = 44.dp, textSize = 13)
+            if (account != null) Key("Switch member", { account.addMember() }, variant = KeyVariant.Text, height = 44.dp, textSize = 13)
+        }
+    }
+}
+
 /** Ambient-only top navigation for expanded windows: keeps the hero immersive while navigation stays reachable. */
 @Composable
 private fun AmbientTopNav(nav: PhoneNav, modifier: Modifier) {
@@ -161,6 +185,8 @@ fun ExploreScreen(initial: String, wide: Boolean) {
     val s = LocalSource.current; val nav = LocalNav.current
     var q by remember { mutableStateOf(initial) }
     val hits = remember(q, s.version()) { if (q.isBlank()) emptyList() else s.library(LibraryQuery(q = q)) }
+    LaunchedEffect(q) { if (q.isNotBlank()) s.ensureLibrary(LibraryQuery(q = q)) }
+    LaunchedEffect(Unit) { s.ensureCollections() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         ScreenTitle("Explore")
         Spacer(Modifier.height(14.dp)); SearchField(q) { q = it }
@@ -175,7 +201,7 @@ fun ExploreScreen(initial: String, wide: Boolean) {
             }
         } else {
             SectionLabel("Genres", Modifier.padding(top = 24.dp, bottom = 10.dp).offset(x = (-20).dp).padding(start = 0.dp))
-            val genres = s.library(LibraryQuery()).groupBy { it.genre }.entries.sortedByDescending { it.value.size }
+            val genres = s.library(LibraryQuery()).filter { it.genre.isNotBlank() }.groupBy { it.genre }.entries.sortedByDescending { it.value.size }
             val cols = if (wide) 3 else 2
             genres.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,7 +252,8 @@ fun LibraryScreen(tab0: String, wide: Boolean, select: String? = null) {
     val sheet = widthDp in 600..899
     androidx.activity.compose.BackHandler(sel != null && !split) { sel = null }
     val tabs = listOf("all" to "All", "films" to "Films", "series" to "Series", "collections" to "Collections", "watchlist" to "Watchlist", "history" to "History")
-    val onDevice = s.leases().filter { it.state == LeaseState.Done }.map { it.titleId }.toSet()
+    val onDevice = onDeviceIds(s)
+    LaunchedEffect(tab) { when (tab) { "films" -> s.ensureLibrary(LibraryQuery(kind = LibraryKind.Film)); "series" -> s.ensureLibrary(LibraryQuery(kind = LibraryKind.Series)); "collections" -> s.ensureCollections(); else -> {} } }
     val items = remember(tab, openColl, s.version()) {
         when (tab) {
             "films" -> s.library(LibraryQuery(kind = LibraryKind.Film)); "series" -> s.library(LibraryQuery(kind = LibraryKind.Series))

@@ -26,9 +26,12 @@ sealed interface TvRoute {
     data object Search : TvRoute
     data class Detail(val id: String) : TvRoute
     data object Settings : TvRoute
-    data class Player(val id: String) : TvRoute
+    /** [play] is the media item when it is not the title itself (an episode); [startSeconds] a place to start from. */
+    data class Player(val id: String, val play: String? = null, val startSeconds: Double? = null) : TvRoute
 }
-enum class TvDialog { Conflict, Unreachable, Interruption, Handoff }
+
+/** A decision the television asks for. Each action closes the dialog after it runs. [attention] draws it as a warning. */
+data class TvDialog(val kick: String, val title: String, val body: String, val actions: List<Pair<String, () -> Unit>>, val attention: Boolean = true)
 
 class TvNav(start: TvRoute = TvRoute.Launch, dialog: TvDialog? = null) {
     val stack = mutableStateListOf(start)
@@ -75,7 +78,7 @@ private fun TvRouteHost(nav: TvNav) {
         is TvRoute.Search -> TvSearch()
         is TvRoute.Detail -> TvDetail(r.id)
         is TvRoute.Settings -> TvSettings()
-        is TvRoute.Player -> TvPlayer(r.id)
+        is TvRoute.Player -> TvPlayer(r)
     }
     nav.dialog?.let { TvDialogHost(it) }
 }

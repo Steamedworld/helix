@@ -38,7 +38,10 @@ abstract class ShotBase {
         v.draw(Canvas(bmp))
         File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    fun phone(name: String, route: PhoneRoute, online: Boolean = true) = shot(name) { PhoneApp(source(), PhoneNav(route, online), statusBarOverride = 30.dp) }
+    fun phone(name: String, route: PhoneRoute, online: Boolean = true, setup: DemoPlatform.() -> Unit = {}) = shot(name) {
+        val src = source(); val platform = DemoPlatform(src).apply { if (!online) goOnline(false); setup() }
+        platform.Provide { PhoneApp(src, PhoneNav(route), statusBarOverride = 30.dp) }
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -58,17 +61,17 @@ class PhoneShots : ShotBase() {
     @org.junit.Test fun detailFilm() = phone("ph-10-detail-film", PhoneRoute.Detail("glasshouse"))
     @org.junit.Test fun quality() = phone("ph-11-quality", PhoneRoute.Detail("glasshouse", "quality"))
     @org.junit.Test fun connectSheet() = phone("ph-12-connect-sheet", PhoneRoute.Detail("perihelion", "connect"))
-    @org.junit.Test fun downloads() = phone("ph-13-downloads", PhoneRoute.Downloads())
-    @org.junit.Test fun dlUnreachable() = phone("ph-13-unreachable", PhoneRoute.Downloads(scenario = "unreachable"))
-    @org.junit.Test fun dlWaiting() = phone("ph-13-waiting", PhoneRoute.Downloads(scenario = "waiting"))
-    @org.junit.Test fun dlPreparing() = phone("ph-13-preparing", PhoneRoute.Downloads(scenario = "preparing"))
-    @org.junit.Test fun dlDownloading() = phone("ph-13-downloading", PhoneRoute.Downloads(scenario = "downloading"))
-    @org.junit.Test fun dlPaused() = phone("ph-13-paused", PhoneRoute.Downloads(scenario = "paused"))
-    @org.junit.Test fun dlAvailable() = phone("ph-13-available", PhoneRoute.Downloads(scenario = "available"))
-    @org.junit.Test fun dlExpiring() = phone("ph-13-expiring", PhoneRoute.Downloads(scenario = "expiring"))
-    @org.junit.Test fun dlFailed() = phone("ph-13-failed", PhoneRoute.Downloads(scenario = "failed"))
-    @org.junit.Test fun downloadsOffline() = phone("ph-14-downloads-offline", PhoneRoute.Downloads(), online = false)
-    @org.junit.Test fun conflict() = phone("ph-15-conflict", PhoneRoute.Downloads(conflict = true))
+    @org.junit.Test fun downloads() = phone("ph-13-downloads", PhoneRoute.Downloads)
+    @org.junit.Test fun dlUnreachable() = phone("ph-13-unreachable", PhoneRoute.Downloads) { downloads("unreachable") }
+    @org.junit.Test fun dlWaiting() = phone("ph-13-waiting", PhoneRoute.Downloads) { downloads("waiting") }
+    @org.junit.Test fun dlPreparing() = phone("ph-13-preparing", PhoneRoute.Downloads) { downloads("preparing") }
+    @org.junit.Test fun dlDownloading() = phone("ph-13-downloading", PhoneRoute.Downloads) { downloads("downloading") }
+    @org.junit.Test fun dlPaused() = phone("ph-13-paused", PhoneRoute.Downloads) { downloads("paused") }
+    @org.junit.Test fun dlAvailable() = phone("ph-13-available", PhoneRoute.Downloads) { downloads("available") }
+    @org.junit.Test fun dlExpiring() = phone("ph-13-expiring", PhoneRoute.Downloads) { downloads("expiring") }
+    @org.junit.Test fun dlFailed() = phone("ph-13-failed", PhoneRoute.Downloads) { downloads("failed") }
+    @org.junit.Test fun downloadsOffline() = phone("ph-14-downloads-offline", PhoneRoute.Downloads, online = false)
+    @org.junit.Test fun conflict() = phone("ph-15-conflict", PhoneRoute.Downloads) { downloads(conflict = true) }
     @org.junit.Test fun you() = phone("ph-16-you", PhoneRoute.You)
     @org.junit.Test fun settings() = phone("ph-17-settings", PhoneRoute.Settings)
     @org.junit.Test fun devicesScreen() = phone("ph-20-connect", PhoneRoute.Devices)
@@ -81,7 +84,7 @@ class PhoneShots : ShotBase() {
 @Config(sdk = [34], qualifiers = "w892dp-h412dp-xxhdpi")
 class PhoneLandscapeShots : ShotBase() {
     @org.junit.Test fun screening() = phone("ph-18-screening", PhoneRoute.Player("nightbus", ui = true))
-    @org.junit.Test fun interruption() = phone("ph-18b-interruption", PhoneRoute.Player("nightbus", ui = true, fail = true))
+    @org.junit.Test fun interruption() = phone("ph-18b-interruption", PhoneRoute.Player("nightbus", ui = true)) { screening.fail = true }
     @org.junit.Test fun menu() = phone("ph-18c-menu", PhoneRoute.Player("nightbus", ui = true, sheet = "subs"))
 }
 
@@ -113,7 +116,7 @@ abstract class TabletStates(private val px: String) : ShotBase() {
         rule.onAllNodesWithContentDescription("Season 1").assertCountEquals(0)
     }
     @org.junit.Test fun detail() = phone("$px-09-detail", PhoneRoute.Detail("harbour"))
-    @org.junit.Test fun downloads() = phone("$px-13-downloads", PhoneRoute.Downloads())
+    @org.junit.Test fun downloads() = phone("$px-13-downloads", PhoneRoute.Downloads)
     @org.junit.Test fun you() = phone("$px-16-you", PhoneRoute.You)
     @org.junit.Test fun settings() = phone("$px-17-settings", PhoneRoute.Settings)
     @org.junit.Test fun devicesScreen() = phone("$px-20-connect", PhoneRoute.Devices)
@@ -136,7 +139,7 @@ class Tablet11LandscapeShots : TabletStates("t11l")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h588dp-xhdpi")
 class TvShots : ShotBase() {
-    fun tv(name: String, route: TvRoute, dialog: TvDialog? = null, query: String = "") = shot(name) { KeyboardInput(); TvApp(source(), TvNav(route, dialog).also { it.query = query }) }
+    fun tv(name: String, route: TvRoute, dialog: TvDialog? = null, query: String = "") = shot(name) { KeyboardInput(); val src = source(); DemoPlatform(src).Provide { TvApp(src, TvNav(route, dialog).also { it.query = query }) } }
     @org.junit.Test fun detailFilmPerihelion() = tv("tv-11b-detail-perihelion", TvRoute.Detail("perihelion"))
     @org.junit.Test fun screeningPerihelion() = tv("tv-14b-screening-perihelion", TvRoute.Player("perihelion"))
     @org.junit.Test fun launch() = tv("tv-00-launch", TvRoute.Launch)
@@ -154,8 +157,8 @@ class TvShots : ShotBase() {
     @org.junit.Test fun detailSeries() = tv("tv-12-detail-series", TvRoute.Detail("harbour"))
     @org.junit.Test fun settings() = tv("tv-13-settings", TvRoute.Settings)
     @org.junit.Test fun screening() = tv("tv-14-screening", TvRoute.Player("nightbus"))
-    @org.junit.Test fun conflict() = tv("tv-15-conflict", TvRoute.Detail("meridian"), TvDialog.Conflict)
-    @org.junit.Test fun unreachable() = tv("tv-16-unreachable", TvRoute.Home, TvDialog.Unreachable)
-    @org.junit.Test fun interruption() = tv("tv-17-interruption", TvRoute.Player("nightbus"), TvDialog.Interruption)
-    @org.junit.Test fun handoff() = tv("tv-18-handoff", TvRoute.Home, TvDialog.Handoff)
+    @org.junit.Test fun conflict() = tv("tv-15-conflict", TvRoute.Detail("meridian"), DemoDialogs.Conflict)
+    @org.junit.Test fun unreachable() = tv("tv-16-unreachable", TvRoute.Home, DemoDialogs.Unreachable)
+    @org.junit.Test fun interruption() = tv("tv-17-interruption", TvRoute.Player("nightbus"), DemoDialogs.Interruption)
+    @org.junit.Test fun handoff() = tv("tv-18-handoff", TvRoute.Home, DemoDialogs.Handoff)
 }
