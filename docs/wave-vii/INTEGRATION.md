@@ -86,6 +86,22 @@ shared `fixtures.json`. Release APKs pass; debug APKs fail it, as the positive c
   `:app-mobile:lintDebug` (a release-check gate) failed in a clean build. The task now runs after the copy.
 * Cinema TV player handled only D-pad seeking; remote play/pause, rewind and fast-forward now work.
 
+Found on the Fire (physical pass below) and fixed in the Wave VII fix commit:
+
+* Meta lines showed "0" years and "0 episodes" for titles the Home gives no year or episode count. Fact lines now join only
+  the facts that are known (`facts`, `yearLabel`, `lengthLabel`).
+* Playing a downloaded title with the Home unreachable said "Playback isn't available here". Screening now plays the
+  device's available copy when the title cannot be loaded.
+* The offline player never showed Finished: the Wave VI `PlayerViewModel.beginOffline` cleared `ended` on every state
+  update. It now keeps the ended state until playback restarts.
+* Play on a series from the Home hero sent the show id ("This video can't be played"). Series now resolve a play target
+  (the resume episode, else the first unwatched, else the first); Screening waits for the seasons, then says "Nothing to
+  play yet" if none load.
+* "Play the next episode" was never offered: `HelixApi.nextEpisode` (Wave VI) parsed the episode at the top level, but the
+  Home answers `{"episode": …}`. Fixed with a unit test against the Home's envelope.
+* A series opened cold showed no episodes: Cinema screens did not recompose when the source's data arrived. Every source
+  read now observes the source version, and a series whose seasons came back empty is fetched again.
+
 ## Design deviations (native)
 
 * Downloads storage limits are 2, 8, 32 GB or none (Wave VI values), not the design's 16, 32, 64 GB.
@@ -100,5 +116,25 @@ activity"), because `ui-test-manifest` is debug-only; the canonical run is `test
 
 ## Physical qualification
 
-Not run for the integrated build. Installing the integrated app on the Fire needs separate owner authorization. Wave VI and
-frontend Fire PASS results are not carried forward to this build.
+Fire HD 8 (KFRASWI, Fire OS, phone/tablet layout), integrated debug build `app.helix.mobile.cinema` installed alongside
+the Wave VI app (not uninstalled, not overwritten; its data, downloads, Orbified and device logs untouched). Home: a
+throw-away qualification Home on the workstation, reached over `adb reverse`, members with and without download rights.
+Raw evidence (screenshots, file listings, crash buffer) stays local in `data/wave-vii-evidence/fire-integrated/`.
+
+| Check | Result |
+|---|---|
+| Install alongside Wave VI | PASS |
+| Find your Home, sign in over the real Home | PASS |
+| Home lanes from the real Home, no demonstration content | PASS (after the facts fix) |
+| Film playback, subtitles, Finished panel | PASS |
+| Download tiers with the Home's estimates; Original download | PASS |
+| Download encrypted at rest (HXE2 header; no Matroska/MP4 markers; no other file over 100 kB) | PASS |
+| Home unreachable: honest state, no demo fallback | PASS |
+| Offline playback with offline audio tracks; offline Finished | PASS (after fixes) |
+| Reconnect via Try again | PASS |
+| Series play from the hero; episodes on a cold Detail open | PASS (after fixes) |
+| Next episode offered and played; last episode ends without a next | PASS (after fix) |
+| Play on TV with no television: honest empty state, Google Cast stays optional/blocked | PASS |
+| Crash buffer since the start of the pass | PASS (0 entries) |
+| Member switch, sign-out, picture-in-picture, landscape tablet | NOT_RUN |
+| Television (Cinema TV, pairing, incoming handoff) on hardware | NOT_RUN (no TV device approved) |
