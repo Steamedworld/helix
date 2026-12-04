@@ -22,7 +22,7 @@ import okhttp3.Request
 fun HelixCinemaPhone(account: HelixAccount, modifier: Modifier = Modifier, statusBarOverride: Dp? = null, onPlaying: (Boolean) -> Unit = {}) {
     val ready = account.entry as? EntryState.Ready ?: return
     key(ready.member.id) {
-        HelixPlatform(account, ready, onPlaying) { source -> PhoneApp(source, remember { PhoneNav(PhoneRoute.Ambient) }, modifier, statusBarOverride) }
+        HelixPlatform(account, ready, onPlaying, downloads = true) { source -> PhoneApp(source, remember { PhoneNav(PhoneRoute.Ambient) }, modifier, statusBarOverride) }
     }
 }
 
@@ -30,12 +30,12 @@ fun HelixCinemaPhone(account: HelixAccount, modifier: Modifier = Modifier, statu
 fun HelixCinemaTv(account: HelixAccount, modifier: Modifier = Modifier) {
     val ready = account.entry as? EntryState.Ready ?: return
     key(ready.member.id) {
-        HelixPlatform(account, ready, {}) { source -> TvApp(source, remember { TvNav(TvRoute.Home) }, modifier) }
+        HelixPlatform(account, ready, {}, downloads = false) { source -> TvApp(source, remember { TvNav(TvRoute.Home) }, modifier) }
     }
 }
 
 @Composable
-private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, onPlaying: (Boolean) -> Unit, content: @Composable (HelixCinemaSource) -> Unit) {
+private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, onPlaying: (Boolean) -> Unit, downloads: Boolean, content: @Composable (HelixCinemaSource) -> Unit) {
     val c = Helix.container
     val api = c.api() ?: return
     val scope = rememberCoroutineScope()
@@ -46,5 +46,7 @@ private fun HelixPlatform(account: HelixAccount, ready: EntryState.Ready, onPlay
         onDispose { }
     }
     val screening = remember { HelixScreening({ ready.home.ifBlank { "Your Home" } }, onPlaying) }
-    CompositionLocalProvider(LocalAccount provides account, LocalScreening provides screening) { content(source) }
+    // Downloads exist on phones and tablets only; the television streams from the Home.
+    val offline = remember { if (downloads) HelixOffline(c.offline, scope, ready.member.name, source) else null }
+    CompositionLocalProvider(LocalAccount provides account, LocalScreening provides screening, LocalOffline provides offline) { content(source) }
 }
