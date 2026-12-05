@@ -160,8 +160,8 @@ export function createHelixSource(user: AuthUser): CinemaSource {
     const gen = ++generation
     state = 'loading'; reason = undefined; bump()
     const caps = await getDiscoveryCapabilities()
-    if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic)) {
-      discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic }
+    if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic || (caps.data.constellations === true) !== (discoveryState.constellations === true))) {
+      discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic, constellations: caps.data.constellations === true }
       queryResults.clear(); queryWhy.clear()
     }
     const home = await getHomeFeed()

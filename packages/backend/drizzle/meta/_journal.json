@@ -246,6 +246,13 @@
       "when": 1764864000000,
       "tag": "0034_intelligence_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1764950400000,
+      "tag": "0035_intelligence_constellations",
+      "breakpoints": true
     }
   ]
 }

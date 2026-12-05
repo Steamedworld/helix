@@ -126,7 +126,7 @@ export async function libraryExperienceRoutes(
   app.get('/discover/capabilities', { preHandler: requireAuth }, async () => {
     const rt = getIntelRuntime(db)
     const semantic = rt.semanticAvailable
-    return ok({ mode: !rt.settings.enabled ? 'lexical' : semantic ? 'hybrid' : 'strong', semantic, similar: true })
+    return ok({ mode: !rt.settings.enabled ? 'lexical' : semantic ? 'hybrid' : 'strong', semantic, similar: true, constellations: rt.settings.enabled })
   })
 
   // GET /discover/similar/:id — titles like this one, inside the viewer's libraries only

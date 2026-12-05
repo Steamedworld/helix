@@ -32,6 +32,7 @@ import { enrichmentQueueRoutes } from './routes/enrichmentQueue'
 import { trustedHomeInviteRoutes, acceptInviteRoutes } from './routes/trustedHomeInvites'
 import { adminRoutes } from './routes/admin'
 import { intelligenceRoutes } from './routes/intelligence'
+import { constellationRoutes } from './routes/constellation'
 import { getIntelRuntime } from './services/intel/runtime'
 import { enrichmentQueue } from './services/enrichmentQueue'
 import { createTrustedHomeSyncScheduler } from './services/federation/trustedHomeSyncScheduler'
@@ -146,6 +147,11 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     db,
     localNodeId,
   } as Parameters<typeof libraryRoutes>[1] & { prefix: string })
+  app.register(constellationRoutes, {
+    prefix: '/api/v1',
+    db,
+    localNodeId,
+  } as Parameters<typeof constellationRoutes>[1] & { prefix: string })
   app.register(mediaRoutes, {
     prefix: '/api/v1/media',
     db,

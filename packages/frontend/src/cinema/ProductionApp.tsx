@@ -7,6 +7,7 @@ import type { CinemaSource } from './data/types'
 import { Ambient } from './screens/Ambient'
 import { Explore, Search, Library } from './screens/Browse'
 import { Detail } from './screens/Detail'
+import { Constellation } from './screens/Constellation'
 import { ProductionSettings } from './screens/ProductionSettings'
 import { ProductionMembers } from './screens/ProductionEntry'
 import { Unavailable, AdminOnly } from './screens/Unavailable'
@@ -27,6 +28,7 @@ export function ProductionApp({ source, session }: { source: CinemaSource; sessi
             <Route path="search" element={<Search />} />
             <Route path="library" element={<Library />} />
             <Route path="title/:id" element={<Detail />} />
+            <Route path="constellation" element={<Constellation />} />
             <Route path="watch/:id" element={<ProductionScreening />} />
             <Route path="media/:id" element={<MediaLink />} />
             <Route path="offline" element={<Unavailable title="Offline" text="Downloads are managed in the Helix app for Android. This browser does not store media." />} />

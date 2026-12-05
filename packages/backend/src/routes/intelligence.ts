@@ -5,6 +5,7 @@ import { ok, err } from '../lib/response'
 import { makeRequireAdmin } from '../middleware/auth'
 import { getIntelRuntime } from '../services/intel/runtime'
 import { readSettings, validateSettings, writeSettings, SettingsError } from '../services/intel/settings'
+import { reviewTheme, reviewEdge, reviewQueue, ReviewError } from '../services/intel/reviews'
 import { MODEL_PROFILES } from '../services/intel/providers/modelProfiles'
 
 /**
@@ -59,5 +60,23 @@ export async function intelligenceRoutes(app: FastifyInstance, opts: { db: Drizz
     } catch (e) {
       return ok({ ok: false, error: e instanceof Error ? e.message : 'failed', latencyMs: Date.now() - started })
     }
+  })
+
+  // Theme review: weakest inferred assertions first, with their evidence. Administrators only.
+  app.get<{ Querystring: { theme?: string; limit?: string } }>('/admin/intelligence/themes/review', { preHandler: requireAdmin }, async (req, reply) => {
+    try { return ok({ rows: reviewQueue(db, String(req.query.theme ?? ''), Number(req.query.limit) || 50) }) }
+    catch (e) { if (e instanceof ReviewError) { reply.status(400); return err(e.message) } throw e }
+  })
+
+  app.post<{ Body: { mediaItemId?: string; themeId?: string; decision?: string } }>('/admin/intelligence/themes/review', { preHandler: requireAdmin }, async (req, reply) => {
+    const b = req.body ?? {}
+    try { reviewTheme(db, req.user!.id, String(b.mediaItemId), String(b.themeId), b.decision as 'rejected'); return ok({ saved: true }) }
+    catch (e) { if (e instanceof ReviewError) { reply.status(400); return err(e.message) } throw e }
+  })
+
+  app.post<{ Body: { a?: string; b?: string; relation?: string; decision?: string } }>('/admin/intelligence/relationships/review', { preHandler: requireAdmin }, async (req, reply) => {
+    const b = req.body ?? {}
+    try { reviewEdge(db, req.user!.id, String(b.a), String(b.b), String(b.relation), b.decision as 'rejected'); return ok({ saved: true }) }
+    catch (e) { if (e instanceof ReviewError) { reply.status(400); return err(e.message) } throw e }
   })
 }

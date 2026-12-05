@@ -149,6 +149,8 @@ export interface DiscoveryState {
   /** How search runs for this member right now. `lexical` is the unchanged classic search. */
   mode: 'lexical' | 'strong' | 'hybrid'
   semantic: boolean
+  /** Media Constellations are available to this member (the server has intelligence enabled). */
+  constellations?: boolean
 }
 
 export type HomeState = 'normal' | 'loading' | 'degraded' | 'unreachable' | 'empty'

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { CaretLeft, Play, ArrowCounterClockwise, BookmarkSimple, Screencast } from '@phosphor-icons/react'
+import { CaretLeft, Play, ArrowCounterClockwise, BookmarkSimple, Screencast, ShareNetwork } from '@phosphor-icons/react'
 import { runLabel, seriesCount, tint, useCinema, useSource, useStage, whereOf } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { ThreadInline } from './Ambient'
@@ -47,6 +47,7 @@ export function Detail() {
             <Key variant="primary" disabled={w.down} style={{ height: 48, padding: '0 24px 0 18px', fontSize: 15 }} onClick={() => nav(`/watch/${t.id}`)}><Play weight="fill" size={16} aria-hidden />{w.down ? 'Unreachable' : p && p.state !== 'watched' ? `Resume · ${p.minutesLeft} min left` : 'Play'}</Key>
             {p && p.state !== 'watched' && <Key style={{ height: 48 }} onClick={() => nav(`/watch/${t.id}?from=start`)}><ArrowCounterClockwise aria-hidden />Start over</Key>}
             <Key pressed={inList} style={{ height: 48 }} onClick={() => { s.toggleWatchlist(t.id); toast(inList ? 'Removed from Watchlist' : 'Added to Watchlist') }}><BookmarkSimple weight={inList ? 'fill' : 'regular'} aria-hidden />{inList ? 'In Watchlist' : 'Watchlist'}</Key>
+            {s.discovery?.().constellations && <Key style={{ height: 48 }} onClick={() => nav(`/constellation?focus=title:${t.id}`, { state: { from: t.title } })}><ShareNetwork aria-hidden />Constellation</Key>}
             <Key variant="icon" aria-label="Play on another device" title="Helix Connect" style={{ width: 48, height: 48 }} onClick={() => nav('/connect-devices')}><Screencast size={19} aria-hidden /></Key>
           </div>
         </div>

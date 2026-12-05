@@ -20,3 +20,17 @@ All additions are backward compatible. Existing clients are unaffected: a reques
 * `POST /api/v1/admin/intelligence/provider/test` embeds a fixed neutral phrase to check the provider.
 
 There is deliberately no endpoint that downloads or installs a model.
+
+## Added (Phase 2: Media Constellations)
+
+All member routes work inside the caller's libraries only, and answer 404 while Helix Intelligence is disabled.
+
+* `GET /api/v1/discover/constellation` takes `focus` (`title:<id>`, `theme:<id>` or `creator:<name>`) and optional `relations` (comma list). Returns a bounded graph: `focus`, `nodes`, `edges`, `items` (media cards for title nodes), `coverage`, `notices`, `unavailable`, `truncated`. Every edge has a `relation`, a `provenance` (`verified` catalogue fact, `inferred`, `similarity`, `admin`), a `strength` and `band`, a plain-language `explanation` and verbatim `evidence`. A title the caller cannot see answers 404, exactly like a missing one. Limits: 40 nodes, 60 edges, 8 per relation.
+* `GET /api/v1/discover/themes` themes with how many titles the caller can see; themes with none are omitted.
+* `GET /api/v1/discover/capabilities` also returns `constellations` (boolean).
+
+## Added (Phase 2, administrator)
+
+* `GET /api/v1/admin/intelligence/themes/review` takes `theme` and `limit`. Weakest inferred assertions first, with evidence and any existing decision.
+* `POST /api/v1/admin/intelligence/themes/review` body `{mediaItemId, themeId, decision: rejected|accepted|clear}`. Decisions are durable and survive every rebuild.
+* `POST /api/v1/admin/intelligence/relationships/review` body `{a, b, relation, decision}` for a pair of titles.

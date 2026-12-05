@@ -41,7 +41,7 @@ export interface ItemWhy {
 }
 
 export type SearchMode = 'lexical' | 'strong' | 'hybrid' | 'semantic'
-export interface DiscoveryCapabilities { mode: 'lexical' | 'strong' | 'hybrid'; semantic: boolean; similar: boolean }
+export interface DiscoveryCapabilities { mode: 'lexical' | 'strong' | 'hybrid'; semantic: boolean; similar: boolean; constellations?: boolean }
 
 export type CopyState = 'ready' | 'missing' | 'offline' | 'unverified' | 'unsupported'
 
