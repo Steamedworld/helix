@@ -47,3 +47,13 @@ All routes answer 404 while Helix Intelligence is off. Everything is computed fr
 * The viewer preference `curatorUsesHistory` (default false) is the consent switch and is also settable through `PUT /api/v1/me/preferences`.
 * Collections accept `kind: "intelligent"` with closed-vocabulary rules (`themes`, `match`, `excludeThemes`, `genres`, `yearFrom`, `yearTo`, `unwatched`, `minStrength`, `sort`, `limit`). They are evaluated per viewer inside their libraries, keep private and household visibility, and evaluate to nothing while Helix Intelligence is off.
 * `GET /api/v1/admin/intelligence/status` also reports `curator.profiles`, a count with no member or taste detail.
+
+## Added (Phase 4: Ask Helix)
+
+Answers 404 while Helix Intelligence is off. Read-only, member-scoped, ephemeral.
+
+* `POST /api/v1/discover/ask` body `{query, conversationId?, limit?}`. The question becomes a structured plan, never a query or command. Returns `conversationId`, `turn`, `mode` (`basic`, or `assisted` when an optional local model refined the plan), `summary`, `understood` (chips), `unsupported` (things the metadata cannot answer, said plainly), `matches` (each with `why` lines labelled `fact` or `inferred`, with verbatim `evidence` for themes), `total`, `relaxations` (what to drop for more results, with counts inside the caller's libraries), `notices`, and `items` (media cards). Permissions are re-evaluated on every turn. Limits: 300-character questions, 20 turns, 20 minutes, 30 questions per minute per member; 429 and 503 when over.
+* `DELETE /api/v1/discover/ask/:id` ends a conversation. A conversation belonging to someone else answers as unknown.
+* `GET /api/v1/discover/capabilities` also returns `ask` (boolean).
+
+Conversations live in server memory only and hold nothing but the last structured plan.

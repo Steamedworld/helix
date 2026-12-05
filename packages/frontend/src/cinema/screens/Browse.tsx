@@ -38,9 +38,10 @@ export function Explore() {
   return (
     <div data-screen-label="Explore" style={page('rgba(5,5,6,.88)')}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres · {s.collections().length} collections</span></div>
-      {(s.discovery?.().curator || s.discovery?.().constellations) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 0' }}>
+      {(s.discovery?.().curator || s.discovery?.().constellations || s.discovery?.().ask) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 0' }}>
         {s.discovery?.().constellations && <Key onClick={() => nav('/constellation')}>Themes and connections</Key>}
         {s.discovery?.().curator && <Key onClick={() => nav('/curator')}>Personal Curator</Key>}
+        {s.discovery?.().ask && <Key onClick={() => nav('/ask')}>Ask Helix</Key>}
       </div>}
       <SectionLabel>GENRES</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 10 }}>

@@ -14,6 +14,7 @@ import { Explore, Search, Library } from './screens/Browse'
 import { Detail } from './screens/Detail'
 import { Constellation } from './screens/Constellation'
 import { Curator } from './screens/Curator'
+import { AskHelix } from './screens/AskHelix'
 import { Screening } from './screens/Screening'
 import { Offline, ConnectDevices, TrustedHomes, Settings } from './screens/Ecosystem'
 import { Control } from './screens/Control'
@@ -36,6 +37,7 @@ export function CinemaApp({ source, session }: { source: CinemaSource; session?:
             <Route path="title/:id" element={<Detail />} />
             <Route path="constellation" element={<Constellation />} />
             <Route path="curator" element={<Curator />} />
+            <Route path="ask" element={<AskHelix />} />
             <Route path="watch/:id" element={<Screening />} />
             <Route path="offline" element={<Offline />} />
             <Route path="connect-devices" element={<ConnectDevices />} />

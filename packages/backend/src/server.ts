@@ -34,6 +34,7 @@ import { adminRoutes } from './routes/admin'
 import { intelligenceRoutes } from './routes/intelligence'
 import { constellationRoutes } from './routes/constellation'
 import { curatorRoutes } from './routes/curator'
+import { askRoutes } from './routes/ask'
 import { getIntelRuntime } from './services/intel/runtime'
 import { enrichmentQueue } from './services/enrichmentQueue'
 import { createTrustedHomeSyncScheduler } from './services/federation/trustedHomeSyncScheduler'
@@ -158,6 +159,11 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     db,
     localNodeId,
   } as Parameters<typeof curatorRoutes>[1] & { prefix: string })
+  app.register(askRoutes, {
+    prefix: '/api/v1',
+    db,
+    localNodeId,
+  } as Parameters<typeof askRoutes>[1] & { prefix: string })
   app.register(mediaRoutes, {
     prefix: '/api/v1/media',
     db,

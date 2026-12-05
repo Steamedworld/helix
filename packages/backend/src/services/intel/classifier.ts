@@ -23,7 +23,7 @@ const MAX_EVIDENCE = 3
 const WINDOW = 50
 
 /** Fold case and diacritics per character, keeping a map back to the original index so snippets stay verbatim. */
-function fold(text: string): { folded: string; map: number[] } {
+export function fold(text: string): { folded: string; map: number[] } {
   let folded = ''
   const map: number[] = []
   let i = 0
@@ -63,6 +63,19 @@ function compileTheme(theme: ThemeDef): Compiled[] {
   }
   compiledByTheme.set(theme.id, out)
   return out
+}
+
+/** Theme words found in free text (a member's question): whole-word, folded, deterministic. Returns the spans so callers can strip them. */
+export function matchThemeTerms(foldedText: string, themes: ThemeDef[] = THEMES_V1): Array<{ themeId: string; start: number; end: number }> {
+  const out: Array<{ themeId: string; start: number; end: number }> = []
+  for (const theme of themes) {
+    for (const c of compileTheme(theme)) {
+      const g = new RegExp(c.re.source, 'gu')
+      let m: RegExpExecArray | null
+      while ((m = g.exec(foldedText)) && out.length < 200) { out.push({ themeId: theme.id, start: m.index, end: m.index + m[0].length }); if (m[0].length === 0) g.lastIndex++ }
+    }
+  }
+  return out.sort((a, b) => a.start - b.start || b.end - a.end || a.themeId.localeCompare(b.themeId))
 }
 
 function fieldTexts(d: KnowledgeDoc): Array<[EvidenceField, string]> {

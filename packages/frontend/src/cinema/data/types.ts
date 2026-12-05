@@ -153,6 +153,8 @@ export interface DiscoveryState {
   constellations?: boolean
   /** Personal Curator is available (the server has intelligence enabled). */
   curator?: boolean
+  /** Ask Helix is available (the server has intelligence enabled). */
+  ask?: boolean
 }
 
 export type HomeState = 'normal' | 'loading' | 'degraded' | 'unreachable' | 'empty'
