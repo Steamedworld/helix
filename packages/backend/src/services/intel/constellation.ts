@@ -72,7 +72,7 @@ const band = (s: number): GraphEdge['band'] => (s >= 0.8 ? 'strong' : s >= 0.5 ?
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Effective theme assertions: classifier rows minus administrator rejections, plus administrator acceptances. */
-const EFF: SQL = sql`(
+export const EFF: SQL = sql`(
   SELECT item, theme, max(s) AS s FROM (
     SELECT a.media_item_id AS item, a.theme_id AS theme, a.strength AS s FROM intel_theme_assertions a
     WHERE NOT EXISTS (SELECT 1 FROM intel_theme_reviews r WHERE r.media_item_id = a.media_item_id AND r.theme_id = a.theme_id AND r.decision = 'rejected')
@@ -441,14 +441,19 @@ const CACHE_MAX = 64
  * the embedding model identity (similarity edges depend on it). Not enough on its own: every hit is re-resolved
  * against the CURRENT scope before it is returned.
  */
-export function revisionKey(db: DrizzleDB, scope: Scope, memberId: string, focus: FocusRef, relations: string[] | undefined): string {
+/** Scope-local revisions of everything a derived result depends on besides the viewer and the request. */
+export function scopeStamp(db: DrizzleDB, scope: Scope): unknown[] {
   const cat = db.get<{ n: number; u: string | null }>(sql`SELECT count(*) AS n, max(mi.updated_at) AS u FROM media_items mi WHERE ${scopeSql(scope)} AND ${intelKindsSql}`)
   const cls = db.get<{ n: number; u: string | null }>(sql`SELECT count(*) AS n, max(c.built_at) AS u FROM intel_classified c JOIN media_items mi ON mi.id = c.media_item_id WHERE ${scopeSql(scope)} AND ${intelKindsSql}`)
   const rv = db.get<{ n: number; u: string | null }>(sql`SELECT count(*) AS n, max(at) AS u FROM intel_theme_reviews`)
   const ev = db.get<{ n: number; u: string | null }>(sql`SELECT count(*) AS n, max(at) AS u FROM intel_edge_reviews`)
+  return [cat, cls, rv, ev, TAXONOMY_VERSION]
+}
+
+export function revisionKey(db: DrizzleDB, scope: Scope, memberId: string, focus: FocusRef, relations: string[] | undefined): string {
   const rt = getIntelRuntime(db)
   const model = rt.semanticAvailable ? (rt.settings.embedding?.model ?? 'model') : 'none'
-  return createHash('sha256').update(JSON.stringify([memberId, scope.ids, cat, cls, rv, ev, TAXONOMY_VERSION, focus, [...(relations ?? [])].sort(), model])).digest('hex')
+  return createHash('sha256').update(JSON.stringify([memberId, scope.ids, scopeStamp(db, scope), focus, [...(relations ?? [])].sort(), model])).digest('hex')
 }
 
 export async function constellationCached(db: DrizzleDB, scope: Scope, memberId: string, focus: FocusRef, relations?: Relation[], signal?: AbortSignal): Promise<{ result: Constellation | null; cached: boolean }> {

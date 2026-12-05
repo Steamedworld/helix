@@ -17,8 +17,8 @@ export interface Recommendation {
   reason: { kind: 'because'; seedId: string; seedTitle: string } | { kind: 'genre'; genre: string }
 }
 
-interface Seed { id: string; title: string; weight: number; source: 'watched' | 'watchlist' }
-interface Features { genres: Set<string>; people: Map<string, number> }
+export interface Seed { id: string; title: string; weight: number; source: 'watched' | 'watchlist' }
+export interface Features { genres: Set<string>; people: Map<string, number> }
 
 const PERSON_WEIGHT: Record<string, number> = { director: 2, creator: 2, writer: 1, cast: 1 }
 const MIN_PROGRESS_RATIO = 0.3
@@ -35,7 +35,7 @@ function scope(ids: string[] | null) {
 }
 
 /** The member's taste seeds: watched titles (episodes count toward their series) and watchlist. */
-function loadSeeds(db: DrizzleDB, userId: string, viewable: string[] | null, now: number): Seed[] {
+export function loadSeeds(db: DrizzleDB, userId: string, viewable: string[] | null, now: number): Seed[] {
   const rows = db.all<{ id: string; title: string; kind: string; show_id: string | null; show_title: string | null; pos: number; dur: number | null; completed: number; updated_at: string }>(sql`
     SELECT mi.id, mi.title, mi.kind, show.id AS show_id, show.title AS show_title,
            w.position_seconds AS pos, w.duration_seconds AS dur, w.completed, w.updated_at
@@ -66,7 +66,7 @@ function loadSeeds(db: DrizzleDB, userId: string, viewable: string[] | null, now
   return [...seeds.values()]
 }
 
-function loadFeatures(db: DrizzleDB, ids: string[]): Map<string, Features> {
+export function loadFeatures(db: DrizzleDB, ids: string[]): Map<string, Features> {
   const out = new Map<string, Features>()
   const get = (id: string) => {
     let f = out.get(id)

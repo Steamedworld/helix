@@ -41,7 +41,7 @@ export interface ItemWhy {
 }
 
 export type SearchMode = 'lexical' | 'strong' | 'hybrid' | 'semantic'
-export interface DiscoveryCapabilities { mode: 'lexical' | 'strong' | 'hybrid'; semantic: boolean; similar: boolean; constellations?: boolean }
+export interface DiscoveryCapabilities { mode: 'lexical' | 'strong' | 'hybrid'; semantic: boolean; similar: boolean; constellations?: boolean; curator?: boolean }
 
 export type CopyState = 'ready' | 'missing' | 'offline' | 'unverified' | 'unsupported'
 
@@ -157,7 +157,7 @@ export interface CollectionSummary {
   id: string
   name: string
   description: string | null
-  kind: 'manual' | 'smart'
+  kind: 'manual' | 'smart' | 'intelligent'
   visibility: 'private' | 'household'
   rules: SmartRules | null
   editable: boolean

@@ -3,6 +3,10 @@ import { collections, collectionItems, mediaItems } from '../../db/schema'
 import type { DrizzleDB } from '../../db/client'
 import type { AuthUser } from '../../middleware/auth'
 import { getViewableLibraryIds } from '../../lib/permissions'
+import { validateIntelligentRules, evaluateIntelligent, IntelligentRuleError } from '../intel/intelligentCollections'
+import { warmScope } from '../intel/constellation'
+import { getIntelRuntime } from '../intel/runtime'
+import { makeScope } from '../intel/scope'
 import { searchLibrary, BROWSE_KINDS, SORTS, type LibraryFilters, type SortKey } from './search'
 
 /**
@@ -77,6 +81,13 @@ export function validateRules(raw: unknown): SmartRules {
   return out
 }
 
+function validateIntelligent(raw: unknown) {
+  try { return validateIntelligentRules(raw) } catch (e) {
+    if (e instanceof IntelligentRuleError) throw new CollectionError('invalid', e.message)
+    throw e
+  }
+}
+
 export function canViewCollection(user: AuthUser, c: Collection): boolean {
   return c.visibility === 'household' || c.owner_user_id === user.id
 }
@@ -126,18 +137,19 @@ function validDescription(v: unknown): string | null {
 export async function createCollection(db: DrizzleDB, user: AuthUser, input: CollectionInput): Promise<Collection> {
   const name = validName(input.name)
   const kind = input.kind ?? 'manual'
-  if (kind !== 'manual' && kind !== 'smart') throw new CollectionError('invalid', 'kind must be manual or smart')
+  if (kind !== 'manual' && kind !== 'smart' && kind !== 'intelligent') throw new CollectionError('invalid', 'kind must be manual, smart or intelligent')
+  if (kind === 'intelligent' && !getIntelRuntime(db).settings.enabled) throw new CollectionError('invalid', 'Helix Intelligence is not turned on')
   const visibility = input.visibility ?? 'private'
   if (visibility !== 'private' && visibility !== 'household') throw new CollectionError('invalid', 'visibility must be private or household')
   if (visibility === 'household' && user.role !== 'admin') throw new CollectionError('forbidden', 'Only admins can create household collections')
-  const rules = kind === 'smart' ? validateRules(input.rules ?? {}) : null
+  const rules = kind === 'smart' ? validateRules(input.rules ?? {}) : kind === 'intelligent' ? validateIntelligent(input.rules) : null
   const now = new Date().toISOString()
   const row = {
     id: crypto.randomUUID(),
     owner_user_id: visibility === 'household' ? null : user.id,
     name,
     description: validDescription(input.description),
-    kind: kind as 'manual' | 'smart',
+    kind: kind as 'manual' | 'smart' | 'intelligent',
     rules_json: rules ? JSON.stringify(rules) : null,
     visibility: visibility as 'private' | 'household',
     created_at: now,
@@ -153,8 +165,8 @@ export async function updateCollection(db: DrizzleDB, user: AuthUser, id: string
   if (input.name !== undefined) set.name = validName(input.name)
   if (input.description !== undefined) set.description = validDescription(input.description)
   if (input.rules !== undefined) {
-    if (c.kind !== 'smart') throw new CollectionError('invalid', 'Only smart collections have rules')
-    set.rules_json = JSON.stringify(validateRules(input.rules))
+    if (c.kind !== 'smart' && c.kind !== 'intelligent') throw new CollectionError('invalid', 'Only smart collections have rules')
+    set.rules_json = JSON.stringify(c.kind === 'intelligent' ? validateIntelligent(input.rules) : validateRules(input.rules))
   }
   if (input.visibility !== undefined && input.visibility !== c.visibility) {
     throw new CollectionError('invalid', 'Visibility cannot be changed; create a new collection')
@@ -221,6 +233,13 @@ export async function reorderCollection(db: DrizzleDB, user: AuthUser, id: strin
 /** Item ids for this viewer, in display order, permission-filtered. */
 export async function collectionItemIds(db: DrizzleDB, user: AuthUser, c: Collection, limit = 200, offset = 0): Promise<{ ids: string[]; total: number }> {
   const viewable = await getViewableLibraryIds(user, db)
+  if (c.kind === 'intelligent') {
+    // Evaluated per viewer, inside their libraries. Off while Helix Intelligence is off; never an executable query.
+    if (!getIntelRuntime(db).settings.enabled) return { ids: [], total: 0 }
+    const scope = makeScope(viewable)
+    await warmScope(db, scope)
+    return evaluateIntelligent(db, scope, user.id, validateIntelligent(c.rules_json ? JSON.parse(c.rules_json) : undefined), limit, offset)
+  }
   if (c.kind === 'smart') {
     const rules = c.rules_json ? validateRules(JSON.parse(c.rules_json)) : {}
     const cap = rules.limit ?? MAX_SMART_LIMIT

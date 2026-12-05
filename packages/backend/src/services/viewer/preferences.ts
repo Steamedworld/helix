@@ -56,6 +56,13 @@ function validateLanguage(field: string): Validator {
   }
 }
 
+type PreferenceListener = (db: DrizzleDB, userId: string, prev: ViewerPreferences, next: ViewerPreferences) => void
+const listeners: PreferenceListener[] = []
+/** Extension point: derived data that depends on a preference (e.g. a consent) learns when it changed. Must not throw. */
+export function registerPreferenceListener(fn: PreferenceListener): void {
+  if (!listeners.includes(fn)) listeners.push(fn)
+}
+
 /** Register extra preference fields (later phases extend the schema here). */
 export function registerPreferenceField<K extends string>(key: K, defaultValue: unknown, validator: Validator): void {
   ;(DEFAULT_PREFERENCES as unknown as Record<string, unknown>)[key] = defaultValue
@@ -103,5 +110,8 @@ export async function updatePreferences(db: DrizzleDB, userId: string, patch: Re
   await db.insert(userPreferences)
     .values({ user_id: userId, prefs_json: JSON.stringify(next), updated_at: now })
     .onConflictDoUpdate({ target: userPreferences.user_id, set: { prefs_json: JSON.stringify(next), updated_at: now } })
+  for (const fn of listeners) {
+    try { fn(db, userId, current, next as ViewerPreferences) } catch { /* a listener must never break a preference save */ }
+  }
   return next as ViewerPreferences
 }

@@ -262,7 +262,7 @@ export const collections = sqliteTable('collections', {
   owner_user_id: text('owner_user_id').references(() => users.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   description: text('description'),
-  kind: text('kind', { enum: ['manual', 'smart'] }).notNull().default('manual'),
+  kind: text('kind', { enum: ['manual', 'smart', 'intelligent'] }).notNull().default('manual'),
   rules_json: text('rules_json'),
   visibility: text('visibility', { enum: ['private', 'household'] }).notNull().default('private'),
   created_at: text('created_at').notNull(),

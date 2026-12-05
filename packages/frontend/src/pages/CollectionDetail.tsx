@@ -51,14 +51,14 @@ export function CollectionDetail() {
           {data.description && <p className="muted" style={{ marginTop: 6 }}>{data.description}</p>}
           <p className="muted" style={{ fontSize: 13, marginTop: 6 }}>
             {data.itemCount ?? data.items.length} title{(data.itemCount ?? data.items.length) === 1 ? '' : 's'}
-            {data.kind === 'smart' ? ' · updates automatically' : ''}
+            {data.kind === 'smart' || data.kind === 'intelligent' ? ' · updates automatically' : ''}
           </p>
         </div>
         {data.editable && <ConfirmDelete onConfirm={destroy} />}
       </div>
       {data.items.length === 0 && (
         <div className="surface empty-hint">
-          {data.kind === 'smart' ? 'Nothing matches these rules yet.' : 'Add titles from any film or series page.'}
+          {data.kind === 'smart' || data.kind === 'intelligent' ? 'Nothing matches these rules yet.' : 'Add titles from any film or series page.'}
         </div>
       )}
       <ItemGrid

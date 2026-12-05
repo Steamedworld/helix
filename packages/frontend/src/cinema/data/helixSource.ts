@@ -160,8 +160,8 @@ export function createHelixSource(user: AuthUser): CinemaSource {
     const gen = ++generation
     state = 'loading'; reason = undefined; bump()
     const caps = await getDiscoveryCapabilities()
-    if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic || (caps.data.constellations === true) !== (discoveryState.constellations === true))) {
-      discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic, constellations: caps.data.constellations === true }
+    if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic || (caps.data.constellations === true) !== (discoveryState.constellations === true) || (caps.data.curator === true) !== (discoveryState.curator === true))) {
+      discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic, constellations: caps.data.constellations === true, curator: caps.data.curator === true }
       queryResults.clear(); queryWhy.clear()
     }
     const home = await getHomeFeed()
@@ -291,7 +291,7 @@ export function createHelixSource(user: AuthUser): CinemaSource {
           const d = await getCollection(c.id); if (!d.ok) return
           const ids: string[] = []
           for (const it of d.data.items) { const id = await titleIdFor(it); if (id && !ids.includes(id)) ids.push(id) }
-          out.push({ id: c.id, title: c.name, type: c.kind === 'smart' ? 'Smart' : 'Manual', scope: c.visibility === 'household' ? 'Household' : 'Private', rule: c.description ?? (c.kind === 'smart' ? 'Updates automatically' : 'Chosen by hand'), titleIds: ids })
+          out.push({ id: c.id, title: c.name, type: c.kind === 'intelligent' ? 'Intelligent' : c.kind === 'smart' ? 'Smart' : 'Manual', scope: c.visibility === 'household' ? 'Household' : 'Private', rule: c.description ?? (c.kind === 'intelligent' ? 'Follows themes in your library' : c.kind === 'smart' ? 'Updates automatically' : 'Chosen by hand'), titleIds: ids })
         })
         collections = out.sort((a, b) => a.title.localeCompare(b.title)); bump()
       })()

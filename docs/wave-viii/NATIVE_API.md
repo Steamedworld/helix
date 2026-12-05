@@ -34,3 +34,16 @@ All member routes work inside the caller's libraries only, and answer 404 while 
 * `GET /api/v1/admin/intelligence/themes/review` takes `theme` and `limit`. Weakest inferred assertions first, with evidence and any existing decision.
 * `POST /api/v1/admin/intelligence/themes/review` body `{mediaItemId, themeId, decision: rejected|accepted|clear}`. Decisions are durable and survive every rebuild.
 * `POST /api/v1/admin/intelligence/relationships/review` body `{a, b, relation, decision}` for a pair of titles.
+
+## Added (Phase 3: Personal Curator)
+
+All routes answer 404 while Helix Intelligence is off. Everything is computed from the signed-in member's own signals, inside their libraries.
+
+* `GET /api/v1/discover/curator` suggestions: `consent`, `basis` (`history` only after the member opts in, otherwise `catalog`), `picks`, `overlooked`, `notices`, `items` (media cards). Each pick has a `reason` (`theme`, `creator`, `genre`, `overlooked`), `truth` (`fact` or `inferred`), and verbatim `evidence` for themes.
+* `PUT /api/v1/discover/curator/consent` body `{enabled: boolean}`. Turning it off deletes the stored profile immediately.
+* `GET /api/v1/discover/curator/profile` the member's own taste summary as weights (themes, genres, creators). Never titles or dates.
+* `DELETE /api/v1/discover/curator/profile` reset: forget what was learned; with consent on it is rebuilt from current history on next use.
+* `POST /api/v1/discover/curator/programme` body `{themeId?, minutes?, count?}` a short themed viewing programme within a time budget. Saving it uses the existing collection endpoints.
+* The viewer preference `curatorUsesHistory` (default false) is the consent switch and is also settable through `PUT /api/v1/me/preferences`.
+* Collections accept `kind: "intelligent"` with closed-vocabulary rules (`themes`, `match`, `excludeThemes`, `genres`, `yearFrom`, `yearTo`, `unwatched`, `minStrength`, `sort`, `limit`). They are evaluated per viewer inside their libraries, keep private and household visibility, and evaluate to nothing while Helix Intelligence is off.
+* `GET /api/v1/admin/intelligence/status` also reports `curator.profiles`, a count with no member or taste detail.

@@ -23,6 +23,8 @@ export async function intelligenceRoutes(app: FastifyInstance, opts: { db: Drizz
     return ok({
       ...rt.status(),
       profiles: Object.values(MODEL_PROFILES).map((p) => ({ id: p.id, label: p.label, dims: p.dims, multilingual: p.multilingual, upstream: p.upstream, expectedLicense: p.expectedLicense })),
+      // Aggregate only: how many members have a stored profile. Never whose, never what.
+      curator: { profiles: db.get<{ n: number }>(sql`SELECT count(*) AS n FROM intel_member_profiles`)?.n ?? 0 },
       lanDisclosure: { requests: audit?.n ?? 0, bytesSent: audit?.bytes ?? 0, lastAt: audit?.last ?? null },
     })
   })

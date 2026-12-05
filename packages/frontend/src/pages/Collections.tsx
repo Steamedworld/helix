@@ -112,7 +112,7 @@ function CollectionList({ title, items }: { title: string; items: CollectionSumm
             <Link to={`/collections/${c.id}`} className="surface collection-row">
               <span className="collection-name">{c.name}</span>
               <span className="muted collection-meta">
-                {c.kind === 'smart' ? 'Smart' : 'Hand-picked'} · {c.itemCount ?? 0} title{c.itemCount === 1 ? '' : 's'}
+                {c.kind === 'smart' ? 'Smart' : c.kind === 'intelligent' ? 'Intelligent' : 'Hand-picked'} · {c.itemCount ?? 0} title{c.itemCount === 1 ? '' : 's'}
               </span>
             </Link>
           </li>

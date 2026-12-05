@@ -58,7 +58,7 @@ function serializeCollection(c: Collection, user: AuthUser, itemCount?: number) 
     description: c.description,
     kind: c.kind,
     visibility: c.visibility,
-    rules: c.kind === 'smart' && c.rules_json ? JSON.parse(c.rules_json) : null,
+    rules: (c.kind === 'smart' || c.kind === 'intelligent') && c.rules_json ? JSON.parse(c.rules_json) : null,
     editable: canEditCollection(user, c),
     updatedAt: c.updated_at,
     ...(itemCount !== undefined ? { itemCount } : {}),
@@ -126,7 +126,7 @@ export async function libraryExperienceRoutes(
   app.get('/discover/capabilities', { preHandler: requireAuth }, async () => {
     const rt = getIntelRuntime(db)
     const semantic = rt.semanticAvailable
-    return ok({ mode: !rt.settings.enabled ? 'lexical' : semantic ? 'hybrid' : 'strong', semantic, similar: true, constellations: rt.settings.enabled })
+    return ok({ mode: !rt.settings.enabled ? 'lexical' : semantic ? 'hybrid' : 'strong', semantic, similar: true, constellations: rt.settings.enabled, curator: rt.settings.enabled })
   })
 
   // GET /discover/similar/:id — titles like this one, inside the viewer's libraries only

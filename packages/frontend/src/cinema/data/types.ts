@@ -92,7 +92,7 @@ export interface Member {
 export interface Collection {
   id: string
   title: string
-  type: 'Manual' | 'Smart'
+  type: 'Manual' | 'Smart' | 'Intelligent'
   scope: 'Household' | 'Private'
   rule: string
   titleIds: string[]
@@ -151,6 +151,8 @@ export interface DiscoveryState {
   semantic: boolean
   /** Media Constellations are available to this member (the server has intelligence enabled). */
   constellations?: boolean
+  /** Personal Curator is available (the server has intelligence enabled). */
+  curator?: boolean
 }
 
 export type HomeState = 'normal' | 'loading' | 'degraded' | 'unreachable' | 'empty'
