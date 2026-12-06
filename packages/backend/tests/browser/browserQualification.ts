@@ -96,7 +96,7 @@ async function main() {
     const ok = await page.evaluate(async () => {
       await document.fonts.ready
       const deadline = performance.now() + 10000
-      while (document.getAnimations().some((a) => a.playState === 'running' || a.playState === 'pending')) {
+      while (document.getAnimations().some((a) => a.playState === 'running' || a.pending)) {
         if (performance.now() > deadline) return false
         await new Promise((r) => requestAnimationFrame(r))
       }
