@@ -1,0 +1,1760 @@
+{
+  "chromium": "158.0.8127.88",
+  "generatedAt": "2026-12-06T23:15:58.070Z",
+  "summary": [
+    {
+      "mode": "ordinary",
+      "runs": 10,
+      "earlyFailures": 10,
+      "earlyNodeCounts": [
+        6,
+        6,
+        6,
+        7,
+        7,
+        7,
+        7,
+        7,
+        6,
+        7
+      ],
+      "settledFailures": 0,
+      "settledNodeCounts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stableAlways": true
+    },
+    {
+      "mode": "reduced-motion",
+      "runs": 10,
+      "earlyFailures": 0,
+      "earlyNodeCounts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "settledFailures": 0,
+      "settledNodeCounts": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "stableAlways": true
+    }
+  ],
+  "results": [
+    {
+      "mode": "ordinary",
+      "rep": 0,
+      "loadavg1": 0.28,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 3.44,
+            "fg": "#060608",
+            "bg": "#68645e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575957,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 1,
+      "loadavg1": 0.28,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 3.44,
+            "fg": "#060608",
+            "bg": "#68645e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.666451,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 117
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 2,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 3.48,
+            "fg": "#060608",
+            "bg": "#68655e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575809,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 3,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 2.72,
+            "fg": "#555554",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 2.36,
+            "fg": "#060607",
+            "bg": "#4e4c47",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.576165,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 4,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 2.72,
+            "fg": "#555554",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 2.36,
+            "fg": "#060607",
+            "bg": "#4e4c47",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468281,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 5,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 1.73,
+            "fg": "#383838",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.36,
+            "fg": "#282727",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 1.69,
+            "fg": "#383838",
+            "bg": "#09090a",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.36,
+            "fg": "#282727",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 1.69,
+            "fg": "#383838",
+            "bg": "#09090a",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.36,
+            "fg": "#282727",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 1.58,
+            "fg": "#050607",
+            "bg": "#34322f",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.468684,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 6,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 2.72,
+            "fg": "#555554",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 2.36,
+            "fg": "#060607",
+            "bg": "#4e4c47",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575755,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 7,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 2.72,
+            "fg": "#555554",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 2.36,
+            "fg": "#060607",
+            "bg": "#4e4c47",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575666,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 8,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 3.97,
+            "fg": "#71716f",
+            "bg": "#0d0d0e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 2.44,
+            "fg": "#4f4e4b",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 3.44,
+            "fg": "#060608",
+            "bg": "#68645e",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.575654,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "ordinary",
+      "rep": 9,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [
+          {
+            "target": "h1",
+            "ratio": 2.72,
+            "fg": "#555554",
+            "bg": "#050506",
+            "expected": "3:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-name\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-name",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "label[for=\"hx-pass\"]",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "#hx-pass",
+            "ratio": 2.63,
+            "fg": "#555554",
+            "bg": "#0b0b0c",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": ".muted",
+            "ratio": 1.82,
+            "fg": "#3c3b39",
+            "bg": "#050506",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "target": "button",
+            "ratio": 2.36,
+            "fg": "#060607",
+            "bg": "#4e4c47",
+            "expected": "4.5:1",
+            "opacityChain": [
+              {
+                "tag": "div",
+                "opacity": 0.46803,
+                "anim": [
+                  {
+                    "name": "cosIn",
+                    "state": "running",
+                    "t": 83
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "running": 1,
+        "total": 1
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 0,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 1,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 2,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 3,
+      "loadavg1": 0.33,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 4,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 5,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 6,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 7,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 8,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    },
+    {
+      "mode": "reduced-motion",
+      "rep": 9,
+      "loadavg1": 0.39,
+      "cores": 4,
+      "early": {
+        "nodes": [],
+        "running": 0,
+        "total": 0
+      },
+      "stable": {
+        "stable": true
+      },
+      "settled": {
+        "nodes": 0,
+        "detail": []
+      }
+    }
+  ]
+}

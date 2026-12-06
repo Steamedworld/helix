@@ -1,12 +1,12 @@
 {
-  "status": "FAIL",
-  "generatedAt": "2026-12-06T20:34:40.715Z",
+  "status": "PASS",
+  "generatedAt": "2026-12-01T01:08:57.156Z",
   "scope": "single Home; real Chromium; software codecs only",
   "checks": [
     {
       "name": "axe: login has no serious/critical violations",
-      "status": "FAIL",
-      "detail": "color-contrast(7): h1 Element has insufficient color contrast of 2.72 (foreground color: #555554, background col | label[for=\"hx-name\"] Element has insufficient color contrast of 1.82 (foreground color: #3c3b39, background col | #hx-name Element has insufficient color contrast of 2.63 (foreground color: #555554, background col"
+      "status": "PASS",
+      "detail": "2 minor/moderate"
     },
     {
       "name": "login with keyboard Enter reaches the app",
@@ -29,7 +29,7 @@
     {
       "name": "axe: libraries has no serious/critical violations",
       "status": "PASS",
-      "detail": "0 minor/moderate"
+      "detail": "1 minor/moderate"
     },
     {
       "name": "axe: settings has no serious/critical violations",
@@ -39,7 +39,7 @@
     {
       "name": "axe: nodes has no serious/critical violations",
       "status": "PASS",
-      "detail": "0 minor/moderate"
+      "detail": "1 minor/moderate"
     },
     {
       "name": "library scan produced both test titles",
@@ -54,7 +54,7 @@
     {
       "name": "real playback advances (direct play, VP9/Opus WebM)",
       "status": "PASS",
-      "detail": "0.00s → 2.44s"
+      "detail": "0.01s → 2.45s"
     },
     {
       "name": "keyboard \"k\" pauses the player",
@@ -77,12 +77,12 @@
     {
       "name": "cross-Home: choosing it opens the other Home’s copy",
       "status": "PASS",
-      "detail": "edfcb046-008b-4dc7-8505-58f81b60d1df"
+      "detail": "6d28feac-603e-4015-832e-71542c875a08"
     },
     {
       "name": "cross-Home: the switched copy really plays",
       "status": "PASS",
-      "detail": "1.41s → 3.92s"
+      "detail": "1.43s → 3.94s"
     },
     {
       "name": "non-zero switch: playback on the source advanced to a confirmed non-zero position",
@@ -96,7 +96,7 @@
     {
       "name": "non-zero switch: the equivalent copy plays",
       "status": "PASS",
-      "detail": "5.62s → 8.13s"
+      "detail": "5.63s → 8.13s"
     },
     {
       "name": "non-zero switch: resumed within the documented tolerance of the confirmed position",

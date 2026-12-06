@@ -16,7 +16,8 @@ import { createServer } from 'net'
 
 const req = createRequire(__filename)
 const repoRoot = resolve(__dirname, '../../../..')
-const evidencePath = process.env.HELIX_BROWSER_EVIDENCE ?? join(repoRoot, 'docs/wave-vi/evidence/browser-qualification.json')
+// Wave VI's recorded run lives in docs/wave-vi/evidence and is historical evidence: a manual run must never overwrite it.
+const evidencePath = process.env.HELIX_BROWSER_EVIDENCE ?? join(repoRoot, 'docs/wave-viii/evidence/browser-qualification.json')
 
 interface Check { name: string; status: 'PASS' | 'FAIL' | 'NOT_RUN'; detail?: string }
 const checks: Check[] = []
@@ -85,7 +86,28 @@ async function main() {
   const browserVersion = browser.version()
   console.log(`Chromium ${browserVersion}`)
 
+  /**
+   * Explicit readiness condition for any audit: web fonts loaded, no CSS/Web animation running or pending, and two
+   * animation frames painted. Cinema screens fade in (`cosIn`), and axe folds ancestor opacity into the contrast it
+   * computes, so sampling mid-fade reports a contrast the user never sees at rest (Wave VIII-Q: reproduced identically on
+   * the Wave VII baseline; the settled page has 0 violations). No timers: it fails (and so fails the check) if the page never settles.
+   */
+  const settle = async (page: any) => {
+    const ok = await page.evaluate(async () => {
+      await document.fonts.ready
+      const deadline = performance.now() + 10000
+      while (document.getAnimations().some((a) => a.playState === 'running' || a.playState === 'pending')) {
+        if (performance.now() > deadline) return false
+        await new Promise((r) => requestAnimationFrame(r))
+      }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      return true
+    })
+    if (!ok) throw new Error('page did not reach a stable (animation-free) state within 10s')
+  }
+
   const axe = async (page: any, name: string) => {
+    await settle(page)
     await page.evaluate(axeSource)
     const res = await page.evaluate(async () => (window as any).axe.run(document, { resultTypes: ['violations'] }))
     const bad = res.violations.filter((v: any) => v.impact === 'serious' || v.impact === 'critical')
@@ -118,7 +140,7 @@ async function main() {
     record('page has main and navigation landmarks', (await page.locator('main').count()) === 1 && (await page.locator('nav').count()) >= 1)
 
     for (const [name, path] of [['dashboard', '/'], ['libraries', '/libraries'], ['settings', '/settings'], ['nodes', '/nodes']] as const) {
-      await page.goto(`${base}${path}`); await page.waitForSelector('main'); await page.waitForTimeout(400)
+      await page.goto(`${base}${path}`); await page.waitForSelector('main')
       await axe(page, name)
     }
 
