@@ -10,9 +10,9 @@ Branch `integration/helix-intelligence`, head af843146, baseline `integration/he
 5. **Local Intelligence Engine**: resource governor (hardware profiles, playback/load/overnight holds), resumable indexing, dual-index activation and rollback, Helix Control → Intelligence panel with theme review. No download control.
 
 ## Evidence
-* Backend 1495 tests (baseline 1408), frontend 167 (baseline 137), all passing. 36 Wave VIII gate-doc'd tests per phase in `docs/wave-viii/PHASE*_GATE.md`.
+* Backend 1495 tests (baseline 1408), frontend 167 (baseline 137), all passing. Per-phase gate documents: `docs/wave-viii/PHASE*_GATE.md`.
 * Delete-hidden oracle passes for search, constellation, curator and Ask. Cache re-resolves ids against current scope.
-* Release check (full): 31 gates pass. Failures and non-runs below.
+* Release check (full, 35 gates): 32 pass, 2 fail, 1 NOT_RUN. Failures and non-runs below.
 
 ## Release check results (final run, then fixes)
 | Item | Result |
@@ -21,7 +21,7 @@ Branch `integration/helix-intelligence`, head af843146, baseline `integration/he
 | browser_qualification | **FAIL 29/30** (twice, then not re-run in full gate): `axe: login has no serious/critical violations`, colour contrast on the sign-in screen (Name label, field, h1). Login screens (`Entry.tsx`, `ProductionEntry.tsx`) and all CSS are unchanged from baseline, which was 30/30. Suspected cause: axe sampled while the entry fade-in animation (`cosIn .6s .4s`) was mid-fade under CPU load; the failing count varied 6 then 7. **Not proven**: a baseline rerun in a worktree returned NOT_RUN (no built assets), so this is unresolved and the gate is not claimed as passing. |
 | native_android_build | NOT_RUN: Android SDK unavailable in the cloud |
 | Physical P1 to P9 | NOT_RUN (physical devices) |
-| 35 Wave VII gates | 33 of the gates run here passed; the browser gate failed as above and Android build is NOT_RUN. Full 35/35 is NOT re-established. |
+| Total | 32 pass, lint fixed afterwards, browser still failing, Android build NOT_RUN. 35/35 is NOT re-established. |
 
 ## BLOCKED / NOT_RUN
 * Real-model semantic quality (e5-small vs bge-small): BLOCKED, no model admitted or downloaded. All quality numbers (theme classifier, curator 0.46 vs 0.23 baseline, Ask) are synthetic only.
