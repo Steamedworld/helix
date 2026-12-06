@@ -67,7 +67,7 @@ describe('Ask Helix', () => {
     const m = d.matches.find((x: { mediaItemId: string }) => x.mediaItemId === 'a-grief')
     const th = m.why.find((w: { kind: string }) => w.kind === 'theme')
     expect(th.truth).toBe('inferred')
-    const row = db.get<{ overview: string }>(sql`SELECT title, overview FROM media_items WHERE id = 'a-grief'`)!
+    const row = db.get<{ title: string; overview: string }>(sql`SELECT title, overview FROM media_items WHERE id = 'a-grief'`)!
     expect(th.evidence.length).toBeGreaterThan(0)
     for (const e of th.evidence) expect(`${row.title} ${row.overview}`.includes(e.snippet) || row.overview.includes(e.snippet) || row.title.includes(e.snippet)).toBe(true)
     expect(d.understood.some((c: { kind: string }) => c.kind === 'theme')).toBe(true)

@@ -1,0 +1,62 @@
+import os from 'os'
+
+/**
+ * Resource governor. Decides, from configuration and live signals, whether background indexing may run now and how hard.
+ * Pure decision logic with injectable signals, so it is deterministic to test. Helix never hosts a model itself: "unloading"
+ * is the provider's own keep-alive, and the governor's lever is to stop sending it work (which lets it idle out).
+ *
+ * Hardware profiles come from measured hardware. "low" is sized from the owner's i5-7500T (4 cores / 4 threads, AVX2+FMA,
+ * no AVX-512, no GPU) and is the default: one batch at a time, small batches, long pauses, and a load ceiling that keeps
+ * transcodes and playback ahead of indexing.
+ */
+export type ProfileId = 'low' | 'balanced' | 'high'
+export interface HardwareProfile { id: ProfileId; label: string; batch: number; pauseMs: number; maxLoadPerCore: number; queryConcurrency: number; basis: string }
+
+export const HARDWARE_PROFILES: Record<ProfileId, HardwareProfile> = {
+  low: { id: 'low', label: 'Low power (4-core CPU, no GPU)', batch: 8, pauseMs: 750, maxLoadPerCore: 0.5, queryConcurrency: 1, basis: 'Measured: Intel i5-7500T, 4 cores / 4 threads, AVX2+FMA, no AVX-512/VNNI, no usable GPU.' },
+  balanced: { id: 'balanced', label: 'Balanced (6-8 cores)', batch: 16, pauseMs: 250, maxLoadPerCore: 0.7, queryConcurrency: 2, basis: 'Estimate, not measured on owner hardware.' },
+  high: { id: 'high', label: 'High (12+ cores or GPU provider)', batch: 32, pauseMs: 100, maxLoadPerCore: 0.85, queryConcurrency: 4, basis: 'Estimate, not measured on owner hardware.' },
+}
+
+export interface QuietHours { /** Local minutes after midnight, inclusive start. */ startMin: number; /** exclusive end; may be less than start to wrap midnight */ endMin: number; /** Offset from UTC in minutes of the Home's timezone. */ utcOffsetMin: number }
+export interface GovernorSettings { profile: ProfileId; /** Indexing runs ONLY inside this window when set. */ indexingWindow: QuietHours | null; pauseWhenBusy: boolean }
+export const DEFAULT_GOVERNOR: GovernorSettings = { profile: 'low', indexingWindow: null, pauseWhenBusy: true }
+
+export interface Signals { now: Date; load1: number; cores: number; activeConversions: number }
+export type Reason = 'ok' | 'playback' | 'load' | 'outside_window'
+export interface Decision { allowed: boolean; reason: Reason; batch: number; pauseMs: number; retryInMs: number }
+
+export const liveSignals = (activeConversions: number): Signals => ({ now: new Date(), load1: os.loadavg()[0], cores: Math.max(1, os.cpus().length), activeConversions })
+
+export function inWindow(w: QuietHours, now: Date): boolean {
+  const local = ((now.getUTCHours() * 60 + now.getUTCMinutes() + w.utcOffsetMin) % 1440 + 1440) % 1440
+  return w.startMin <= w.endMin ? local >= w.startMin && local < w.endMin : local >= w.startMin || local < w.endMin
+}
+
+export function decide(g: GovernorSettings, s: Signals): Decision {
+  const p = HARDWARE_PROFILES[g.profile]
+  const base = { batch: p.batch, pauseMs: p.pauseMs }
+  if (g.pauseWhenBusy && s.activeConversions > 0) return { allowed: false, reason: 'playback', ...base, retryInMs: 5_000 }
+  if (g.indexingWindow && !inWindow(g.indexingWindow, s.now)) return { allowed: false, reason: 'outside_window', ...base, retryInMs: 5 * 60_000 }
+  if (g.pauseWhenBusy && s.load1 > p.maxLoadPerCore * s.cores) return { allowed: false, reason: 'load', ...base, retryInMs: 30_000 }
+  return { allowed: true, reason: 'ok', ...base, retryInMs: 0 }
+}
+
+export function validateGovernor(raw: unknown): GovernorSettings {
+  if (raw === undefined || raw === null) return { ...DEFAULT_GOVERNOR }
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('governor must be an object')
+  const r = raw as Record<string, unknown>
+  for (const k of Object.keys(r)) if (!['profile', 'indexingWindow', 'pauseWhenBusy'].includes(k)) throw new Error(`Unknown governor setting: ${k}`)
+  const profile = r.profile === undefined ? 'low' : r.profile
+  if (typeof profile !== 'string' || !(profile in HARDWARE_PROFILES)) throw new Error('Unknown hardware profile')
+  const pauseWhenBusy = r.pauseWhenBusy === undefined ? true : r.pauseWhenBusy
+  if (typeof pauseWhenBusy !== 'boolean') throw new Error('pauseWhenBusy must be true or false')
+  let w: QuietHours | null = null
+  if (r.indexingWindow !== undefined && r.indexingWindow !== null) {
+    const x = r.indexingWindow as Record<string, unknown>
+    const ok = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
+    if (typeof x !== 'object' || !ok(x.startMin, 0, 1439) || !ok(x.endMin, 0, 1439) || !ok(x.utcOffsetMin, -840, 840) || x.startMin === x.endMin) throw new Error('Invalid indexing window')
+    w = { startMin: x.startMin as number, endMin: x.endMin as number, utcOffsetMin: x.utcOffsetMin as number }
+  }
+  return { profile: profile as ProfileId, indexingWindow: w, pauseWhenBusy }
+}

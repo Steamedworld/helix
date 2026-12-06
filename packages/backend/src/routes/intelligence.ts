@@ -6,6 +6,7 @@ import { makeRequireAdmin } from '../middleware/auth'
 import { getIntelRuntime } from '../services/intel/runtime'
 import { readSettings, validateSettings, writeSettings, SettingsError } from '../services/intel/settings'
 import { reviewTheme, reviewEdge, reviewQueue, ReviewError } from '../services/intel/reviews'
+import { HARDWARE_PROFILES } from '../services/intel/governor'
 import { MODEL_PROFILES } from '../services/intel/providers/modelProfiles'
 
 /**
@@ -42,6 +43,34 @@ export async function intelligenceRoutes(app: FastifyInstance, opts: { db: Drizz
       throw e
     }
   })
+
+  app.get('/admin/intelligence/hardware-profiles', { preHandler: requireAdmin }, async () => ok({ profiles: Object.values(HARDWARE_PROFILES), recommended: 'low' }))
+
+  // Dual-index model change: build a candidate beside the active model, activate only when complete, roll back if needed.
+  // None of these download anything: the model must already be served by an endpoint the administrator approved.
+  app.put<{ Body: { embedding?: unknown } }>('/admin/intelligence/candidate', { preHandler: requireAdmin }, async (req, reply) => {
+    try {
+      const cur = readSettings(db)
+      const next = validateSettings({ ...cur, candidate: req.body?.embedding ?? null })
+      writeSettings(db, next)
+      getIntelRuntime(db).reconfigure()
+      return ok({ candidate: next.candidate !== null })
+    } catch (e) {
+      if (e instanceof SettingsError) { reply.status(400); return err(e.message) }
+      throw e
+    }
+  })
+  app.post('/admin/intelligence/candidate/activate', { preHandler: requireAdmin }, async (_req, reply) => {
+    const r = getIntelRuntime(db).activateCandidate()
+    if (!r.ok) { reply.status(409); return err(r.reason === 'no_candidate' ? 'There is no candidate model' : 'The candidate index is not complete yet') }
+    return ok({ activated: true })
+  })
+  app.post('/admin/intelligence/rollback', { preHandler: requireAdmin }, async (_req, reply) => {
+    const r = getIntelRuntime(db).rollback()
+    if (!r.ok) { reply.status(409); return err(r.reason === 'no_previous' ? 'There is no previous model' : 'The previous index is incomplete') }
+    return ok({ rolledBack: true })
+  })
+  app.post('/admin/intelligence/models/prune', { preHandler: requireAdmin }, async () => ok({ removed: getIntelRuntime(db).pruneUnusedModels() }))
 
   // Re-check every document against the catalog and resume embedding. Idempotent.
   app.post('/admin/intelligence/reindex', { preHandler: requireAdmin }, async (_req, reply) => {

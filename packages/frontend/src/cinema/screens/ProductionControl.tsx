@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Mark } from '../components/Mark'
 import { Key } from '../components/Key'
 import { Dialog } from '../components/Overlay'
+import { IntelligencePanel } from './IntelligencePanel'
 import { getHealth, type HealthResponse } from '../../api/health'
 import { listLibraries, triggerScan, getScanStatus } from '../../api/libraries'
 import { listDeviceSessions, revokeDeviceSession, type DeviceSession } from '../../api/devices'
@@ -15,8 +16,8 @@ import type { Library } from '@helix/shared'
  * without backend support is listed as unavailable rather than filled with sample data. Admin-only (see AdminOnly);
  * the server enforces the same on every call.
  */
-type Sec = 'overview' | 'libraries' | 'devices' | 'playback' | 'activity'
-const SECS: Array<[Sec, string]> = [['overview', 'Overview'], ['libraries', 'Libraries'], ['devices', 'Devices'], ['playback', 'Playback'], ['activity', 'Activity']]
+type Sec = 'overview' | 'libraries' | 'devices' | 'playback' | 'intelligence' | 'activity'
+const SECS: Array<[Sec, string]> = [['overview', 'Overview'], ['libraries', 'Libraries'], ['devices', 'Devices'], ['playback', 'Playback'], ['intelligence', 'Intelligence'], ['activity', 'Activity']]
 const MONO = '400 13px var(--mono)'
 const cell: React.CSSProperties = { padding: '9px 10px', borderBottom: '1px solid rgba(255,255,255,.06)', font: MONO, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 const when = (v: number | string | null) => (v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
@@ -79,6 +80,7 @@ export function ProductionControl() {
           {sessions === null ? <div className="muted">Reading…</div> : sessions.length === 0 ? <div className="muted">No apps or televisions are signed in.</div> : table(['DEVICE', 'MEMBER', 'PLATFORM', 'LAST SEEN', 'EXPIRES', ''], sessions.map((d) => [d.deviceName, d.userDisplayName ?? '—', d.platform, when(d.lastSeenAt), when(d.expiresAt), <Key style={{ minHeight: 30, height: 30, fontSize: 12 }} onClick={() => setConfirm(d)}>Sign out</Key>]), '1.3fr 1fr 100px 150px 150px 90px')}</>}
         {sec === 'playback' && <><h1 style={{ font: '300 28px var(--font)', letterSpacing: '-.03em', margin: '0 0 16px' }}>Playback</h1>
           {caps ? table(['CAPABILITY', 'STATE'], [['ffmpeg', caps.ffmpeg.available ? caps.ffmpeg.version ?? 'available' : 'missing'], ['ffprobe', caps.ffprobe.available ? caps.ffprobe.version ?? 'available' : 'missing'], ['Remux', caps.canRemux ? 'yes' : 'no'], ['Transcode', caps.canTranscode ? 'yes' : 'no'], ['Active video encoder', caps.activeVideoEncoder ?? 'none'], ['Software encoders', caps.software.qualification.replace('_', ' ')], ['Concurrent conversions', String(caps.maxConcurrentTranscodes)], ...caps.hardware.map((h) => [`Hardware · ${h.label}`, `${h.detected ? 'detected' : 'not detected'} · ${h.qualification.replace('_', ' ')}`])], '260px 1fr') : <div className="muted">Reading…</div>}</>}
+        {sec === 'intelligence' && <IntelligencePanel />}
         {sec === 'activity' && <><h1 style={{ font: '300 28px var(--font)', letterSpacing: '-.03em', margin: '0 0 16px' }}>Activity</h1>
           {events === null ? <div className="muted">Reading…</div> : events.length === 0 ? <div className="muted">No recorded activity.</div> : table(['WHEN', 'ACTION', 'RESULT', 'REASON'], events.map((e) => [when(e.occurredAt), e.action, e.result, e.reasonCode ?? '—']), '150px 1fr 100px 1fr')}</>}
       </div>

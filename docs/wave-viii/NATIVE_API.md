@@ -57,3 +57,15 @@ Answers 404 while Helix Intelligence is off. Read-only, member-scoped, ephemeral
 * `GET /api/v1/discover/capabilities` also returns `ask` (boolean).
 
 Conversations live in server memory only and hold nothing but the last structured plan.
+
+## Added (Phase 5, administrator)
+
+* `GET /api/v1/admin/intelligence/hardware-profiles` governor profiles (`low` measured on the owner's 4-core CPU, `balanced` and `high` estimates) and the recommended one.
+* `PUT /api/v1/admin/intelligence/settings` also accepts `governor` (`profile`, `indexingWindow` as local-minute start/end plus UTC offset, `pauseWhenBusy`), `candidate` and `previous`.
+* `PUT /api/v1/admin/intelligence/candidate` body `{embedding}` builds a second index beside the active one; it serves nothing until activated.
+* `POST /api/v1/admin/intelligence/candidate/activate` swaps it in; 409 until the candidate covers every current document.
+* `POST /api/v1/admin/intelligence/rollback` returns to the previous model while its embeddings are stored and complete.
+* `POST /api/v1/admin/intelligence/models/prune` deletes stored embeddings of models that are neither active, candidate nor previous.
+* `GET /api/v1/admin/intelligence/status` also reports `indexing.held` (`ok`, `playback`, `load`, `outside_window`), `governor`, `candidate` coverage and `previous`.
+
+There is still no endpoint that downloads or installs a model.
