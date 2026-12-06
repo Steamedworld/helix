@@ -1,0 +1,139 @@
+package app.helix.cinema.helix
+
+import app.helix.cinema.*
+import app.helix.data.HelixApi
+import app.helix.network.ApiException
+import app.helix.network.HelixHttp
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import kotlin.test.*
+
+/** The production IntelligenceSource over a real HTTP server: mapping, honest failure states, and "nothing is invented". */
+class HelixIntelligenceTest {
+    private lateinit var server: MockWebServer
+    @BeforeTest fun up() { server = MockWebServer().apply { start() } }
+    @AfterTest fun down() { server.shutdown() }
+    private fun ok(s: String) = MockResponse().setBody("""{"ok":true,"data":$s}""")
+    /** Resolver that maps every card to itself, except episodes, which belong to "show-of-<id>". */
+    private fun intel() = HelixIntelligence(HelixApi(HelixHttp(server.url("/")))) { cards -> cards.associate { it.id to if (it.kind == "episode") "show-of-${it.id}" else it.id } }
+
+    @Test fun capabilitiesOfAnOlderHomeAreOffNotAnError() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val c = (intel().capabilities() as Intel.Ok).value; assertFalse(c.enabled); assertFalse(c.canUseMeaning)
+    }
+    @Test fun meaningIsOfferedOnlyWhenTheHomeSaysItIsAvailable() = runBlocking {
+        server.enqueue(ok("""{"mode":"hybrid","semantic":false,"similar":true}"""))
+        assertFalse((intel().capabilities() as Intel.Ok).value.canUseMeaning)
+        server.enqueue(ok("""{"mode":"hybrid","semantic":true}"""))
+        assertTrue((intel().capabilities() as Intel.Ok).value.canUseMeaning)
+    }
+
+    @Test fun engineOffIsOffAndTheMessageSaysSoPlainly() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val r = intel().curator(); assertTrue(r is Intel.Off); assertTrue((r as Intel.Off).why.contains("not turned on"))
+    }
+    @Test fun aMissingTitleIsMissingNotOff() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"Not found"}"""))
+        val r = intel().constellation("title:gone"); assertTrue(r is Intel.Failed && r.missing)
+    }
+    @Test fun anEndedConversationIsReportedAsEnded() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"That conversation has ended"}"""))
+        val r = intel().ask("again", "c1"); assertTrue(r is Intel.Failed && r.ended)
+    }
+    @Test fun rateLimitAndBusyAreHonest() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(429).setBody("""{"ok":false,"error":"Too many questions. Try again in a minute."}"""))
+        assertTrue((intel().ask("x", null) as Intel.Failed).limited)
+        repeat(4) { server.enqueue(MockResponse().setResponseCode(503).setBody("""{"ok":false,"error":"busy"}""")) }
+        assertTrue((intel().ask("x", null) as Intel.Failed).why.contains("busy"))
+    }
+    @Test fun anUnreachableHomeFailsWithoutFabricatingAnAnswer() = runBlocking {
+        server.shutdown()
+        val r = intel().discover("night", DiscoveryMode.Words); assertTrue(r is Intel.Failed)
+        server = MockWebServer().apply { start() }
+    }
+
+    @Test fun discoveryKeepsTheHomesOrderCollapsesEpisodesAndCarriesWhy() = runBlocking {
+        server.enqueue(ok("""{"items":[{"id":"e1","kind":"episode","title":"Ep","why":{"by":["text"],"terms":["bus"],"fields":["title"]}},{"id":"m2","kind":"movie","title":"B","why":{"by":["meaning"],"similarity":0.6}},{"id":"e1b","kind":"episode","title":"Ep2"}],"total":3,"degraded":"semantic_busy"}"""))
+        val r = (intel().discover("bus", DiscoveryMode.Meaning) as Intel.Ok).value
+        assertEquals(listOf("show-of-e1", "m2", "show-of-e1b"), r.hits.map { it.titleId })
+        assertTrue(r.hits[0].why!!.byWords && !r.hits[0].why!!.byMeaning); assertTrue(r.hits[1].why!!.byMeaning)
+        assertEquals("semantic_busy", r.degraded); assertNotNull(IntelText.degraded(r.degraded))
+        assertEquals("Matched “bus” in title", IntelText.matchLine(r.hits[0].why))
+        assertEquals("Close in meaning (inferred by the local model)", IntelText.matchLine(r.hits[1].why))
+    }
+
+    @Test fun constellationResolvesTitleNodesAndKeepsProvenance() = runBlocking {
+        server.enqueue(ok("""{"focus":{"id":"theme:grief","type":"theme","label":"Grief"},"nodes":[{"id":"m1","type":"title","label":"Night Bus","year":2021},{"id":"creator:ann","type":"creator","label":"Ann"}],
+            "edges":[{"id":"a","from":"theme:grief","to":"m1","relation":"theme","provenance":"inferred","strength":0.9,"band":"strong","explanation":"Wording points to Grief.","evidence":[{"field":"overview","snippet":"loss"}]},
+                     {"id":"b","from":"creator:ann","to":"m1","relation":"creator","provenance":"verified","strength":1,"band":"strong","explanation":"Directed by Ann.","evidence":[]}],
+            "items":[{"id":"m1","kind":"movie","title":"Night Bus"}],"coverage":{"titlesInScope":5,"classified":4,"withThemes":2},"notices":[],"unavailable":[],"truncated":false}"""))
+        val v = (intel().constellation("theme:grief") as Intel.Ok).value
+        assertEquals("m1", v.nodes.first { it.type == "title" }.titleId); assertNull(v.nodes.first { it.type == "creator" }.titleId)
+        assertEquals(Provenance.Inferred, v.edges[0].provenance); assertEquals(Provenance.Fact, v.edges[1].provenance)
+        assertEquals("loss", v.edges[0].evidence.single().snippet)
+    }
+
+    @Test fun curatorReasonsAreBuiltFromTheHomesFactsOnly() = runBlocking {
+        server.enqueue(ok("""{"consent":true,"basis":"history","notices":["index_warming"],"picks":[{"mediaItemId":"m1","reason":{"kind":"theme","themeLabel":"Grief","becauseTitles":[{"id":"x","title":"Seen One"},{"id":"y","title":"Seen Two"}]},"truth":"inferred","evidence":[{"field":"overview","snippet":"loss"}]},{"mediaItemId":"gone","reason":{"kind":"genre","genre":"Drama"},"truth":"fact","evidence":[]}],
+            "overlooked":[{"mediaItemId":"m3","reason":{"kind":"overlooked","addedDaysAgo":40,"matched":"Drama"},"truth":"fact","evidence":[]}],"items":[{"id":"m1","kind":"movie","title":"A"},{"id":"m3","kind":"movie","title":"C"}]}"""))
+        val v = (intel().curator() as Intel.Ok).value
+        assertEquals(listOf("m1"), v.picks.map { it.titleId }) // the card the Home did not send is not shown
+        assertEquals("Matches a theme you return to: Grief. You watched Seen One and Seen Two.", v.picks.single().reason); assertTrue(v.picks.single().inferred)
+        assertEquals("Added 40 days ago and never started. Matches Drama.", v.overlooked.single().reason); assertFalse(v.overlooked.single().inferred)
+    }
+
+    @Test fun askMapsEverythingTheHomeSaidIncludingWhatItCannotAnswer() = runBlocking {
+        server.enqueue(ok("""{"conversationId":"c1","turn":2,"mode":"basic","summary":"Found 1 of 4.","understood":[{"kind":"theme","label":"Grief"}],"unsupported":["mood","awards"],"matches":[{"mediaItemId":"m1","score":1,"why":[{"kind":"theme","text":"About grief","truth":"inferred","evidence":[{"field":"overview","snippet":"loss"}]},{"kind":"genre","text":"Drama","truth":"fact","evidence":[]}]}],"total":4,"relaxations":[{"drop":"under two hours","total":9}],"notices":["runtime_known_only"],"items":[{"id":"m1","kind":"movie","title":"A"}]}"""))
+        val a = (intel().ask("sad dramas", "c1") as Intel.Ok).value
+        assertEquals("c1", a.conversationId); assertEquals(listOf("mood", "awards"), a.unsupported)
+        assertEquals(listOf(true, false), a.matches.single().reasons.map { it.inferred }); assertEquals("loss", a.matches.single().reasons[0].evidence.single().snippet)
+        assertEquals("under two hours" to 9, a.relaxations.single()); assertNotNull(IntelText.askNotice["runtime_known_only"])
+        assertEquals("""{"query":"sad dramas","conversationId":"c1"}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test fun savingAProgrammeCreatesAPrivateManualCollectionThenAddsEachTitle() = runBlocking {
+        server.enqueue(ok("""{"id":"col1"}""")); server.enqueue(ok("""{"added":true}""")); server.enqueue(ok("""{"added":true}"""))
+        assertTrue(intel().saveProgramme("Grief", listOf("m1", "m2")) is Intel.Ok)
+        val create = server.takeRequest(); assertEquals("/api/v1/collections", create.path); val b = create.body.readUtf8()
+        assertTrue("\"visibility\":\"private\"" in b && "\"kind\":\"manual\"" in b, b)
+        assertEquals("/api/v1/collections/col1/items", server.takeRequest().path); assertEquals("""{"media_item_id":"m2"}""", run { server.takeRequest().body.readUtf8() })
+    }
+}
+
+class ConstellationLayoutTest {
+    private fun node(i: Int, type: String = "title") = ConstNode("n$i", type, "N$i", null, null, null, "n$i")
+    private val focus = ConstNode("f", "title", "Focus", 2020, null, null, "f")
+    private fun edge(i: Int, rel: String = "theme", s: Double = 1.0 - i / 100.0) = ConstEdge("e$i", "f", "n$i", rel, Provenance.Inferred, "strong", s, "x", emptyList())
+
+    @Test fun nodesNeverLeaveTheSquareNorOverlapAtTheLimit() {
+        val nodes = (0 until 40).map { node(it) }; val edges = (0 until 40).map { edge(it, if (it % 3 == 0) "theme" else "creator") }
+        val side = 520f; val gap = 46f
+        val placed = ConstellationLayout.place(focus, nodes, edges, side, gap)
+        assertEquals(side / 2, placed[0].x); assertEquals(side / 2, placed[0].y)
+        placed.forEach { assertTrue(it.x in 0f..side && it.y in 0f..side, "$it") }
+        for (i in placed.indices) for (j in i + 1 until placed.size) {
+            val d = kotlin.math.hypot(placed[i].x - placed[j].x, placed[i].y - placed[j].y)
+            assertTrue(d >= gap * 0.85f, "nodes $i and $j are only $d apart")
+        }
+        assertEquals(41, placed.size)
+    }
+    @Test fun layoutIsDeterministicAndStrongestConnectionsAreNearest() {
+        val nodes = (0 until 12).map { node(it) }; val edges = (0 until 12).map { edge(it) }
+        val a = ConstellationLayout.place(focus, nodes, edges, 400f, 40f); val b = ConstellationLayout.place(focus, nodes, edges, 400f, 40f)
+        assertEquals(a, b)
+        val dist = { p: Placed -> kotlin.math.hypot(p.x - 200f, p.y - 200f) }
+        assertTrue(dist(a.first { it.node.id == "n0" }) <= dist(a.first { it.node.id == "n11" }))
+    }
+    @Test fun aSmallMapOmitsNothingItCannotShowSilently() {
+        val nodes = (0 until 40).map { node(it) }; val edges = (0 until 40).map { edge(it) }
+        val placed = ConstellationLayout.place(focus, nodes, edges, 300f, 56f)
+        val omitted = ConstellationLayout.omitted(nodes, focus, placed)
+        assertEquals(40, (placed.size - 1) + omitted) // every node is either on the map or counted as omitted (the list view shows it)
+    }
+    @Test fun noConnectionsMeansOnlyTheFocus() = assertEquals(1, ConstellationLayout.place(focus, emptyList(), emptyList(), 300f, 40f).size)
+    @Test fun nodesNotConnectedToTheFocusAreNeverInvented() {
+        val placed = ConstellationLayout.place(focus, listOf(node(1), node(2)), listOf(edge(1)), 300f, 40f)
+        assertEquals(setOf("f", "n1"), placed.map { it.node.id }.toSet())
+    }
+}

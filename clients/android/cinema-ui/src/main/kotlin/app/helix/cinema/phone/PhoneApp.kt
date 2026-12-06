@@ -38,6 +38,11 @@ sealed interface PhoneRoute {
     data object Downloads : PhoneRoute
     data object You : PhoneRoute
     data object Settings : PhoneRoute
+    /** Wave VIII-Q: Helix Intelligence. [focus] is `title:<id>`, `theme:<id>` or `creator:<name>`. */
+    data class Constellation(val focus: String) : PhoneRoute
+    data object Themes : PhoneRoute
+    data object Curator : PhoneRoute
+    data object Ask : PhoneRoute
     data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
     /** [id] is the title; [play] the media item when it is not the title itself (an episode); [startSeconds] a place to start from. */
     data class Player(val id: String, val play: String? = null, val startSeconds: Double? = null, val ui: Boolean = true, val sheet: String? = null) : PhoneRoute
@@ -70,7 +75,7 @@ private val TABS = listOf(
 internal fun navTabs() = TABS.map { listOf(it.key, it.label, it.icon, it.route) }.map { Quad(it[0] as String, it[1] as String, it[2] as ImageVector, it[3] as PhoneRoute) }
 internal data class Quad(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
 private fun tabOf(r: PhoneRoute) = when (r) {
-    is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore -> "explore"; is PhoneRoute.Library -> "library"
+    is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore, is PhoneRoute.Themes, is PhoneRoute.Curator, is PhoneRoute.Ask, is PhoneRoute.Constellation -> "explore"; is PhoneRoute.Library -> "library"
     is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes -> "you"; else -> null
 }
 
@@ -86,7 +91,11 @@ fun PhoneApp(source: CinemaSource, nav: PhoneNav = remember { PhoneNav() }, modi
     // Back steps out of detail screens, then returns from any other top-level tab to Home before leaving the app.
     val offHome = nav.current.let { tabOf(it) != null && it !is PhoneRoute.Ambient }
     BackHandler(nav.stack.size > 1 || offHome) { if (nav.stack.size > 1) nav.back() else nav.top(PhoneRoute.Ambient) }
-    CompositionLocalProvider(LocalSource provides source, LocalNav provides nav, LocalTopInset provides topInset) {
+    // What the Home says Helix Intelligence can do right now; off until it answers and in review builds.
+    val caps by produceState(IntelCaps.OFF, source, source.homeState()) {
+        value = if (source.homeState() == HomeState.Normal) (source.intelligence.capabilities() as? Intel.Ok)?.value ?: IntelCaps.OFF else IntelCaps.OFF
+    }
+    CompositionLocalProvider(LocalSource provides source, LocalNav provides nav, LocalTopInset provides topInset, LocalIntelCaps provides caps) {
         BoxWithConstraints(modifier.fillMaxSize().background(Cos.Bg)) {
             val wide = maxWidth >= 600.dp
             val expanded = maxWidth >= 900.dp
@@ -174,6 +183,10 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Downloads -> DownloadsScreen(wide)
         is PhoneRoute.You -> YouScreen(wide)
         is PhoneRoute.Settings -> SettingsScreen(wide)
+        is PhoneRoute.Constellation -> ConstellationScreen(r, wide)
+        is PhoneRoute.Themes -> ThemesScreen(wide)
+        is PhoneRoute.Curator -> CuratorScreen(wide)
+        is PhoneRoute.Ask -> AskScreen(wide)
         is PhoneRoute.Devices -> ConnectScreen(wide)
         is PhoneRoute.TrustedHomes -> TrustedHomesScreen(wide)
         is PhoneRoute.Player -> PlayerScreen(r, wide)

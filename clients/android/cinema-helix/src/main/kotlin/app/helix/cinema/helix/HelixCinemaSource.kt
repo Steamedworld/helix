@@ -51,6 +51,13 @@ class HelixCinemaSource(
     private var generation = 0
     private var loadJob: Job? = null
 
+    /** Wave VIII-Q: Helix Intelligence. Cards the Home returns are resolved into titles here, so every screen opens them like any other title. */
+    override val intelligence: IntelligenceSource = HelixIntelligence(api) { cards ->
+        val out = HashMap<String, String>()
+        pool(cards.distinctBy { it.id }) { c -> titleIdFor(c)?.let { out[c.id] = it } }
+        bump(); out
+    }
+
     private fun bump() { ver++ }
     private fun media(url: String?) = api.media(url)
 

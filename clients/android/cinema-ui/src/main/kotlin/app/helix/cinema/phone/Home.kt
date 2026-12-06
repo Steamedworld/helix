@@ -190,7 +190,10 @@ fun ExploreScreen(initial: String, wide: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = LocalTopInset.current + 14.dp).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         ScreenTitle("Explore")
         Spacer(Modifier.height(14.dp)); SearchField(q) { q = it }
-        if (q.isNotBlank()) {
+        // Wave VIII-Q: when the Home has Helix Intelligence on, discovery (modes, match explanations) replaces the classic list.
+        val discovered = IntelDiscoveryResults(q) { nav.push(PhoneRoute.Detail(it)) }
+        if (q.isBlank()) IntelShortcuts(nav)
+        if (q.isNotBlank() && !discovered) {
             if (hits.isEmpty()) Column(Modifier.padding(vertical = 40.dp)) { CosText("Nothing matches", CosType.title(24)); CosText("Try a director, a year or a genre.", CosType.body(14, Cos.Muted), Modifier.padding(top = 6.dp)) }
             hits.forEach { t ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable { nav.push(PhoneRoute.Detail(t.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,7 +202,7 @@ fun ExploreScreen(initial: String, wide: Boolean) {
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x0FFFFFFF)))
             }
-        } else {
+        } else if (q.isBlank()) {
             SectionLabel("Genres", Modifier.padding(top = 24.dp, bottom = 10.dp).offset(x = (-20).dp).padding(start = 0.dp))
             val genres = s.library(LibraryQuery()).filter { it.genre.isNotBlank() }.groupBy { it.genre }.entries.sortedByDescending { it.value.size }
             val cols = if (wide) 3 else 2

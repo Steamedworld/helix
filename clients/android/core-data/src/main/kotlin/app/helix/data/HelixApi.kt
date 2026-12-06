@@ -27,6 +27,38 @@ class HelixApi(private val http: HelixHttp) {
         return http.get("api/v1/search", SearchResult.serializer(), query)
     }
 
+    // ── Wave VIII-Q: Helix Intelligence (docs/wave-viii/NATIVE_API.md). The Home answers 404 on every route below while the engine is off. ──
+    suspend fun discoveryCaps(): DiscoveryCaps = http.get("api/v1/discover/capabilities", DiscoveryCaps.serializer())
+    /** Search with a discovery [mode] (`strong` or `hybrid`) and match explanations. Only the Home ranks. */
+    suspend fun searchExplained(q: String, mode: String, kinds: List<String> = emptyList(), limit: Int = 40): ExplainedSearch {
+        val query = buildMap {
+            put("q", q); put("mode", mode); put("explain", "1")
+            if (kinds.isNotEmpty()) put("kind", kinds.joinToString(","))
+            put("limit", limit.toString())
+        }
+        return http.get("api/v1/search", ExplainedSearch.serializer(), query)
+    }
+    suspend fun similar(itemId: String, limit: Int = 12): SimilarResult = http.get("api/v1/discover/similar/${id(itemId)}", SimilarResult.serializer(), mapOf("limit" to limit.toString()))
+    suspend fun themes(): ThemesDto = http.get("api/v1/discover/themes", ThemesDto.serializer())
+    suspend fun constellation(focus: String, relations: List<String> = emptyList()): ConstellationDto =
+        http.get("api/v1/discover/constellation", ConstellationDto.serializer(), buildMap { put("focus", focus); if (relations.isNotEmpty()) put("relations", relations.joinToString(",")) })
+    suspend fun curator(): CuratorDto = http.get("api/v1/discover/curator", CuratorDto.serializer())
+    suspend fun setCuratorConsent(enabled: Boolean): ConsentDto =
+        http.put("api/v1/discover/curator/consent", HelixJson.encodeToString(ConsentBody.serializer(), ConsentBody(enabled)), ConsentDto.serializer())
+    suspend fun curatorProfile(): ProfileDto = http.get("api/v1/discover/curator/profile", ProfileDto.serializer())
+    suspend fun resetCuratorProfile(): ResetDto = http.delete("api/v1/discover/curator/profile", ResetDto.serializer())
+    suspend fun programme(themeId: String?, minutes: Int?, count: Int? = null): ProgrammeDto =
+        http.post("api/v1/discover/curator/programme", HelixJson.encodeToString(ProgrammeBody.serializer(), ProgrammeBody(themeId, minutes, count)), ProgrammeDto.serializer())
+    /** Saving a programme uses the existing collection endpoints: a private, hand-picked collection. */
+    suspend fun saveProgramme(name: String, itemIds: List<String>): Boolean {
+        val c = http.post("api/v1/collections", HelixJson.encodeToString(NewCollectionBody.serializer(), NewCollectionBody(name)), CreatedId.serializer())
+        itemIds.forEach { http.post("api/v1/collections/${id(c.id)}/items", HelixJson.encodeToString(AddItemBody.serializer(), AddItemBody(it)), Empty.serializer()) }
+        return true
+    }
+    suspend fun ask(query: String, conversationId: String?): AskAnswerDto =
+        http.post("api/v1/discover/ask", HelixJson.encodeToString(AskBody.serializer(), AskBody(query, conversationId)), AskAnswerDto.serializer())
+    suspend fun endAsk(conversationId: String): EndedDto = http.delete("api/v1/discover/ask/${id(conversationId)}", EndedDto.serializer())
+
     suspend fun shows(libraryId: String? = null): List<ShowSummary> =
         http.get("api/v1/shows", ListSerializer(ShowSummary.serializer()), libraryId?.let { mapOf("library_id" to it) } ?: emptyMap())
     suspend fun show(showId: String): ShowDetail = http.get("api/v1/shows/${id(showId)}", ShowDetail.serializer())

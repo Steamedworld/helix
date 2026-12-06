@@ -142,6 +142,11 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
                         } }
                     }
                 }
+                // Wave VIII-Q: connections and similar titles, only when the Home has Helix Intelligence on.
+                if (LocalIntelCaps.current.let { it.enabled && it.constellations }) {
+                    Key("Explore connections", { nav.push(PhoneRoute.Constellation("title:${t.id}")) }, Modifier.padding(top = 24.dp).fillMaxWidth())
+                }
+                SimilarTitles(t.id) { nav.push(PhoneRoute.Detail(it)) }
     }
     Box(Modifier.fillMaxSize()) {
         if (split) Row(Modifier.fillMaxSize()) {
