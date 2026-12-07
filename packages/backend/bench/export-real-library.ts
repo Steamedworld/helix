@@ -6,7 +6,7 @@
  * repository's gitignored data/ directory and must never be committed or transmitted.
  */
 import Database from 'better-sqlite3'
-import { mkdirSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'fs'
 import { dirname, resolve, relative, join } from 'path'
 import { createHash } from 'crypto'
 
@@ -45,8 +45,15 @@ function main() {
         genres: (genres.all(r.id) as Array<{ genre: string }>).map((g) => g.genre), people: people.all(r.id) })
     }
   }
-  mkdirSync(dirname(out), { recursive: true })
-  writeFileSync(out, JSON.stringify({ exportedAt: new Date().toISOString(), note: 'LOCAL ONLY. Do not commit or transmit.', items }, null, 1))
+  // Owner-only permissions: the export holds private library metadata, so other local accounts must not read it,
+  // and a symlinked directory must not carry it outside the gitignored data/ tree.
+  mkdirSync(dirname(out), { recursive: true, mode: 0o700 })
+  const realOut = join(realpathSync(dirname(out)), relative(dirname(out), out))
+  const realData = existsSync(dataDir) ? realpathSync(dataDir) : dataDir
+  if (relative(realData, realOut).startsWith('..')) { console.error('Output resolves outside data/ (symlink); refusing.'); process.exit(2) }
+  chmodSync(dirname(out), 0o700) // only after the destination is known to be inside data/
+  writeFileSync(out, JSON.stringify({ exportedAt: new Date().toISOString(), note: 'LOCAL ONLY. Do not commit or transmit.', items }, null, 1), { mode: 0o600 })
+  chmodSync(out, 0o600)
   console.log(`Exported ${items.length} items from ${libs.length} libraries to ${out}`)
 }
 main()
