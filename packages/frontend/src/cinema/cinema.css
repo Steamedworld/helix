@@ -131,3 +131,10 @@
   --accent: var(--c-accent); --accent-ink: var(--c-on-accent); --line-1: var(--c-line); --line-2: rgba(255,255,255,.18);
   --r-1: 2px; --r-2: 2px; --r-3: 2px; --r-4: 2px; font-family: var(--font); }
 .cos .classic-host video { background: #000; }
+
+/* Constellations on narrow screens: the Inspector moves below the content instead of squeezing it (Wave VIII-Q visual review). */
+@media (max-width: 760px) {
+  .cos-constellation { flex-direction: column; overflow: auto; }
+  .cos-constellation > .cos-constellation-main { flex: none !important; overflow: visible !important; padding: 16px 16px 24px !important; }
+  .cos-constellation > aside { width: auto !important; flex: none !important; border-left: 0 !important; border-top: 1px solid var(--c-line); overflow: visible !important; }
+}

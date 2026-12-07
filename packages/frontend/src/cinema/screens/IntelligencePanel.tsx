@@ -43,7 +43,7 @@ export function IntelligencePanel() {
       <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 680 }}>Optional and off by default. Everything stays on this Home. Helix does not download or install models: point it at an endpoint you already run. Without a model, search, Constellations, Curator and Ask Helix still work using strong text matching.</p>
 
       <div className="t-label" style={lab}>STATUS</div>
-      <div role="table">{[
+      <div role="table" aria-label="Intelligence status">{[
         ['Intelligence', st.enabled ? 'on' : 'off'],
         ['Model', st.provider ? `${st.provider.profile} · ${st.provider.dims} dims · ${st.provider.locality}` : 'none configured (text matching only)'],
         ['Provider health', st.provider ? (st.breaker.open ? `failing, retry in ${Math.ceil(st.breaker.retryInMs / 1000)} s` : 'healthy') : '—'],
@@ -52,7 +52,7 @@ export function IntelligencePanel() {
         ['Last pass', st.indexing.lastRunAt ? new Date(st.indexing.lastRunAt).toLocaleString() : 'never'],
         ['Stored taste profiles', String(st.curator.profiles)],
         ...(st.configError ? [['Configuration problem', st.configError]] : []),
-      ].map(([k, v]) => <div key={k} role="row" style={{ display: 'grid', gridTemplateColumns: '220px 1fr', padding: '8px 0', borderBottom: '1px solid var(--c-line)', fontSize: 13 }}><span className="muted">{k}</span><span>{v}</span></div>)}</div>
+      ].map(([k, v]) => <div key={k} role="row" style={{ display: 'grid', gridTemplateColumns: '220px 1fr', padding: '8px 0', borderBottom: '1px solid var(--c-line)', fontSize: 13 }}><span role="rowheader" className="muted">{k}</span><span role="cell">{v}</span></div>)}</div>
       <div style={{ display: 'flex', gap: 8, margin: '12px 0', flexWrap: 'wrap' }}>
         <Key onClick={() => void save({ ...cfg, enabled: !cfg.enabled }, cfg.enabled ? 'Intelligence is off' : 'Intelligence is on')}>{cfg.enabled ? 'Turn off' : 'Turn on'}</Key>
         <Key disabled={!st.configured} onClick={() => void act(reindexNow, 'Checking every title and resuming indexing')}>Resume indexing</Key>

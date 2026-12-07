@@ -85,6 +85,14 @@ function ngrams(tokens: string[], min: number, max: number): string[] {
 }
 
 const NUM = /(\d{1,3}(?:[.,]\d)?)/
+/** Spelled-out quantities before a time unit, in the four supported languages (input is already folded: no accents). */
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10, twenty: 20, thirty: 30, forty: 40, ninety: 90,
+  un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, diez: 10, veinte: 20, treinta: 30, cuarenta: 40, noventa: 90,
+  une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, dix: 10, vingt: 20, trente: 30, quarante: 40,
+  ein: 1, eine: 1, einer: 1, zwei: 2, drei: 3, vier: 4, funf: 5, sechs: 6, zehn: 10, zwanzig: 20, dreissig: 30, vierzig: 40, neunzig: 90,
+}
+const NUMBER_WORD_BEFORE_UNIT = new RegExp(`(?<![\\p{L}])(${Object.keys(NUMBER_WORDS).sort((x, y) => y.length - x.length).join('|')})(?=\\s+(?:h|hours?|hora|horas|heures?|stunden?|min|mins|minutes?|minutos?|minuten)(?![\\p{L}]))`, 'gu')
 
 /** Parse a question into a Plan. `scope` bounds every vocabulary lookup. */
 export function planQuery(db: DrizzleDB, scope: Scope, raw: string, now = new Date()): Plan {
@@ -101,7 +109,8 @@ export function planQuery(db: DrizzleDB, scope: Scope, raw: string, now = new Da
   if (/(?<![\p{L}])(tv|series|serie|show|shows|serien|serien)(?![\p{L}])/u.test(q)) plan.kinds = ['show']
   if (/(?<![\p{L}])(film|films|movie|movies|pelicula|peliculas|filme)(?![\p{L}])/u.test(q) && !plan.kinds) plan.kinds = ['movie']
 
-  // runtime
+  // runtime ("under two hours", "menos de dos horas", "moins de deux heures", "unter zwei Stunden", "over an hour")
+  q = q.replace(NUMBER_WORD_BEFORE_UNIT, (w) => String(NUMBER_WORDS[w]))
   const hours = new RegExp(`${NUM.source}\\s*(?:h|hours?|hora|horas|heures?|stunden?)(?![\\p{L}])`, 'u').exec(q)
   const mins = new RegExp(`${NUM.source}\\s*(?:min|mins|minutes?|minutos?|minuten)(?![\\p{L}])`, 'u').exec(q)
   const rt = hours ? Math.round(parseFloat(hours[1].replace(',', '.')) * 60) : mins ? parseInt(mins[1], 10) : null

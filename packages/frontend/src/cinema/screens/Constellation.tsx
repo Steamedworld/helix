@@ -100,8 +100,8 @@ function Graph({ focus, back }: { focus: string; back: string }) {
 
   const kindLabel = data.focus.type === 'title' ? 'TITLE' : data.focus.type === 'theme' ? 'THEME' : 'CREATOR'
   return (
-    <div data-screen-label="Constellation" style={page}>
-      <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 28px 60px', background: 'linear-gradient(90deg,rgba(5,5,6,.6),rgba(5,5,6,.3))' }}>
+    <div data-screen-label="Constellation" className="cos-constellation" style={page}>
+      <div className="cos-constellation-main" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 28px 60px', background: 'linear-gradient(90deg,rgba(5,5,6,.6),rgba(5,5,6,.3))' }}>
         <Key style={{ minHeight: 34, height: 34, padding: '0 14px 0 10px', fontSize: 13 }} onClick={() => nav(-1)}><CaretLeft aria-hidden />{back}</Key>
         <div className="t-label" style={{ color: 'var(--c-accent)', letterSpacing: '.14em', marginTop: 16 }}>CONSTELLATION · {kindLabel}</div>
         <h1 className="t-display" style={{ fontSize: 'clamp(28px,4vw,56px)', margin: '8px 0 6px', fontWeight: 300, textWrap: 'balance' as never }}>{data.focus.label}{data.focus.year ? <span className="muted" style={{ fontSize: '.45em', marginLeft: 12 }}>{data.focus.year}</span> : null}</h1>
@@ -137,8 +137,8 @@ function NodeList({ data, nodes, byNode, selected, onSelect }: { data: Constella
       <section key={g} aria-label={g} style={{ marginBottom: 18 }}>
         <div className="t-label" style={{ marginBottom: 6 }}>{g.toUpperCase()}</div>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{ns.map((n) => { const e = (byNode.get(n.id) ?? [])[0]; return (
-          <li key={n.id}><button onClick={() => onSelect(n.id)} aria-pressed={selected === n.id} style={{ width: '100%', display: 'flex', gap: 12, alignItems: 'baseline', padding: '10px 6px', border: 0, borderBottom: '1px solid rgba(255,255,255,.06)', background: selected === n.id ? 'rgba(217,209,193,.1)' : 'none', color: 'var(--c-text)', textAlign: 'left', font: '500 15px var(--font)' }}>
-            <span style={{ flex: 1, minWidth: 0 }}>{n.label}{n.year ? <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>{n.year}</span> : null}</span>
+          <li key={n.id}><button onClick={() => onSelect(n.id)} aria-pressed={selected === n.id} style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'baseline', padding: '10px 6px', border: 0, borderBottom: '1px solid rgba(255,255,255,.06)', background: selected === n.id ? 'rgba(217,209,193,.1)' : 'none', color: 'var(--c-text)', textAlign: 'left', font: '500 15px var(--font)' }}>
+            <span style={{ flex: '1 1 160px', minWidth: 0 }}>{n.label}{n.year ? <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>{n.year}</span> : null}</span>
             {e && <><span className="chip" style={{ fontSize: 10 }}>{PROVENANCE_LABEL[e.provenance].short}</span><span className="muted" style={{ fontSize: 12, minWidth: 64, textAlign: 'right' }}>{e.band}</span></>}
           </button></li>) })}</ul></section>))}
       <span className="muted" style={{ fontSize: 12 }}>{data.nodes.length - 1} connected</span></div>)
@@ -154,7 +154,7 @@ function RadialMap({ data, nodes, edges, selected, onSelect, total }: { data: Co
     const slots = nodes.length > 12 ? Math.ceil(nodes.length / 2) : nodes.length
     const k = nodes.length > 12 ? Math.floor(i / 2) : i
     const a = (k / slots) * Math.PI * 2 - Math.PI / 2 + (inner ? 0 : Math.PI / slots)
-    pos.set(n.id, { x: cx + Math.cos(a) * ring * 1.45, y: cy + Math.sin(a) * ring })
+    pos.set(n.id, { x: cx + Math.cos(a) * ring * (inner ? 1.45 : 1.3), y: cy + Math.sin(a) * ring }) // keeps 128-wide labels inside the 760 frame
   })
   const shown = new Set([data.focus.id, ...nodes.map((n) => n.id)])
   return (
@@ -162,13 +162,14 @@ function RadialMap({ data, nodes, edges, selected, onSelect, total }: { data: Co
       <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Map of ${nodes.length} connections around ${data.focus.label}. The list view shows the same connections as text.`} style={{ width: '100%', maxWidth: 900, height: 'auto', background: 'rgba(255,255,255,.02)', border: '1px solid var(--c-line)', borderRadius: 2 }}>
         {edges.filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => { const a = e.from === data.focus.id ? { x: cx, y: cy } : pos.get(e.from); const b = e.to === data.focus.id ? { x: cx, y: cy } : pos.get(e.to); if (!a || !b) return null
           return <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--c-accent)" strokeOpacity={selected && e.from !== selected && e.to !== selected ? 0.12 : 0.3 + e.strength * 0.5} strokeWidth={1 + e.strength * 2} strokeDasharray={e.provenance === 'verified' ? undefined : e.provenance === 'similarity' ? '2 5' : '7 5'} /> })}
-        <g><circle cx={cx} cy={cy} r={34} fill="var(--c-accent)" /><text x={cx} y={cy + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--c-on-accent)">{data.focus.label.length > 14 ? `${data.focus.label.slice(0, 13)}…` : data.focus.label}</text></g>
+        <g aria-hidden><circle cx={cx} cy={cy} r={46} fill="var(--c-accent)" /><text x={cx} y={cy + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--c-on-accent)">{data.focus.label.length > 12 ? `${data.focus.label.slice(0, 11)}…` : data.focus.label}</text></g>
         {nodes.map((n) => { const p = pos.get(n.id)!; const on = selected === n.id; return (
           <g key={n.id} role="button" tabIndex={0} aria-label={`${n.label}, ${n.type}`} aria-pressed={on} onClick={() => onSelect(n.id)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(n.id) } }} style={{ cursor: 'pointer' }}>
-            {n.type === 'title' ? <rect x={p.x - 50} y={p.y - 14} width={100} height={28} rx={2} fill="var(--c-panel)" stroke={on ? 'var(--c-text)' : 'var(--c-line)'} strokeWidth={on ? 2 : 1} />
-              : n.type === 'theme' ? <polygon points={`${p.x - 52},${p.y} ${p.x - 40},${p.y - 15} ${p.x + 40},${p.y - 15} ${p.x + 52},${p.y} ${p.x + 40},${p.y + 15} ${p.x - 40},${p.y + 15}`} fill="rgba(217,209,193,.1)" stroke={on ? 'var(--c-text)' : 'var(--c-accent)'} strokeWidth={on ? 2 : 1} />
-              : <ellipse cx={p.x} cy={p.y} rx={50} ry={15} fill="rgba(127,184,214,.1)" stroke={on ? 'var(--c-text)' : 'var(--c-remote)'} strokeWidth={on ? 2 : 1} />}
-            <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="11" fill="var(--c-text)">{n.label.length > 15 ? `${n.label.slice(0, 14)}…` : n.label}</text></g>) })}
+            {/* Theme and creator shapes are tinted; an opaque underlay keeps edges from showing through the label. */}
+            {n.type === 'title' ? <rect x={p.x - 62} y={p.y - 14} width={124} height={28} rx={2} fill="var(--c-panel)" stroke={on ? 'var(--c-text)' : 'var(--c-line)'} strokeWidth={on ? 2 : 1} />
+              : n.type === 'theme' ? <>{[0, 1].map((layer) => <polygon key={layer} points={`${p.x - 64},${p.y} ${p.x - 52},${p.y - 15} ${p.x + 52},${p.y - 15} ${p.x + 64},${p.y} ${p.x + 52},${p.y + 15} ${p.x - 52},${p.y + 15}`} fill={layer === 0 ? 'var(--c-panel)' : 'rgba(217,209,193,.1)'} stroke={layer === 0 ? 'none' : on ? 'var(--c-text)' : 'var(--c-accent)'} strokeWidth={on ? 2 : 1} />)}</>
+              : <>{[0, 1].map((layer) => <ellipse key={layer} cx={p.x} cy={p.y} rx={62} ry={15} fill={layer === 0 ? 'var(--c-panel)' : 'rgba(127,184,214,.1)'} stroke={layer === 0 ? 'none' : on ? 'var(--c-text)' : 'var(--c-remote)'} strokeWidth={on ? 2 : 1} />)}</>}
+            <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="11" fill="var(--c-text)">{n.label.length > 19 ? `${n.label.slice(0, 18)}…` : n.label}</text></g>) })}
       </svg>
       <figcaption className="muted" style={{ fontSize: 12, marginTop: 8 }}>Solid line: catalogue fact. Dashed: inferred. Dotted: similarity.{total > nodes.length ? ` Showing ${nodes.length} of ${total}; open the list for all.` : ''}</figcaption>
     </figure>)

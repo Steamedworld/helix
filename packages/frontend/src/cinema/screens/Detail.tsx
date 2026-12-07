@@ -54,7 +54,8 @@ export function Detail() {
         <div role="tablist" aria-label="Title sections" style={{ display: 'flex', gap: 2, marginTop: 22, borderBottom: '1px solid var(--c-line)', pointerEvents: 'auto', overflowX: 'auto', scrollbarWidth: 'none' }}>
           {tabs.map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)} style={{ flex: 'none', height: 44, padding: '0 14px', border: 0, background: 'none', color: tab === x ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', borderBottom: `2px solid ${tab === x ? 'var(--c-accent)' : 'transparent'}`, marginBottom: -1 }}>{x}</button>)}
         </div>
-        <div style={{ height: 'clamp(130px,24vh,196px)', paddingTop: 16, overflow: 'auto', pointerEvents: 'auto' }}>
+        {/* A scrolling panel must be reachable by keyboard (axe scrollable-region-focusable): it is the tab panel itself. */}
+        <div role="tabpanel" aria-label={tab} tabIndex={0} style={{ height: 'clamp(130px,24vh,196px)', paddingTop: 16, overflow: 'auto', pointerEvents: 'auto' }}>
           {tab === 'Overview' && <div style={{ display: 'flex', gap: 48, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 360px', maxWidth: 560 }}><div style={{ fontSize: 15, lineHeight: 1.55 }}>{t.synopsis}</div><div className="muted" style={{ fontSize: 13, marginTop: 10 }}>{[t.director, t.country].filter(Boolean).join(' · ')}</div></div>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignContent: 'flex-start' }}>{t.cast.map((c) => (

@@ -1,0 +1,138 @@
+{
+  "generatedAt": "2026-12-07T09:37:05.857Z",
+  "data": "synthetic catalogue; intelligence enabled without a model",
+  "results": [
+    {
+      "shot": "desktop-01-explore.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-02-search-natural-language.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-03-themes.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-04-constellation-theme.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-05-constellation-title.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-06-detail-similar.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-07-curator-consent-off.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-08-curator-consent-on.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-09-ask-answer.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-10-ask-refined.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "desktop-11-control-intelligence.png",
+      "viewport": "desktop",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-01-explore.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-02-search-natural-language.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-03-themes.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-04-constellation-theme.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-05-constellation-title.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-06-detail-similar.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-07-curator-consent-off.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-08-curator-consent-on.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-09-ask-answer.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-10-ask-refined.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    },
+    {
+      "shot": "phone-11-control-intelligence.png",
+      "viewport": "phone",
+      "axe": [],
+      "errors": []
+    }
+  ]
+}

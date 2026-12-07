@@ -159,6 +159,8 @@ describe('S-3 a disabled engine does no model work', () => {
     try {
       const rt = getIntelRuntime(db)
       writeSettings(db, { enabled: true, embedding: { profile: 'multilingual-e5-small', endpoint: srv.origin, model: 'm', lanApproval: null }, semanticWeight: 1 })
+      // Deterministic governor input: the live load average of a busy test machine would (correctly) hold indexing.
+      rt.setSignalsForTests(() => ({ now: new Date(), load1: 0, cores: 4, activeConversions: 0 }))
       rt.reconfigure()
       await rt.tick()
       expect(srv.hits()).toBeGreaterThan(0)
@@ -171,7 +173,7 @@ describe('S-3 a disabled engine does no model work', () => {
       expect(rt.semanticAvailable).toBe(false)
       await expect(rt.embedQuery('anything')).rejects.toMatchObject({ code: 'unavailable' })
       expect(srv.hits()).toBe(before)
-    } finally { await srv.close() }
+    } finally { getIntelRuntime(db).setSignalsForTests(null); await srv.close() }
   })
 })
 

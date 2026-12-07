@@ -220,4 +220,16 @@ describe('Ask planner (multilingual, deterministic)', () => {
     expect(de.themes).toContain('grief')
     expect(planQuery(db, scope, 'x'.repeat(5000)).text.length).toBeLessThanOrEqual(300)
   })
+
+  it('reads spelled-out durations in all four languages (found in the Wave VIII-Q visual review)', () => {
+    const { db, scope } = (globalThis as unknown as { __askCtx: { db: TestDb; scope: ReturnType<typeof makeScope> } }).__askCtx
+    for (const q of ['dramas about grief under two hours', 'dramas sobre duelo menos de dos horas', 'drames de deuil moins de deux heures', 'Dramen über Trauer unter zwei Stunden']) {
+      const p = planQuery(db, scope, q)
+      expect(p.maxMinutes, q).toBe(120)
+      expect(p.text, q).not.toMatch(/two|dos|deux|zwei|hour|hora|heure|stunde/)
+    }
+    expect(planQuery(db, scope, 'thrillers over an hour').minMinutes).toBe(60)
+    expect(planQuery(db, scope, 'something under ninety minutes').maxMinutes).toBe(90)
+    expect(planQuery(db, scope, 'a film about two brothers').maxMinutes).toBeUndefined() // a number word with no unit is just words
+  })
 })
