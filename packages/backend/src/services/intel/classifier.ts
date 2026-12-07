@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { loadDocs, type KnowledgeDoc } from './knowledgeDoc'
 import { THEMES_V1, TAXONOMY_VERSION, type ThemeDef } from './taxonomy'
@@ -141,13 +141,17 @@ export function ensureAssertions(db: DrizzleDB, ids: string[]): { rebuilt: numbe
     for (const d of docs) {
       if (fresh.has(`${d.id}:${d.hash}`)) continue
       const assertions = classifyDoc(d)
-      db.run(sql`DELETE FROM intel_theme_assertions WHERE media_item_id = ${d.id}`)
-      for (const a of assertions) {
-        db.run(sql`INSERT INTO intel_theme_assertions (media_item_id, theme_id, taxonomy_version, doc_hash, strength, evidence_json, built_at)
-          VALUES (${d.id}, ${a.themeId}, ${TAXONOMY_VERSION}, ${d.hash}, ${a.strength}, ${JSON.stringify(a.evidence)}, ${now})`)
-      }
-      db.run(sql`INSERT INTO intel_classified (media_item_id, taxonomy_version, doc_hash, built_at) VALUES (${d.id}, ${TAXONOMY_VERSION}, ${d.hash}, ${now})
-        ON CONFLICT(media_item_id) DO UPDATE SET taxonomy_version = excluded.taxonomy_version, doc_hash = excluded.doc_hash, built_at = excluded.built_at`)
+      // One transaction per item: the rows and the freshness marker land together or not at all, so a failure part-way
+      // can never leave a marker that vouches for rows that were not written (the item just stays stale and is retried).
+      db.transaction((tx) => {
+        tx.run(sql`DELETE FROM intel_theme_assertions WHERE media_item_id = ${d.id}`)
+        for (const a of assertions) {
+          tx.run(sql`INSERT INTO intel_theme_assertions (media_item_id, theme_id, taxonomy_version, doc_hash, strength, evidence_json, built_at)
+            VALUES (${d.id}, ${a.themeId}, ${TAXONOMY_VERSION}, ${d.hash}, ${a.strength}, ${JSON.stringify(a.evidence)}, ${now})`)
+        }
+        tx.run(sql`INSERT INTO intel_classified (media_item_id, taxonomy_version, doc_hash, built_at) VALUES (${d.id}, ${TAXONOMY_VERSION}, ${d.hash}, ${now})
+          ON CONFLICT(media_item_id) DO UPDATE SET taxonomy_version = excluded.taxonomy_version, doc_hash = excluded.doc_hash, built_at = excluded.built_at`)
+      })
       rebuilt++
     }
   }
@@ -160,13 +164,21 @@ export function ensureAssertions(db: DrizzleDB, ids: string[]): { rebuilt: numbe
  * Scope is applied in SQL before the limit.
  */
 export function staleItemsInScope(db: DrizzleDB, scope: Scope, limit: number): { ids: string[]; total: number } {
-  const ids = db.all<{ id: string }>(sql`
-    SELECT mi.id AS id FROM media_items mi
+  const from = sql`FROM media_items mi
     LEFT JOIN intel_classified c ON c.media_item_id = mi.id AND c.taxonomy_version = ${TAXONOMY_VERSION}
-    WHERE ${scopeSql(scope)} AND ${intelKindsSql} AND c.media_item_id IS NULL
-    ORDER BY mi.id`).map((r) => r.id)
-  return { ids: ids.slice(0, limit), total: ids.length }
+    WHERE ${scopeSql(scope)} AND ${intelKindsSql} AND c.media_item_id IS NULL`
+  const total = db.get<{ n: number }>(sql`SELECT count(*) AS n ${from}`)?.n ?? 0
+  const ids = db.all<{ id: string }>(sql`SELECT mi.id AS id ${from} ORDER BY mi.id LIMIT ${Math.max(0, limit)}`).map((r) => r.id)
+  return { ids, total }
 }
+
+/**
+ * A classifier-derived assertion row may be SERVED only while the item's freshness marker vouches for it: same document
+ * hash and the current taxonomy version. A catalogue edit deletes the marker at once (reindex listener below), so an
+ * edited item stops matching immediately, rather than when a bounded warm-up eventually reaches it. Administrator
+ * acceptances are decisions, not derivations, and do not depend on this. Table alias must be `a`.
+ */
+export const FRESH_ASSERTION: SQL = sql`EXISTS (SELECT 1 FROM intel_classified fc WHERE fc.media_item_id = a.media_item_id AND fc.doc_hash = a.doc_hash AND fc.taxonomy_version = ${TAXONOMY_VERSION} AND a.taxonomy_version = ${TAXONOMY_VERSION})`
 
 export interface ReadAssertion { mediaItemId: string; themeId: string; strength: number; evidence: Evidence[]; provenance: 'inferred' | 'admin' }
 
@@ -178,7 +190,7 @@ export function readAssertions(db: DrizzleDB, ids: string[]): ReadAssertion[] {
     const chunk = ids.slice(i, i + 400)
     const rows = db.all<StoredRow>(sql`
       SELECT a.media_item_id, a.theme_id, a.strength, a.evidence_json, a.doc_hash FROM intel_theme_assertions a
-      WHERE a.media_item_id IN (${inList(chunk)})
+      WHERE a.media_item_id IN (${inList(chunk)}) AND ${FRESH_ASSERTION}
         AND NOT EXISTS (SELECT 1 FROM intel_theme_reviews r WHERE r.media_item_id = a.media_item_id AND r.theme_id = a.theme_id AND r.decision = 'rejected')
       ORDER BY a.media_item_id, a.theme_id`)
     const accepted = new Set<string>()

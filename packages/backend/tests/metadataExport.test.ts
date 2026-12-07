@@ -13,7 +13,7 @@ import { randomUUID } from 'crypto'
 import { sql } from 'drizzle-orm'
 import { createTestApp, createUser, createLocalLibrary, type TestApp, type TestDb } from './helpers/fixtures'
 import { seedItems } from './helpers/intelFixtures'
-import { exportLibraryMetadata, listExportableLibraries, assertAllowlisted, looksPrivate, ITEM_KEYS, PERSON_KEYS, type MetadataExport } from '../src/services/intel/metadataExport'
+import { exportLibraryMetadata as exportReviewed, listExportableLibraries, assertAllowlisted, looksPrivate, previewExport, parseSelection, ITEM_KEYS, PERSON_KEYS, type MetadataExport, type Selection } from '../src/services/intel/metadataExport'
 
 let app: TestApp, db: TestDb, testDir: string, localNodeId: string
 let dbPath: string
@@ -84,9 +84,19 @@ beforeAll(async () => {
 
 afterAll(async () => { await app.close(); rmSync(testDir, { recursive: true, force: true }) })
 
+/** Preview, then export exactly that reviewed set. `forceFlagged` includes every flagged item (as an owner who reviewed and approved them would), so the value screens stay under test. */
+function exportLibraryMetadata(raw: Database.Database, o: { libraryIds: string[]; salt?: string; selection?: Selection; forceFlagged?: boolean }): MetadataExport {
+  let selection = o.selection
+  if (o.forceFlagged && o.libraryIds.length) {
+    const flagged = previewExport(raw, { libraryIds: o.libraryIds, selection }).sheet.split('\n').filter((l) => l.startsWith('EXCLUDE(flagged)')).map((l) => l.split('\t')[1])
+    selection = { exclude: selection?.exclude ?? new Set(), include: new Set([...(selection?.include ?? []), ...flagged]) }
+  }
+  const approvedDigest = o.libraryIds.length ? previewExport(raw, { libraryIds: o.libraryIds, selection }).digest : ''
+  return exportReviewed(raw, { libraryIds: o.libraryIds, salt: o.salt, selection, approvedDigest })
+}
 const run = (): MetadataExport => {
   const raw = new Database(dbPath, { readonly: true, fileMustExist: true })
-  try { return exportLibraryMetadata(raw, { libraryIds: chosen, salt: 'fixed-salt-for-test' }) } finally { raw.close() }
+  try { return exportLibraryMetadata(raw, { libraryIds: chosen, salt: 'fixed-salt-for-test', forceFlagged: true }) } finally { raw.close() }
 }
 
 describe('metadata-only export', () => {
@@ -135,9 +145,9 @@ describe('metadata-only export', () => {
   it('refs are stable within one export and unlinkable across exports', () => {
     const raw = new Database(dbPath, { readonly: true })
     try {
-      const a1 = exportLibraryMetadata(raw, { libraryIds: chosen, salt: 's1' }).items.map((i) => i.ref).sort()
-      const a2 = exportLibraryMetadata(raw, { libraryIds: chosen, salt: 's1' }).items.map((i) => i.ref).sort()
-      const b = exportLibraryMetadata(raw, { libraryIds: chosen }).items.map((i) => i.ref).sort()
+      const a1 = exportLibraryMetadata(raw, { libraryIds: chosen, salt: 's1', forceFlagged: true }).items.map((i) => i.ref).sort()
+      const a2 = exportLibraryMetadata(raw, { libraryIds: chosen, salt: 's1', forceFlagged: true }).items.map((i) => i.ref).sort()
+      const b = exportLibraryMetadata(raw, { libraryIds: chosen, forceFlagged: true }).items.map((i) => i.ref).sort()
       expect(a1).toEqual(a2)
       expect(b.filter((r) => a1.includes(r))).toEqual([])
     } finally { raw.close() }
@@ -152,7 +162,7 @@ describe('metadata-only export', () => {
       }
       const listed = listExportableLibraries(raw).map((l) => l.id).sort()
       expect(listed).toEqual([...chosen, excluded.movies2].sort()) // local movies/tv only; the owner then picks
-      expect(JSON.stringify(exportLibraryMetadata(raw, { libraryIds: [excluded.movies2] }))).toMatch(/CANARY_RECORDING/) // only when chosen
+      expect(JSON.stringify(exportLibraryMetadata(raw, { libraryIds: [excluded.movies2], forceFlagged: true }))).toMatch(/CANARY_RECORDING/) // only when chosen
     } finally { raw.close() }
   })
 
@@ -175,6 +185,89 @@ describe('metadata-only export', () => {
   })
 })
 
+describe('reviewed export: a library opt-in does not make every item safe', () => {
+  const rawDb = () => new Database(dbPath, { readonly: true, fileMustExist: true })
+  const sheetRows = (sheet: string) => sheet.trim().split('\n').slice(1).map((l) => l.split('\t'))
+
+  it('flagged items (unmatched metadata, filename-like or personal-sounding titles, withheld values) are excluded by default; clean catalogue items are included', () => {
+    const now = new Date().toISOString()
+    const lib = chosen[0]
+    seedItems(db, [
+      { library: lib, title: 'CANARY_DAD_BIRTHDAY_2019 camcorder', overview: 'Dad opens presents at the birthday party.' },
+      { library: lib, title: 'IMG_20190412_1234', overview: 'A holiday clip.' },
+      { library: lib, title: 'Unmatched Local File', year: 2020, overview: 'Filed by name only.' },
+    ])
+    db.run(sql`UPDATE media_items SET metadata_status = 'local' WHERE title = 'Unmatched Local File'`)
+    void now
+    const raw = rawDb()
+    try {
+      const rows = sheetRows(previewExport(raw, { libraryIds: chosen }).sheet)
+      const by = (t: string) => rows.find((r) => r[6] === t)!
+      expect(by('The Quiet Harbour')[0]).toBe('include')
+      expect(by('Night Vault')[0]).toBe('include')
+      for (const t of ['CANARY_DAD_BIRTHDAY_2019 camcorder', 'IMG_20190412_1234', 'Unmatched Local File', 'Leaky Overview']) expect(by(t)[0], t).toBe('EXCLUDE(flagged)')
+      expect(by('CANARY_DAD_BIRTHDAY_2019 camcorder')[5]).toContain('attention_word')
+      expect(by('IMG_20190412_1234')[5]).toContain('filename_like_title')
+      expect(by('Unmatched Local File')[5]).toContain('metadata_local')
+      expect(by('Leaky Overview')[5]).toContain('value_withheld')
+      // the default export carries none of them
+      const p = previewExport(raw, { libraryIds: chosen })
+      const out = exportReviewed(raw, { libraryIds: chosen, approvedDigest: p.digest })
+      expect(JSON.stringify(out)).not.toMatch(/CANARY|IMG_2019|Unmatched Local|Leaky/)
+      expect(out.items.map((i) => i.title).sort()).toEqual(['Night Vault', 'The Quiet Harbour'])
+    } finally { raw.close() }
+  })
+
+  it('the owner can exclude any individual item by id, and force-include a flagged one; the selection file is parsed strictly', () => {
+    const raw = rawDb()
+    try {
+      const rows = sheetRows(previewExport(raw, { libraryIds: chosen }).sheet)
+      const id = (t: string) => rows.find((r) => r[6] === t)![1]
+      const exclude = parseSelection(`# owner review\n-${id('Night Vault')}  # not this one\n`)
+      const p1 = previewExport(raw, { libraryIds: chosen, selection: exclude })
+      expect(sheetRows(p1.sheet).find((r) => r[6] === 'Night Vault')![0]).toBe('EXCLUDE(owner)')
+      const out1 = exportReviewed(raw, { libraryIds: chosen, selection: exclude, approvedDigest: p1.digest })
+      expect(out1.items.map((i) => i.title)).toEqual(['The Quiet Harbour'])
+      expect(JSON.stringify(out1)).not.toContain('Night Vault')
+      const forced = parseSelection(`+${id('Unmatched Local File')}\n`)
+      const p2 = previewExport(raw, { libraryIds: chosen, selection: forced })
+      expect(sheetRows(p2.sheet).find((r) => r[6] === 'Unmatched Local File')![0]).toBe('INCLUDE(forced)')
+      expect(exportReviewed(raw, { libraryIds: chosen, selection: forced, approvedDigest: p2.digest }).items.map((i) => i.title)).toContain('Unmatched Local File')
+      expect(() => parseSelection(`+x\n-x\n`)).toThrow(/both/)
+      expect(() => previewExport(raw, { libraryIds: chosen, selection: parseSelection('no-such-item-id') })).toThrow(/not in the chosen libraries/)
+    } finally { raw.close() }
+  })
+
+  it('export is refused without approval, with a wrong or stale digest, and after the catalogue or the selection changed', () => {
+    const raw = rawDb()
+    try {
+      const p = previewExport(raw, { libraryIds: chosen })
+      expect(() => exportReviewed(raw, { libraryIds: chosen, approvedDigest: '' })).toThrow(/no longer matches|no approval/)
+      expect(() => exportReviewed(raw, { libraryIds: chosen, approvedDigest: 'f'.repeat(64) })).toThrow(/no longer matches/)
+      const id = sheetRows(p.sheet).find((r) => r[6] === 'Night Vault')![1]
+      expect(() => exportReviewed(raw, { libraryIds: chosen, selection: parseSelection(`-${id}`), approvedDigest: p.digest })).toThrow(/no longer matches/) // selection changed
+      expect(exportReviewed(raw, { libraryIds: chosen, approvedDigest: p.digest }).items.length).toBe(p.counts.included)
+    } finally { raw.close() }
+    // the catalogue changes after the preview: the approval no longer covers it
+    const raw2 = rawDb()
+    const p = previewExport(raw2, { libraryIds: chosen })
+    raw2.close()
+    db.run(sql`UPDATE media_items SET overview = 'Edited after the preview was reviewed.' WHERE title = 'Night Vault'`)
+    const raw3 = rawDb()
+    try { expect(() => exportReviewed(raw3, { libraryIds: chosen, approvedDigest: p.digest })).toThrow(/no longer matches/) } finally { raw3.close() }
+  })
+
+  it('the preview sheet is for the owner only: it shows titles but never a path, a URL, an address or a library root', () => {
+    const raw = rawDb()
+    try {
+      const sheet = previewExport(raw, { libraryIds: chosen }).sheet
+      expect(sheet).not.toMatch(/CANARY_(LIBRARY_ROOT|POSTER|BACKDROP|TMDB|LOCKED|CHARACTER|USERNAME|DISPLAY_NAME|PATH_IN_TEXT|URL_IN_TEXT|MAIL)/)
+      expect(sheet).not.toContain(testDir)
+      expect(sheet.split('\n')[0]).toBe('decision\titem_id\tlibrary\tkind\tmetadata\tflags\ttitle\tyear\tgenres\toverview')
+    } finally { raw.close() }
+  })
+})
+
 describe('source-Home CLI', () => {
   const cli = (...args: string[]) => spawnSync('npx', ['tsx', 'scripts/export-library-metadata.ts', ...args], { cwd: join(__dirname, '..'), encoding: 'utf8', timeout: 120_000 })
 
@@ -188,24 +281,46 @@ describe('source-Home CLI', () => {
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
-  it('writes an owner-only file, prints counts only, and never overwrites or follows a symlink', () => {
+  it('preview prints counts and a digest only; the sheet is owner-only; export needs that digest; files are never overwritten or followed through a symlink', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mexp-'))
     try {
-      const out = join(dir, 'private', 'library.json')
+      const priv = join(dir, 'private')
       const lib = ['--library', chosen[0], '--library', chosen[1]]
-      const r = cli('--db', dbPath, ...lib, '--out', out, '--confirm-owner-authorized')
+      const noApproval = cli('--db', dbPath, ...lib, '--out', join(priv, 'library.json'), '--confirm-owner-authorized')
+      expect(noApproval.status).toBe(2) // export without a reviewed digest
+      expect(noApproval.stderr).toMatch(/approve-preview/)
+      expect(existsSync(join(priv, 'library.json'))).toBe(false)
+
+      const pv = cli('--db', dbPath, ...lib, '--preview', '--out-dir', priv, '--confirm-owner-authorized')
+      expect(pv.status, pv.stderr).toBe(0)
+      expect(pv.stdout).not.toMatch(/Harbour|Night Vault|CANARY|\t/)
+      expect(statSync(priv).mode & 0o777).toBe(0o700)
+      expect(statSync(join(priv, 'preview.tsv')).mode & 0o777).toBe(0o600)
+      expect(statSync(join(priv, 'selection.txt')).mode & 0o777).toBe(0o600)
+      expect(readFileSync(join(priv, 'preview.tsv'), 'utf8')).toMatch(/The Quiet Harbour/)
+      const digest = /--approve-preview ([0-9a-f]{64})/.exec(pv.stdout)![1]
+
+      const out = join(priv, 'library.json')
+      const bad = cli('--db', dbPath, ...lib, '--selection', join(priv, 'selection.txt'), '--approve-preview', '0'.repeat(64), '--out', out, '--confirm-owner-authorized')
+      expect(bad.status).toBe(2)
+      expect(existsSync(out)).toBe(false)
+      const r = cli('--db', dbPath, ...lib, '--selection', join(priv, 'selection.txt'), '--approve-preview', digest, '--out', out, '--confirm-owner-authorized')
       expect(r.status, r.stderr).toBe(0)
-      expect(r.stdout).toMatch(/^Exported 6 items from 2 libraries/)
+      expect(r.stdout).toMatch(/^Exported \d+ items from 2 libraries/)
       expect(r.stdout).not.toMatch(/Harbour|\//)
       expect(statSync(out).mode & 0o777).toBe(0o600)
-      expect(statSync(join(dir, 'private')).mode & 0o777).toBe(0o700)
       expect(readFileSync(out, 'utf8')).not.toMatch(/CANARY/)
-      expect(cli('--db', dbPath, ...lib, '--out', out, '--confirm-owner-authorized').status).not.toBe(0) // no overwrite
+      expect(cli('--db', dbPath, ...lib, '--selection', join(priv, 'selection.txt'), '--approve-preview', digest, '--out', out, '--confirm-owner-authorized').status).not.toBe(0) // no overwrite
+
       const target = join(dir, 'elsewhere.json')
       writeFileSync(target, 'keep')
-      const link = join(dir, 'private', 'link.json')
+      const link = join(priv, 'link.json')
       symlinkSync(target, link)
-      expect(cli('--db', dbPath, ...lib, '--out', link, '--confirm-owner-authorized').status).not.toBe(0)
+      expect(cli('--db', dbPath, ...lib, '--selection', join(priv, 'selection.txt'), '--approve-preview', digest, '--out', link, '--confirm-owner-authorized').status).not.toBe(0)
+      expect(readFileSync(target, 'utf8')).toBe('keep')
+      // a symlinked preview sheet is replaced, never written through
+      rmSync(join(priv, 'preview.tsv')); symlinkSync(target, join(priv, 'preview.tsv'))
+      expect(cli('--db', dbPath, ...lib, '--preview', '--out-dir', priv, '--confirm-owner-authorized').status).toBe(0)
       expect(readFileSync(target, 'utf8')).toBe('keep')
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })

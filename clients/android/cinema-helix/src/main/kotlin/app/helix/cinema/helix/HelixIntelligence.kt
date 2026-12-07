@@ -29,13 +29,17 @@ class HelixIntelligence(
             val m = e.message.orEmpty()
             when {
                 conversationHeld && m.contains("ended", true) -> Intel.Failed("That conversation ended. Ask your question again to start a new one.", ended = true)
-                m.equals("Not found", true) -> Intel.Failed("That isn’t here. It may have been removed, or it isn’t in a library you can see.", missing = true)
+                // The Home words a missing or hidden title as "Not found" (constellations) or "Media item not found" (similar titles).
+                // Only a feature-off answer ("… is not enabled") may be shown as "off"; a missing title must never read as that.
+                m.contains("not found", true) -> Intel.Failed("That isn’t here. It may have been removed, or it isn’t in a library you can see.", missing = true)
                 else -> Intel.Off()
             }
         }
         is ApiException.RateLimited -> Intel.Failed("That was a lot of questions at once. Try again in a minute.", limited = true)
         is ApiException.Server -> Intel.Failed(if (e.status == 503) "Helix is busy right now. Try again shortly." else "The Home could not answer that. Nothing was guessed in its place.")
-        is ApiException.Conflict -> Intel.Failed("A conversation holds a limited number of questions. Start a new one.", ended = true)
+        // 409 means "this conversation is full" only for a question asked inside a conversation; elsewhere it is an ordinary refusal.
+        is ApiException.Conflict -> if (conversationHeld) Intel.Failed("A conversation holds a limited number of questions. Start a new one.", ended = true)
+            else Intel.Failed("The Home could not save that right now. Nothing was changed.")
         is ApiException.SessionEnded, is ApiException.Unauthorized -> Intel.Failed("Your session has ended. Please sign in again.")
         is ApiException.Offline, is ApiException.Timeout -> Intel.Failed(e.message ?: "Can’t reach your Home.")
         else -> Intel.Failed("The Home could not answer that. Nothing was guessed in its place.")
@@ -124,5 +128,10 @@ class HelixIntelligence(
         ))
     }
 
-    override suspend fun endAsk(conversationId: String) { runCatching { api.endAsk(conversationId) } }
+    /** Best effort: a failure is ignored, but cancellation is not (swallowing it would let cancelled work carry on). */
+    override suspend fun endAsk(conversationId: String) {
+        try { api.endAsk(conversationId) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
 }

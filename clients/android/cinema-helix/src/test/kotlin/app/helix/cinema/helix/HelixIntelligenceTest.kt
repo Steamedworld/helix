@@ -4,6 +4,8 @@ import app.helix.cinema.*
 import app.helix.data.HelixApi
 import app.helix.network.ApiException
 import app.helix.network.HelixHttp
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -98,6 +100,40 @@ class HelixIntelligenceTest {
         val create = server.takeRequest(); assertEquals("/api/v1/collections", create.path); val b = create.body.readUtf8()
         assertTrue("\"visibility\":\"private\"" in b && "\"kind\":\"manual\"" in b, b)
         assertEquals("/api/v1/collections/col1/items", server.takeRequest().path); assertEquals("""{"media_item_id":"m2"}""", run { server.takeRequest().body.readUtf8() })
+    }
+    // ---- Wave VIII-R security review: Android adapter error handling --------------------------------------------------------
+    @Test fun aHiddenOrMissingSimilarSeedIsMissingNotOff() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"Media item not found"}"""))
+        val r = intel().similar("hidden"); assertTrue(r is Intel.Failed && r.missing, "a 404 for one title must not read as 'Intelligence is off'")
+    }
+    @Test fun aFeatureOffAnswerStaysOffForEveryFeatureMessage() = runBlocking {
+        for (m in listOf("Constellations are not enabled", "Personal Curator is not enabled", "Ask Helix is not enabled")) {
+            server.enqueue(MockResponse().setResponseCode(404).setBody("""{"ok":false,"error":"$m"}"""))
+            assertTrue(intel().themes() is Intel.Off, m)
+        }
+    }
+    @Test fun aConflictOutsideAConversationIsNotAConversationLimit() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"ok":false,"error":"A collection with that name already exists"}"""))
+        val r = intel().saveProgramme("Evening", listOf("m1")); assertTrue(r is Intel.Failed && !r.ended, "only a full conversation is 'ended'")
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"ok":false,"error":"A conversation holds up to 12 questions. Start a new one."}"""))
+        val q = intel().ask("one more", "c1"); assertTrue(q is Intel.Failed && q.ended)
+    }
+    @Test fun anExpiredSessionAndAForbiddenAnswerNeverReadAsOff() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"ok":false,"error":"Forbidden"}"""))
+        assertTrue(intel().curator() is Intel.Failed)
+    }
+    @Test fun endingAConversationDoesNotSwallowCancellation() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200).setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS).setBody("""{"ok":true,"data":{"ended":true}}"""))
+        val reachedAfter = java.util.concurrent.atomic.AtomicBoolean(false)
+        val job = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { intel().endAsk("c1"); reachedAfter.set(true) }
+        assertNotNull(server.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS))
+        job.cancelAndJoin()
+        assertFalse(reachedAfter.get(), "work after a cancelled endAsk must not run")
+    }
+    @Test fun endingAConversationIgnoresOrdinaryFailures() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(500)); intel().endAsk("c1")
+        server.shutdown(); intel().endAsk("c1") // unreachable Home: still returns normally
+        server = MockWebServer().apply { start() }
     }
 }
 

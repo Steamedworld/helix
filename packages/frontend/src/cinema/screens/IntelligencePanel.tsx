@@ -23,6 +23,7 @@ export function IntelligencePanel() {
   const [themes, setThemes] = useState<Array<{ id: string; label: string }>>([])
   const [theme, setTheme] = useState('')
   const [rows, setRows] = useState<ReviewRow[] | null>(null)
+  const [unread, setUnread] = useState(0)
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([getIntelStatus(), getIntelSettings()])
     if (a.ok) setSt(a.data); else setMsg(a.error ?? 'Could not read intelligence status.')
@@ -31,7 +32,7 @@ export function IntelligencePanel() {
   useEffect(() => { void load(); void getHardwareProfiles().then((r) => { if (r.ok) setProfiles(r.data.profiles) }); void listThemesForReview().then((r) => { if (r.ok) setThemes(r.data.themes) }) }, [load])
   const save = async (next: IntelSettings, ok: string) => { const r = await putIntelSettings(next); setMsg(r.ok ? ok : (r.error ?? 'That did not save.')); await load() }
   const act = async (f: () => Promise<{ ok: boolean; error?: string }>, ok: string) => { const r = await f(); setMsg(r.ok ? ok : (r.error ?? 'That did not work.')); await load() }
-  const review = async (id: string) => { setTheme(id); setRows(null); const r = await getThemeReview(id); setRows(r.ok ? r.data.rows : []) }
+  const review = async (id: string) => { setTheme(id); setRows(null); const r = await getThemeReview(id); setRows(r.ok ? r.data.rows : []); setUnread(r.ok ? r.data.remaining ?? 0 : 0) }
   const decide = async (row: ReviewRow, d: 'rejected' | 'accepted' | 'clear') => { const r = await reviewThemeDecision(row.mediaItemId, row.themeId, d); setMsg(r.ok ? 'Saved. This decision survives every rebuild.' : (r.error ?? 'Not saved.')); void review(theme) }
   if (!st || !cfg) return <div className="muted">{msg || 'Reading…'}</div>
   const cov = st.coverage
@@ -83,6 +84,7 @@ export function IntelligencePanel() {
         <option value="">Choose a theme…</option>{themes.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
       {theme && rows === null && <div className="muted" style={{ marginTop: 8 }}>Reading…</div>}
+      {rows && unread > 0 && <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>Helix is still reading {unread} titles for this review. Open this theme again in a moment for a complete list.</div>}
       {rows && rows.length === 0 && <div className="muted" style={{ marginTop: 8, fontSize: 13 }}>Nothing to review for this theme.</div>}
       {rows && rows.map((r) => (
         <div key={r.mediaItemId} style={{ padding: '10px 0', borderBottom: '1px solid var(--c-line)', maxWidth: 760 }}>

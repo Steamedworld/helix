@@ -1,7 +1,8 @@
 import { createHash } from 'crypto'
 import { sql, type SQL } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
-import { ensureAssertions, staleItemsInScope, readAssertions, verifyEvidence, type Evidence } from './classifier'
+import { ensureAssertions, staleItemsInScope, readAssertions, verifyEvidence, FRESH_ASSERTION, type Evidence } from './classifier'
+import { rejectedRelations } from './reviewState'
 import { loadDocs, type KnowledgeDoc } from './knowledgeDoc'
 import { inList, intelKindsSql, scopeSql, type Scope } from './scope'
 import { THEMES_V1, TAXONOMY_VERSION, type ThemeDef } from './taxonomy'
@@ -71,11 +72,12 @@ const themeById = new Map<string, ThemeDef>(THEMES_V1.map((t) => [t.id, t]))
 const band = (s: number): GraphEdge['band'] => (s >= 0.8 ? 'strong' : s >= 0.5 ? 'moderate' : 'weak')
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-/** Effective theme assertions: classifier rows minus administrator rejections, plus administrator acceptances. */
+/** Effective theme assertions: FRESH classifier rows (see FRESH_ASSERTION) minus administrator rejections, plus administrator acceptances. */
 export const EFF: SQL = sql`(
   SELECT item, theme, max(s) AS s FROM (
     SELECT a.media_item_id AS item, a.theme_id AS theme, a.strength AS s FROM intel_theme_assertions a
-    WHERE NOT EXISTS (SELECT 1 FROM intel_theme_reviews r WHERE r.media_item_id = a.media_item_id AND r.theme_id = a.theme_id AND r.decision = 'rejected')
+    WHERE ${FRESH_ASSERTION}
+      AND NOT EXISTS (SELECT 1 FROM intel_theme_reviews r WHERE r.media_item_id = a.media_item_id AND r.theme_id = a.theme_id AND r.decision = 'rejected')
     UNION ALL
     SELECT r.media_item_id, r.theme_id, 1.0 FROM intel_theme_reviews r WHERE r.decision = 'accepted'
   ) GROUP BY item, theme
@@ -145,8 +147,11 @@ function sharedThemeCandidates(db: DrizzleDB, scope: Scope, focus: string, cap: 
     FROM ${EFF} e1 JOIN ${EFF} e2 ON e1.theme = e2.theme AND e2.item <> e1.item
     JOIN media_items mi ON mi.id = e2.item
     WHERE e1.item = ${focus} AND ${scopeSql(scope)} AND ${intelKindsSql}
-      AND NOT EXISTS (SELECT 1 FROM intel_edge_reviews v WHERE v.decision = 'rejected' AND v.relation IN ('shared_theme', 'contrast')
-        AND ((v.a_id = ${focus} AND v.b_id = e2.item) OR (v.a_id = e2.item AND v.b_id = ${focus})))
+      AND NOT (
+        EXISTS (SELECT 1 FROM intel_edge_reviews v WHERE v.decision = 'rejected' AND v.relation = 'shared_theme'
+          AND ((v.a_id = ${focus} AND v.b_id = e2.item) OR (v.a_id = e2.item AND v.b_id = ${focus})))
+        AND EXISTS (SELECT 1 FROM intel_edge_reviews v WHERE v.decision = 'rejected' AND v.relation = 'contrast'
+          AND ((v.a_id = ${focus} AND v.b_id = e2.item) OR (v.a_id = e2.item AND v.b_id = ${focus}))))
     GROUP BY e2.item ORDER BY score DESC, e2.item ASC LIMIT ${cap}`)
   return rows.map((r) => ({ id: r.id, score: r.score, themes: r.themes.split(',').sort() }))
 }
@@ -158,7 +163,7 @@ function sharedPeople(db: DrizzleDB, scope: Scope, focus: string, roles: 'crew' 
     FROM media_people p1 JOIN media_people p2 ON lower(p1.name) = lower(p2.name) AND p2.media_item_id <> p1.media_item_id
     JOIN media_items mi ON mi.id = p2.media_item_id
     WHERE p1.media_item_id = ${focus} AND ${roleSql} AND ${scopeSql(scope)} AND ${intelKindsSql}
-      AND NOT EXISTS (SELECT 1 FROM intel_edge_reviews v WHERE v.decision = 'rejected' AND v.relation IN ('shared_creator', 'collaboration')
+      AND NOT EXISTS (SELECT 1 FROM intel_edge_reviews v WHERE v.decision = 'rejected' AND v.relation = ${roles === 'crew' ? 'shared_creator' : 'collaboration'}
         AND ((v.a_id = ${focus} AND v.b_id = p2.media_item_id) OR (v.a_id = p2.media_item_id AND v.b_id = ${focus})))
     GROUP BY p2.media_item_id ${roles === 'cast' ? sql`HAVING c >= 2` : sql``}
     ORDER BY c DESC, p2.media_item_id ASC LIMIT ${cap}`)
@@ -276,6 +281,8 @@ export async function buildConstellation(db: DrizzleDB, scope: Scope, focus: Foc
 
     const ids = new Set<string>([...cands.map((c) => c.id), ...crewShared.map((c) => c.id), ...castShared.map((c) => c.id), ...similar.map((s) => s.mediaItemId), ...accepted.map((a) => a.other)])
     loadInto([...ids])
+    // A review decision applies to exactly the relation it names: it is checked per edge, not per pair.
+    const rejected = rejectedRelations(db, focus.id, [...ids])
     const assertionsOf = new Map<string, ReturnType<typeof readAssertions>>()
     for (const a of readAssertions(db, [focus.id, ...ids])) assertionsOf.set(a.mediaItemId, [...(assertionsOf.get(a.mediaItemId) ?? []), a])
     const genres = genresOf(db, [focus.id, ...ids])
@@ -300,6 +307,8 @@ export async function buildConstellation(db: DrizzleDB, scope: Scope, focus: Foc
         const strength = Math.min(mineA.strength, theirA.strength)
         const g = genres.get(c.id) ?? []
         const disjoint = fg.size > 0 && g.length > 0 && g.every((x) => !fg.has(x))
+        const relation: Relation = disjoint && want('contrast') ? 'contrast' : 'shared_theme'
+        if (rejected.has(`${c.id}:${relation}`)) continue
         if (disjoint && want('contrast')) {
           rel.push(mkEdge(focus.id, c.id, 'contrast', 'inferred', strength * 0.8,
             `Both explore “${label}”, but the catalogue files them under different genres (${[...fg].slice(0, 2).join(', ')} vs ${g.slice(0, 2).join(', ')}).`, evidence))
@@ -323,7 +332,7 @@ export async function buildConstellation(db: DrizzleDB, scope: Scope, focus: Foc
       addTitle(c.id)
     }
     for (const s of similar) {
-      if (!docs.has(s.mediaItemId)) continue
+      if (!docs.has(s.mediaItemId) || rejected.has(`${s.mediaItemId}:similar`)) continue
       rel.push(mkEdge(focus.id, s.mediaItemId, 'similar', 'similarity', s.score, 'The descriptions are close in meaning according to the local embedding model (similarity, not a verified fact).', []))
       addTitle(s.mediaItemId)
     }

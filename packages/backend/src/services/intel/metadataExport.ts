@@ -76,15 +76,53 @@ export function listExportableLibraries(db: ReadOnlyDb): Array<{ id: string; nam
     FROM libraries l JOIN nodes n ON n.id = l.node_id WHERE n.kind = 'local' AND l.kind IN (${kinds}) ORDER BY l.name, l.id`).all(...ALLOWED_LIBRARY_KINDS) as Array<{ id: string; name: string; kind: string; items: number }>
 }
 
+// ---- review: preview, per-item exclusion, approval ---------------------------------------------------------------
+
 /**
- * Export the chosen libraries. `libraryIds` is a required, explicit owner opt-in per library: a personal recording filed
- * inside a movies library would otherwise be exported, so nothing is exported by kind alone. Ids that are not local
- * movies/tv libraries are refused.
+ * A library-level opt-in does NOT make every item in it safe to export (a personal recording or a camera clip can sit in
+ * a movies library). So the export is a two-step, owner-reviewed process:
+ *   1. PREVIEW writes a local file listing every candidate item, with the reasons any item was flagged. Items that are not
+ *      confidently catalogue titles (metadata not matched, filename-like title, withheld values, attention words such as
+ *      "wedding" or "home video") are EXCLUDED BY DEFAULT.
+ *   2. The owner edits a selection file: `-<item id>` (or a bare id) excludes an item, `+<item id>` includes a flagged one.
+ *   3. EXPORT requires the digest of the exact reviewed set. If the catalogue or the selection changed since the preview,
+ *      the digest differs and the export is refused.
+ * The attention words are a convenience, not a safety net: the owner's review of the preview is the control.
  */
-export function exportLibraryMetadata(db: ReadOnlyDb, opts: { libraryIds: readonly string[]; salt?: string }): MetadataExport {
+export interface Selection { exclude: ReadonlySet<string>; include: ReadonlySet<string> }
+export const NO_SELECTION: Selection = { exclude: new Set(), include: new Set() }
+
+const FILENAME_LIKE = /^(?:img|vid|dsc|mov|mvi|dscn|pxl|clip|video|recording|untitled)[ _-]?\d{2,}|\.(?:mp4|mkv|avi|mov|m4v|wmv|ts)$|^\d{6,}$|^[A-Za-z0-9]+(?:_[A-Za-z0-9]+){3,}$/i
+const ATTENTION = /\b(?:home[ -]?(?:video|movie)s?|wedding|birthday|honeymoon|vacation|camcorder|webcam|screen[ -]?recording|voicemail|baby shower|graduation|my diary)\b/i
+
+export interface Candidate {
+  /** Source item id: what the owner writes in the selection file. Never exported. */
+  id: string
+  library: string
+  status: string
+  flags: string[]
+  included: boolean
+  item: ExportedItem
+  /** Hash of the exported content: a change to the item after the preview changes the approval digest. */
+  hash: string
+}
+
+/** Parse a selection file: `#` comments; `-id` or a bare `id` excludes; `+id` force-includes. */
+export function parseSelection(text: string): Selection {
+  const exclude = new Set<string>(), include = new Set<string>()
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, '').trim()
+    if (!line) continue
+    if (line.startsWith('+')) include.add(line.slice(1).trim())
+    else exclude.add(line.replace(/^-/, '').trim())
+  }
+  for (const id of include) if (exclude.has(id)) throw new Error(`Selection lists an item both to include and to exclude (${id})`)
+  return { exclude, include }
+}
+
+function collect(db: ReadOnlyDb, opts: { libraryIds: readonly string[]; salt: string; selection: Selection }): { candidates: Candidate[]; libraries: number; dropped: number } {
   if (!opts.libraryIds?.length) throw new Error('Choose the libraries to export explicitly (owner opt-in per library)')
-  const salt = opts.salt ?? randomBytes(16).toString('hex')
-  const ref = (id: string) => createHash('sha256').update(salt).update(id).digest('hex').slice(0, 16)
+  const ref = (id: string) => createHash('sha256').update(opts.salt).update(id).digest('hex').slice(0, 16)
   let dropped = 0
   const screen = (v: string | undefined): string | undefined => {
     if (v === undefined) return undefined
@@ -100,17 +138,27 @@ export function exportLibraryMetadata(db: ReadOnlyDb, opts: { libraryIds: readon
   if (refused.length) throw new Error(`${refused.length} chosen librar${refused.length === 1 ? 'y is' : 'ies are'} not a local movies or TV library; refusing`)
   const libs = [...new Set(opts.libraryIds)].sort().map((id) => ({ id }))
   const itemKinds = ALLOWED_ITEM_KINDS.map(() => '?').join(', ')
-  const itemsQ = db.prepare(`SELECT ${ITEM_COLUMNS.join(', ')} FROM media_items WHERE library_id = ? AND kind IN (${itemKinds}) ORDER BY id`)
+  const itemsQ = db.prepare(`SELECT ${ITEM_COLUMNS.join(', ')}, metadata_status FROM media_items WHERE library_id = ? AND kind IN (${itemKinds}) ORDER BY id`)
+  const libNameQ = db.prepare('SELECT name FROM libraries WHERE id = ?')
   const genresQ = db.prepare(`SELECT genre FROM media_genres WHERE media_item_id = ? ORDER BY genre`)
   const roles = PEOPLE_ROLES.map(() => '?').join(', ')
   const peopleQ = db.prepare(`SELECT name, role FROM media_people WHERE media_item_id = ? AND role IN (${roles}) ORDER BY sort_order, name LIMIT ${MAX_PEOPLE}`)
 
-  const items: ExportedItem[] = []
+  const candidates: Candidate[] = []
+  const seen = new Set<string>()
   for (const l of libs) {
-    for (const r of itemsQ.all(l.id, ...ALLOWED_ITEM_KINDS) as Array<Record<(typeof ITEM_COLUMNS)[number], unknown>>) {
-      const title = screen(clean(r.title, 300))
-      if (!title) { dropped++; continue }
-      const it: ExportedItem = { ref: ref(String(r.id)), kind: r.kind as ExportedItem['kind'], title, genres: [], people: [] }
+    const library = String((libNameQ.get(l.id) as { name?: unknown } | undefined)?.name ?? '')
+    for (const r of itemsQ.all(l.id, ...ALLOWED_ITEM_KINDS) as Array<Record<(typeof ITEM_COLUMNS)[number] | 'metadata_status', unknown>>) {
+      const id = String(r.id)
+      seen.add(id)
+      const flags: string[] = []
+      const rawTitle = clean(r.title, 300)
+      const title = screen(rawTitle)
+      const status = String(r.metadata_status ?? 'unknown')
+      if (status !== 'matched') flags.push(`metadata_${status}`)
+      if (!title) { dropped++; flags.push('title_withheld'); candidates.push({ id, library, status, flags, included: false, item: { ref: '', kind: r.kind as ExportedItem['kind'], title: '', genres: [], people: [] }, hash: '' }); continue }
+      const it: ExportedItem = { ref: ref(id), kind: r.kind as ExportedItem['kind'], title, genres: [], people: [] }
+      const before = dropped
       const original = screen(clean(r.original_title, 300))
       if (original) it.originalTitle = original
       if (typeof r.year === 'number' && Number.isInteger(r.year) && r.year >= 1870 && r.year <= 2100) it.year = r.year
@@ -122,14 +170,75 @@ export function exportLibraryMetadata(db: ReadOnlyDb, opts: { libraryIds: readon
         const name = screen(clean(p.name, 120))
         if (name && (PEOPLE_ROLES as readonly unknown[]).includes(p.role)) it.people.push({ name, role: p.role as ExportedPerson['role'] })
       }
-      items.push(it)
+      if (dropped > before) flags.push('value_withheld')
+      if (FILENAME_LIKE.test(title)) flags.push('filename_like_title')
+      if (ATTENTION.test(title) || (overview && ATTENTION.test(overview))) flags.push('attention_word')
+      if (!it.year && !it.overview && it.genres.length === 0) flags.push('bare_record')
+      const { ref: _ref, ...content } = it
+      const hash = createHash('sha256').update(JSON.stringify(content)).digest('hex')
+      const defaultInclude = flags.length === 0
+      const included = opts.selection.include.has(id) ? true : opts.selection.exclude.has(id) ? false : defaultInclude
+      candidates.push({ id, library, status, flags, included, item: it, hash })
     }
   }
+  for (const id of [...opts.selection.include, ...opts.selection.exclude]) {
+    if (!seen.has(id)) throw new Error('The selection names an item that is not in the chosen libraries (check for a typo or a stale selection file)')
+  }
+  return { candidates, libraries: libs.length, dropped }
+}
+
+/** Digest of exactly what an export would contain; the owner approves this value after reviewing the preview. */
+export function approvalDigest(c: readonly Candidate[]): string {
+  return createHash('sha256').update(JSON.stringify(c.filter((x) => x.included).map((x) => [x.id, x.hash]))).digest('hex')
+}
+
+export interface Preview {
+  digest: string
+  counts: { libraries: number; candidates: number; included: number; flaggedExcludedByDefault: number; excludedByOwner: number; forceIncluded: number }
+  /** Tab-separated review sheet for the OWNER to read locally. It contains titles; it must never be sent anywhere. */
+  sheet: string
+}
+
+export function previewExport(db: ReadOnlyDb, opts: { libraryIds: readonly string[]; selection?: Selection }): Preview {
+  const selection = opts.selection ?? NO_SELECTION
+  const { candidates, libraries } = collect(db, { libraryIds: opts.libraryIds, salt: 'preview', selection })
+  const cell = (v: unknown) => String(v ?? '').replace(/[\t\r\n]+/g, ' ')
+  const lines = ['decision\titem_id\tlibrary\tkind\tmetadata\tflags\ttitle\tyear\tgenres\toverview']
+  for (const c of candidates) {
+    const decision = c.included ? (selection.include.has(c.id) ? 'INCLUDE(forced)' : 'include') : selection.exclude.has(c.id) ? 'EXCLUDE(owner)' : 'EXCLUDE(flagged)'
+    lines.push([decision, c.id, c.library, c.item.kind, c.status, c.flags.join(','), c.item.title, c.item.year ?? '', c.item.genres.join('|'), (c.item.overview ?? '').slice(0, 160)].map(cell).join('\t'))
+  }
+  return {
+    digest: approvalDigest(candidates),
+    counts: {
+      libraries,
+      candidates: candidates.length,
+      included: candidates.filter((c) => c.included).length,
+      flaggedExcludedByDefault: candidates.filter((c) => !c.included && c.flags.length > 0 && !selection.exclude.has(c.id)).length,
+      excludedByOwner: candidates.filter((c) => selection.exclude.has(c.id)).length,
+      forceIncluded: candidates.filter((c) => selection.include.has(c.id) && c.included).length,
+    },
+    sheet: lines.join('\n') + '\n',
+  }
+}
+
+/**
+ * Export the reviewed set. `libraryIds` is a required, explicit owner opt-in per library, and `approvedDigest` must be the
+ * digest of the reviewed preview for this exact selection: items that were never previewed, or that changed since, are refused.
+ */
+export function exportLibraryMetadata(db: ReadOnlyDb, opts: { libraryIds: readonly string[]; approvedDigest: string; selection?: Selection; salt?: string }): MetadataExport {
+  const selection = opts.selection ?? NO_SELECTION
+  const salt = opts.salt ?? randomBytes(16).toString('hex')
+  const { candidates, libraries, dropped } = collect(db, { libraryIds: opts.libraryIds, salt, selection })
+  if (!opts.approvedDigest || approvalDigest(candidates) !== opts.approvedDigest) {
+    throw new Error('The reviewed preview no longer matches the catalogue or the selection (or no approval was given); run the preview again and review it')
+  }
+  const items = candidates.filter((c) => c.included).map((c) => c.item)
   const out: MetadataExport = {
     schema: EXPORT_SCHEMA,
     note: 'LOCAL ONLY. Metadata allowlist export. Do not commit, upload or send to any AI provider.',
     allowlist: { itemKeys: ITEM_KEYS, personKeys: PERSON_KEYS, libraryKinds: ALLOWED_LIBRARY_KINDS, itemKinds: ALLOWED_ITEM_KINDS },
-    counts: { libraries: libs.length, items: items.length, droppedValues: dropped },
+    counts: { libraries, items: items.length, droppedValues: dropped },
     items,
   }
   assertAllowlisted(out)

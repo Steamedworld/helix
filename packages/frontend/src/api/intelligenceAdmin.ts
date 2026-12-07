@@ -28,6 +28,6 @@ export const testProvider = () => apiFetch<{ ok: boolean; dims?: number; latency
 export const activateCandidate = () => apiFetch<{ activated: true }>(`${A}/candidate/activate`, { method: 'POST', body: '{}' })
 export const rollbackModel = () => apiFetch<{ rolledBack: true }>(`${A}/rollback`, { method: 'POST', body: '{}' })
 export const pruneModels = () => apiFetch<{ removed: number }>(`${A}/models/prune`, { method: 'POST', body: '{}' })
-export const getThemeReview = (theme: string, limit = 20) => apiFetch<{ rows: ReviewRow[] }>(`${A}/themes/review?theme=${encodeURIComponent(theme)}&limit=${limit}`)
+export const getThemeReview = (theme: string, limit = 20) => apiFetch<{ rows: ReviewRow[]; remaining?: number }>(`${A}/themes/review?theme=${encodeURIComponent(theme)}&limit=${limit}`)
 export const reviewThemeDecision = (mediaItemId: string, themeId: string, decision: 'rejected' | 'accepted' | 'clear') => apiFetch<{ saved: true }>(`${A}/themes/review`, { method: 'POST', body: JSON.stringify({ mediaItemId, themeId, decision }) })
 export const listThemesForReview = () => apiFetch<{ themes: Array<{ id: string; label: string }> }>('/api/v1/discover/themes')
