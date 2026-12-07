@@ -1,0 +1,128 @@
+{
+ "verdict": "DRY_RUN_NOT_AN_EVALUATION",
+ "table": [
+  {
+   "system": "B1",
+   "discovery": 0.15851233497498202,
+   "knownItem": 1,
+   "paraphrase": 0.26135182426848647,
+   "multilingual": 0.03562589250198605,
+   "relationship": 0,
+   "exclusion": 0.05643375114000759,
+   "sparse": 0.5644754678724236,
+   "known_item": 1,
+   "ambiguous": 0.18055254403511056
+  },
+  {
+   "system": "P",
+   "discovery": 0.19050425291640158,
+   "knownItem": 1,
+   "paraphrase": 0.25819053695425587,
+   "multilingual": 0.09959046271296805,
+   "relationship": 0.3044126913846481,
+   "exclusion": 0.09470017189232881,
+   "sparse": 0.2718216255952429,
+   "known_item": 1,
+   "ambiguous": 0.18055254403511056
+  },
+  {
+   "system": "H",
+   "discovery": 0.24128461662113598,
+   "knownItem": 0.9692441461309548,
+   "paraphrase": 0.27607682892018365,
+   "multilingual": 0.18918179464932308,
+   "relationship": 0.04966525087106691,
+   "exclusion": 0.19081995642654684,
+   "sparse": 0.6229947835623123,
+   "known_item": 0.9692441461309548,
+   "ambiguous": 0.24479027620599955
+  },
+  {
+   "system": "E",
+   "discovery": 0.24128461662113598,
+   "knownItem": 0.9692441461309548,
+   "paraphrase": 0.27607682892018365,
+   "multilingual": 0.18918179464932308,
+   "relationship": 0.04966525087106691,
+   "exclusion": 0.19081995642654684,
+   "sparse": 0.6229947835623123,
+   "known_item": 0.9692441461309548,
+   "ambiguous": 0.24479027620599955
+  },
+  {
+   "system": "D",
+   "discovery": 0.13650557123489027,
+   "knownItem": 0.9166666666666666,
+   "paraphrase": 0.14721262527018292,
+   "multilingual": 0.1454187796467299,
+   "relationship": 0.06555184347028516,
+   "exclusion": 0.08256809412355759,
+   "sparse": 0.23844609301223219,
+   "known_item": 0.9166666666666666,
+   "ambiguous": 0.1876953436446145
+  }
+ ],
+ "checks": {
+  "absoluteOverB1": {
+   "diff": 0.08277228164615395,
+   "ci95": [
+    0.02860673259678347,
+    0.13627466453870687
+   ],
+   "pass": false
+  },
+  "incrementalOverP": {
+   "diff": 0.05078036370473436,
+   "ci95": [
+    -0.012800335578435497,
+    0.11348577322255972
+   ],
+   "pass": false
+  },
+  "incrementalOverH": {
+   "diff": 0,
+   "ci95": [
+    0,
+    0
+   ],
+   "pass": false
+  },
+  "knownItem": {
+   "deltaVsB1": -0.030755853869045224,
+   "pass": false
+  },
+  "exclusions": {
+   "E": {
+    "recognizedViolations": 0,
+    "statedGenreViolationsTop10": 6,
+    "unrecognizedStatedExclusions": 2
+   },
+   "P": {
+    "recognizedViolations": 0,
+    "statedGenreViolationsTop10": 0,
+    "unrecognizedStatedExclusions": 2
+   },
+   "pass": false
+  },
+  "permission": {
+   "leaks": {
+    "B1": 0,
+    "P": 0,
+    "H": 0,
+    "E": 0,
+    "D": 0
+   },
+   "oracleDiffs": [],
+   "pass": true
+  },
+  "noUnsupportedClaims": {
+   "factProblems": {},
+   "badChips": [],
+   "pass": true
+  },
+  "semanticActuallyUsed": {
+   "degradedQueries": [],
+   "pass": true
+  }
+ }
+}

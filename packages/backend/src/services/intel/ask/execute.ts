@@ -57,8 +57,13 @@ function resolveSeed(db: DrizzleDB, scope: Scope, title: string): string | null 
   return db.get<{ id: string }>(sql`SELECT mi.id AS id FROM media_items mi WHERE ${scopeSql(scope)} AND mi.kind IN ('movie','show') AND lower(mi.title) = lower(${title}) ORDER BY mi.id LIMIT 1`)?.id ?? null
 }
 
-async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, limit: number, seeds?: { simIds: Map<string, number> | null; lex: Map<string, { score: number; terms: string[] }> | null }, strictExclusions = false): Promise<{ rows: Row[]; total: number }> {
-  const where: SQL[] = [scopeSql(scope), sql`mi.kind IN ('movie', 'show')`]
+/**
+ * The plan's HARD predicates: kind, genres, exclusions, years, length, creators and "not seen". Positive themes, similar-to
+ * and free words are soft (they rank) and are not here. Shared by the planner's own candidates and by semantic fusion,
+ * so an embedding can never bring back a title the plan excluded.
+ */
+export function planFilters(plan: Plan, userId: string, strictExclusions = false): SQL[] {
+  const where: SQL[] = []
   if (plan.kinds) where.push(sql`mi.kind IN (${inList(plan.kinds)})`)
   if (plan.genres.length) where.push(sql`EXISTS (SELECT 1 FROM media_genres g WHERE g.media_item_id = mi.id AND g.genre IN (${inList(plan.genres)}))`)
   if (plan.excludeGenres.length) where.push(sql`NOT EXISTS (SELECT 1 FROM media_genres g WHERE g.media_item_id = mi.id AND g.genre IN (${inList(plan.excludeGenres)}))`)
@@ -71,6 +76,11 @@ async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Pla
   // Strict: a title not yet classified under the current taxonomy cannot be shown to be free of an excluded theme, so it is left out.
   if (plan.excludeThemes.length && strictExclusions) where.push(sql`EXISTS (SELECT 1 FROM intel_classified c WHERE c.media_item_id = mi.id AND c.taxonomy_version = ${TAXONOMY_VERSION})`)
   if (plan.unwatched) where.push(sql`NOT EXISTS (SELECT 1 FROM watch_states w WHERE w.user_id = ${userId} AND w.media_item_id = mi.id AND w.completed = 1)`)
+  return where
+}
+
+async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, limit: number, seeds?: { simIds: Map<string, number> | null; lex: Map<string, { score: number; terms: string[] }> | null }, strictExclusions = false): Promise<{ rows: Row[]; total: number }> {
+  const where: SQL[] = [scopeSql(scope), sql`mi.kind IN ('movie', 'show')`, ...planFilters(plan, userId, strictExclusions)]
   const structural = plan.themes.length > 0 || plan.genres.length > 0 || plan.creators.length > 0 || !!plan.similarTo || plan.yearFrom !== undefined || plan.yearTo !== undefined || plan.maxMinutes !== undefined || plan.minMinutes !== undefined
   if (seeds?.simIds) where.push(seeds.simIds.size ? sql`mi.id IN (${inList([...seeds.simIds.keys()])})` : sql`1 = 0`)
   if (seeds?.lex && !structural) where.push(seeds.lex.size ? sql`mi.id IN (${inList([...seeds.lex.keys()])})` : sql`1 = 0`)

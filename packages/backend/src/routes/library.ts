@@ -146,7 +146,7 @@ export async function libraryExperienceRoutes(
         await interpretGate.run(async () => {
           intent = classifyIntent(db, scope, parsed.query!)
           if (intent.intent === 'discovery' && intent.plan && !planIsEmpty(applyEdits(intent.plan, removed, adjust))) {
-            run = await runInterpreted(db, scope, user.id, intent.plan, removed, adjust, { limit: Math.min(parsed.limit, 60), offset: parsed.offset }, parsed.kinds?.length === 1 ? (parsed.kinds[0] as 'movie' | 'show') : undefined)
+            run = await runInterpreted(db, scope, user.id, intent.plan, removed, adjust, { limit: Math.min(parsed.limit, 60), offset: parsed.offset }, parsed.kinds?.length === 1 ? (parsed.kinds[0] as 'movie' | 'show') : undefined, { semantic: parsed.mode === 'hybrid' || parsed.mode === 'semantic', queryText: parsed.query })
           }
         })
       } catch { busy = true }
@@ -158,7 +158,7 @@ export async function libraryExperienceRoutes(
         const reasonsByCard = new Map<string, unknown>()
         for (const [id, why] of rr.reasons) { const c = unified.repOf.get(id) ?? id; if (!reasonsByCard.has(c)) reasonsByCard.set(c, why) }
         const items = cards.map((c) => ({ ...c, reasons: reasonsByCard.get(c.id) ?? [] }))
-        return ok({ items, total: rr.total, providers: rr.usedText ? ['planner', 'lexical'] : ['planner'], intent: 'discovery', interpretation: rr.interpretation })
+        return ok({ items, total: rr.total, providers: ['planner', ...(rr.usedText ? ['lexical'] : []), ...(rr.usedSemantic ? ['semantic'] : [])], intent: 'discovery', interpretation: rr.interpretation, ...(rr.degraded !== undefined ? { degraded: rr.degraded } : {}) })
       }
       // known title, a person's name, plain words, or every chip removed: ordinary word search below, with the reason
       extra = { intent: busy || ir?.intent === 'discovery' ? 'lexical' : (ir?.intent ?? 'lexical'), ...(busy ? { interpretDegraded: 'busy' } : {}) }

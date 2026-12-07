@@ -16,6 +16,7 @@ import { writeSettings } from '../src/services/intel/settings'
 import { makeScope } from '../src/services/intel/scope'
 import { classifyIntent, applyEdits } from '../src/services/intel/nlSearch'
 import { planQuery } from '../src/services/intel/ask/planner'
+import { createTestHashProvider } from '../src/services/intel/providers/testHash'
 
 type Item = SeedItem & { id: string; runtime?: number }
 const GRIEF = 'A widow learns to live with grief after the loss of her husband and the funeral in the village.'
@@ -228,6 +229,34 @@ describe('Interpreted ordinary search', () => {
       const d = data(await search(`q=${enc('grief dramas from the 1990s')}&library_id=${secret}`))
       expect(d.items).toEqual([])
       expect(JSON.stringify(d)).not.toMatch(/Secret Mourning|h-grief/)
+    })
+  })
+
+  describe('semantic fusion (mode=hybrid): same scope, same hard predicates', () => {
+    it('without a model the planner page is returned and the gap is said, not guessed', async () => {
+      const d = data(await search(`q=${enc('grief dramas from the 1990s')}&mode=hybrid`))
+      expect(d.intent).toBe('discovery'); expect(d.providers).not.toContain('semantic')
+      expect(d.degraded).toBe('semantic_unavailable')
+      expect(d.items.map((i: { id: string }) => i.id).sort()).toEqual(['a-grief2', 'a-griefwar'])
+    })
+    it('with a provider, fusion adds meaning but never breaks an exclusion, a year range or the scope', async () => {
+      const rt = getIntelRuntime(db)
+      rt.pauseMs = 0; rt.setProviderForTests(createTestHashProvider(64, 'nl-hash')); await rt.tick()
+      try {
+        const d = data(await search(`q=${enc('grief films from the 1990s without war')}&mode=hybrid`))
+        expect(d.providers).toContain('semantic')
+        const got = d.items.map((i: { id: string }) => i.id)
+        expect(got).toContain('a-grief2')
+        for (const id of got) {
+          const row = db.get<{ year: number | null; lib: string }>(sql`SELECT year, library_id AS lib FROM media_items WHERE id = ${id}`)!
+          expect(row.lib, id).toBe(pub)
+          expect(row.year! >= 1990 && row.year! <= 1999, id).toBe(true)
+          expect(db.all<{ g: string }>(sql`SELECT genre AS g FROM media_genres WHERE media_item_id = ${id}`).map((r) => r.g), id).not.toContain('War')
+        }
+        expect(JSON.stringify(d)).not.toMatch(/Secret Mourning|h-grief|Hidden Rivalry/)
+        // meaning-only additions are labelled inferred
+        for (const it of d.items) for (const r of it.reasons) if (/Close in meaning/.test(r.text)) expect(r.truth).toBe('inferred')
+      } finally { rt.setProviderForTests(null) }
     })
   })
 

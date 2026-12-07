@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { normalizeQuery, planQuery, themeLabel, type Plan } from './ask/planner'
-import { runPlan, type AskAnswer, type WhyLine } from './ask/execute'
+import { planFilters, runPlan, type AskAnswer, type WhyLine } from './ask/execute'
+import { intelCandidates } from './search'
 import { strongLexicalSearch } from './lexical'
-import { scopeSql, type Scope } from './scope'
+import { inList, scopeSql, type Scope } from './scope'
 
 /**
  * Interpreted ordinary search (Wave VIII final refinement).
@@ -149,19 +150,38 @@ export function applyEdits(p: Plan, removed: readonly string[], adjust: Adjust):
   return out
 }
 
-export interface InterpretedResult { ids: string[]; total: number; reasons: Map<string, WhyLine[]>; interpretation: Interpretation; usedText: boolean }
+export interface InterpretedResult { ids: string[]; total: number; reasons: Map<string, WhyLine[]>; interpretation: Interpretation; usedText: boolean; usedSemantic?: boolean; degraded?: string | null }
 
-/** Run a discovery plan as an ordinary search page. Exclusions are strict: unclassified titles never pass a theme exclusion. */
-export async function runInterpreted(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, removed: string[], adjust: Adjust, page: { limit: number; offset: number }, restrictKind?: 'movie' | 'show'): Promise<InterpretedResult> {
+/** Candidate budget per list for semantic fusion, and the RRF constant. Pre-registered for the final E5 evaluation. */
+export const FUSION = { listDepth: 60, rrfK: 60 } as const
+
+/**
+ * Run a discovery plan as an ordinary search page. Exclusions are strict: unclassified titles never pass a theme exclusion.
+ * With `semantic`, the planner's ranked list is fused (reciprocal rank, k = 60, ties by id) with a semantic list drawn from
+ * the SAME scope under the SAME hard predicates (planFilters), using whatever embedding provider the Home has configured.
+ * When meaning is unavailable the planner's page is returned with `degraded` set: nothing is guessed in its place.
+ */
+export async function runInterpreted(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, removed: string[], adjust: Adjust, page: { limit: number; offset: number }, restrictKind?: 'movie' | 'show', opts: { semantic?: boolean; queryText?: string } = {}): Promise<InterpretedResult> {
   const edited = applyEdits(plan, removed, adjust)
   // a Films or Series view narrows the request; the chips still say what the words asked for
   const run = restrictKind ? { ...edited, kinds: [restrictKind] } : edited
-  const ans = await runPlan(db, scope, userId, run, { limit: page.limit, offset: page.offset, maxLimit: 60, strictExclusions: true })
-  return {
-    ids: ans.matches.map((m) => m.mediaItemId),
-    total: ans.total,
-    reasons: new Map(ans.matches.map((m) => [m.mediaItemId, m.why])),
-    usedText: !!edited.text,
-    interpretation: { intent: 'discovery', summary: ans.summary, understood: chipsFor(edited), removed: [...new Set(removed)].filter((id) => chipsFor(plan).some((c) => c.id === id)), unsupported: ans.unsupported, notices: ans.notices, relaxations: ans.relaxations },
+  const interpretation = (ans: AskAnswer): Interpretation => ({ intent: 'discovery', summary: ans.summary, understood: chipsFor(edited), removed: [...new Set(removed)].filter((id) => chipsFor(plan).some((c) => c.id === id)), unsupported: ans.unsupported, notices: ans.notices, relaxations: ans.relaxations })
+  if (!opts.semantic) {
+    const ans = await runPlan(db, scope, userId, run, { limit: page.limit, offset: page.offset, maxLimit: 60, strictExclusions: true })
+    return { ids: ans.matches.map((m) => m.mediaItemId), total: ans.total, reasons: new Map(ans.matches.map((m) => [m.mediaItemId, m.why])), usedText: !!edited.text, interpretation: interpretation(ans) }
   }
+  const depth = FUSION.listDepth
+  const ans = await runPlan(db, scope, userId, run, { limit: depth, offset: 0, maxLimit: depth, strictExclusions: true })
+  const plannerIds = ans.matches.map((m) => m.mediaItemId)
+  const kinds = run.kinds ?? ['movie', 'show']
+  const sem = await intelCandidates(db, (opts.queryText ?? '').slice(0, 200), 'semantic', { scope, filters: [sql`mi.kind IN (${inList(kinds)})`, ...planFilters(run, userId, true)], limit: depth })
+  const semIds = sem.degraded ? [] : sem.ranked.map((h) => h.mediaItemId).slice(0, depth)
+  const scores = new Map<string, number>()
+  for (const list of [plannerIds, semIds]) list.forEach((id, i) => scores.set(id, (scores.get(id) ?? 0) + 1 / (FUSION.rrfK + i + 1)))
+  const fused = [...scores.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((x) => x[0])
+  const reasons = new Map(ans.matches.map((m) => [m.mediaItemId, m.why]))
+  for (const id of semIds) if (!reasons.has(id)) reasons.set(id, [{ kind: 'text', text: 'Close in meaning to your request (inferred by the local model).', truth: 'inferred' }])
+  else if (!reasons.get(id)!.some((w) => w.text.startsWith('Close in meaning'))) reasons.set(id, [...reasons.get(id)!, { kind: 'text', text: 'Close in meaning to your request (inferred by the local model).', truth: 'inferred' }])
+  const pageIds = fused.slice(page.offset, page.offset + page.limit)
+  return { ids: pageIds, total: fused.length, reasons: new Map(pageIds.map((id) => [id, reasons.get(id) ?? []])), usedText: !!edited.text, usedSemantic: semIds.length > 0, degraded: sem.degraded, interpretation: interpretation(ans) }
 }
