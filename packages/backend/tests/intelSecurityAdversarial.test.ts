@@ -250,7 +250,9 @@ describe('S-6 local embedding server: no telemetry', () => {
     const src = readFileSync(join(__dirname, '../bench/embed-server/server.py'), 'utf8')
     const lines = src.split('\n')
     const setAt = lines.findIndex((l) => /^os\.environ\["ORT_DISABLE_TELEMETRY"\]\s*=\s*"1"/.test(l))
-    const importAt = lines.findIndex((l) => /^import onnxruntime|^from onnxruntime/.test(l))
+    // Wave VIII-R: onnxruntime is imported only inside the worker process (indented), never by the supervisor that owns the port.
+    const importAt = lines.findIndex((l) => /^\s*(import onnxruntime|from onnxruntime)/.test(l))
+    expect(lines.findIndex((l) => /^(import onnxruntime|from onnxruntime)/.test(l))).toBe(-1)
     expect(setAt).toBeGreaterThan(-1)
     expect(importAt).toBeGreaterThan(setAt)
     expect(lines.findIndex((l) => /^os\.environ\["HF_HUB_OFFLINE"\]\s*=\s*"1"/.test(l))).toBeLessThan(importAt)

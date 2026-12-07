@@ -174,6 +174,31 @@ describe('provider seam and incremental indexing', () => {
     expect(db.get<{ n: number }>(sql`SELECT count(*) AS n FROM intel_docs WHERE media_item_id = ${tmp}`)?.n).toBe(0)
   })
 
+  it('a model that is still loading degrades to lexical at once, says so, and never opens the breaker (VIII-R)', async () => {
+    const loading: EmbeddingProvider = {
+      ...createTestHashProvider(64, 'loading'),
+      embedQuery: async () => { throw new ProviderError('loading', 'warming up') },
+      embedDocuments: async () => { throw new ProviderError('loading', 'warming up') },
+    }
+    const rt = getIntelRuntime(db)
+    rt.setProviderForTests(loading)
+    rt.stop()
+    for (let i = 0; i < 6; i++) {
+      const r = await searchLibrary(db, { query: 'grief widow', mode: 'hybrid', limit: 5, offset: 0, viewableLibraryIds: [pub], userId: alice.id })
+      expect(r.degraded).toBe('semantic_loading')
+      expect(r.ids[0]).toBe(ids.grief)
+    }
+    expect(rt.breaker.isOpen).toBe(false)
+    // indexing while the model wakes up: waits and retries, records why, does not count as a failure
+    db.run(sql`DELETE FROM intel_embeddings`)
+    rt.pauseMs = 0
+    await rt.tick()
+    rt.stop()
+    expect(rt.breaker.isOpen).toBe(false)
+    expect(rt.status().indexing.lastError).toBe('loading')
+    rt.breaker.reset()
+  })
+
   it('falls back to strong lexical when the provider fails, and opens the breaker', async () => {
     const failing: EmbeddingProvider = { ...createTestHashProvider(64, 'failing'), embedQuery: async () => { throw new ProviderError('unavailable', 'down') } }
     const rt = getIntelRuntime(db)

@@ -133,6 +133,7 @@ object IntelText {
         null, "" -> null
         "semantic_unavailable" -> "Matching by meaning is not available right now, so these are word matches."
         "semantic_busy" -> "Matching by meaning is busy, so these are word matches."
+        "semantic_loading" -> "Matching by meaning is starting up, so these are word matches for now."
         "semantic_failed" -> "Matching by meaning did not complete, so these are word matches."
         else -> "Matching by meaning fell back to word matches."
     }

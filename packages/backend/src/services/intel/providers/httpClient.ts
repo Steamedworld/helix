@@ -22,6 +22,9 @@ export function postJson(g: GuardedEndpoint, path: string, body: unknown, opts: 
     }, (res) => {
       const status = res.statusCode ?? 0
       if (status >= 300 && status < 400) { res.resume(); return fail(new ProviderError('blocked', 'Provider attempted a redirect; refused')) }
+      // An on-demand model server answers 503 while its model is loading and 429 when its bounded queue is full: neither is a fault.
+      if (status === 503) { res.resume(); return fail(new ProviderError('loading', 'Provider is loading its model')) }
+      if (status === 429) { res.resume(); return fail(new ProviderError('busy', 'Provider is busy')) }
       if (status !== 200) { res.resume(); return fail(new ProviderError('unavailable', `Provider answered ${status}`)) }
       const declared = Number(res.headers['content-length'] ?? 0)
       if (declared > opts.maxResponseBytes) return fail(new ProviderError('invalid_response', 'Provider response too large'))

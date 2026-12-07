@@ -177,7 +177,7 @@ export class IntelRuntime {
       this.breaker.success()
       return v
     } catch (e) {
-      if (e instanceof ProviderError && (e.code === 'busy' || e.code === 'cancelled')) throw e
+      if (e instanceof ProviderError && (e.code === 'busy' || e.code === 'loading' || e.code === 'cancelled')) throw e
       this.breaker.failure()
       throw e
     }
@@ -242,6 +242,11 @@ export class IntelRuntime {
         this.lastError = null
       } catch (e) {
         if (e instanceof ProviderError && e.code === 'cancelled') return null
+        if (e instanceof ProviderError && (e.code === 'loading' || e.code === 'busy')) {
+          // The model server is waking up or full: a normal state, not a failure. Wait and try again; never trip the breaker.
+          this.lastError = e.code
+          return 3_000
+        }
         this.breaker.failure()
         this.lastError = e instanceof ProviderError ? e.code : 'error'
         logger.warn({ code: this.lastError }, 'Intelligence indexing batch failed')

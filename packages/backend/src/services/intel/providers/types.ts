@@ -18,5 +18,5 @@ export interface EmbeddingProvider {
 }
 
 export class ProviderError extends Error {
-  constructor(public code: 'busy' | 'timeout' | 'unavailable' | 'invalid_response' | 'blocked' | 'cancelled', message: string) { super(message) }
+  constructor(public code: 'busy' | 'loading' | 'timeout' | 'unavailable' | 'invalid_response' | 'blocked' | 'cancelled', message: string) { super(message) }
 }

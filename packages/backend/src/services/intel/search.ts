@@ -28,7 +28,7 @@ export interface IntelCandidates {
   ranked: Array<{ mediaItemId: string; score: number }>
   why: Map<string, Why>
   used: string[]
-  degraded: null | 'semantic_unavailable' | 'semantic_busy' | 'semantic_failed'
+  degraded: null | 'semantic_unavailable' | 'semantic_busy' | 'semantic_loading' | 'semantic_failed'
 }
 
 export interface IntelSearchContext {
@@ -77,7 +77,7 @@ export async function intelCandidates(db: DrizzleDB, query: string, mode: Exclud
           else why.set(h.mediaItemId, { by: ['meaning'], similarity: round(h.score) })
         }
       } catch (e) {
-        degraded = e instanceof ProviderError && e.code === 'busy' ? 'semantic_busy' : 'semantic_failed'
+        degraded = e instanceof ProviderError && e.code === 'busy' ? 'semantic_busy' : e instanceof ProviderError && e.code === 'loading' ? 'semantic_loading' : 'semantic_failed'
       }
     }
   }
