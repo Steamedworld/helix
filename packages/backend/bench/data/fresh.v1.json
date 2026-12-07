@@ -1,0 +1,14 @@
+{
+  "version": "fresh-v1",
+  "items": 44,
+  "queries": 45,
+  "byCategory": {
+    "thematic": 24,
+    "negation": 10,
+    "known_item": 8,
+    "attribute": 3
+  },
+  "itemsSha256": "f121e28ef89168c0324b5480349c0674558e4259fb4062003b62ffa66d465bdb",
+  "queriesSha256": "dce09e27facec89d3f2b96663fed496e5001971058df82c94bc7e6dddccabd89",
+  "judgmentsSha256": "4128a0a7ace07141f0443309559379bbe2596f336dc7d780ddb15226396f627e"
+}
