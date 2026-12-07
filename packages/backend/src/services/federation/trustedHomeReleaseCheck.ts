@@ -255,10 +255,10 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     // Permission isolation: delete-hidden oracles, candidate starvation and revocation for every intelligence surface.
     vt('intel_permission_isolation', 'tests/intelligenceDiscovery.test.ts', 'tests/intelConstellations.test.ts', 'tests/intelCurator.test.ts', 'tests/intelAsk.test.ts')
     // Engine: off by default, resource governor, resumable indexing, dual index and rollback, admin-only routes.
-    vt('intel_engine_governor', 'tests/intelEngine.test.ts')
+    vt('intel_engine_governor', 'tests/intelEngine.test.ts', 'tests/intelModelLifecycle.test.ts', 'tests/modelServerLifecycle.test.ts')
     // Adversarial: a disabled engine sends nothing, hostile providers and endpoints are refused, bounded planning cost,
     // no runtime telemetry, and the metadata export cannot carry anything outside its allowlist.
-    vt('intel_security_adversarial', 'tests/intelSecurityAdversarial.test.ts', 'tests/metadataExport.test.ts')
+    vt('intel_security_adversarial', 'tests/intelSecurityAdversarial.test.ts', 'tests/metadataExport.test.ts', 'tests/intelResidualSecurity.test.ts', 'tests/intelFreshSet.test.ts', 'tests/soakGate.test.ts')
     // Benchmark framework integrity (frozen corpus, splits, oracle). Mock/hash embeddings here prove the harness only, never model quality.
     vt('intel_benchmark_framework', 'tests/intelBenchmark.test.ts', 'tests/intelCuratorQuality.test.ts')
     // Native phone/tablet intelligence: API client contract and the production adapter's mapping (no native ranking).
