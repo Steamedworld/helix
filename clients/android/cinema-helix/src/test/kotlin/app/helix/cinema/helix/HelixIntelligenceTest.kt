@@ -65,6 +65,29 @@ class HelixIntelligenceTest {
         assertEquals("Close in meaning (inferred by the local model)", IntelText.matchLine(r.hits[1].why))
     }
 
+    @Test fun interpretedSearchCarriesUnderstandingAndFactOrInferredReasons() = runBlocking {
+        server.enqueue(ok("""{"items":[{"id":"m1","kind":"movie","title":"Long Mourning","reasons":[{"kind":"year","text":"Released 1995.","truth":"fact"},{"kind":"theme","text":"Tagged grief.","truth":"inferred"}]},{"id":"e1","kind":"episode","title":"Ep"}],"total":2,"intent":"discovery",
+            "interpretation":{"understood":[{"id":"theme:grief","kind":"theme","label":"Grief and loss"}],"removed":["year"],"unsupported":["country"],"notices":[],"relaxations":[{"drop":"the years","total":4}]}}"""))
+        val r = (intel().interpretedSearch("grief dramas from the 1990s", DiscoveryMode.Words, SearchEdits(drop = listOf("year"))) as Intel.Ok).value
+        assertTrue(server.takeRequest().path!!.contains("interpret=1"))
+        assertEquals(listOf("m1", "show-of-e1"), r.hits.map { it.titleId })
+        assertEquals(listOf(false, true), r.hits[0].reasons.map { it.inferred })
+        val u = r.understanding!!; assertTrue(u.discovery); assertEquals(listOf("Grief and loss"), u.understood.map { it.label })
+        assertEquals(listOf("year"), u.removed); assertEquals(listOf("country"), u.unsupported); assertEquals(listOf("the years" to 4), u.relaxations)
+    }
+    @Test fun aTitleSearchReadsAsBeforeAndAnOffHomeIsOff() = runBlocking {
+        server.enqueue(ok("""{"items":[{"id":"m1","kind":"movie","title":"Vault Night"}],"total":1,"intent":"known_item"}"""))
+        val r = (intel().interpretedSearch("vault night", DiscoveryMode.Words, SearchEdits()) as Intel.Ok).value
+        assertFalse(r.understanding!!.discovery); assertTrue(r.understanding!!.understood.isEmpty())
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertTrue(intel().interpretedSearch("x y", DiscoveryMode.Words, SearchEdits()) is Intel.Off)
+    }
+    @Test fun aHostWithoutInterpretationSearchesWords() = runBlocking {
+        // the interface default: hosts that never implemented interpretation keep plain discovery
+        val plain = object : IntelligenceSource by NoIntelligence {}
+        assertTrue(plain.interpretedSearch("grief dramas", DiscoveryMode.Words, SearchEdits()) is Intel.Off)
+    }
+
     @Test fun constellationResolvesTitleNodesAndKeepsProvenance() = runBlocking {
         server.enqueue(ok("""{"focus":{"id":"theme:grief","type":"theme","label":"Grief"},"nodes":[{"id":"m1","type":"title","label":"Night Bus","year":2021},{"id":"creator:ann","type":"creator","label":"Ann"}],
             "edges":[{"id":"a","from":"theme:grief","to":"m1","relation":"theme","provenance":"inferred","strength":0.9,"band":"strong","explanation":"Wording points to Grief.","evidence":[{"field":"overview","snippet":"loss"}]},

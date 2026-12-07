@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useSource, useStage } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { EmptyState } from '../components/States'
@@ -15,7 +15,7 @@ export const UNSUPPORTED_TEXT: Record<string, string> = {
   narrative_structure: 'narrative structure',
   awards: 'awards',
 }
-const NOTICE: Record<string, string> = {
+export const NOTICE: Record<string, string> = {
   similar_not_found: 'I could not find that title in the libraries you can see, so I did not look for similar ones.',
   personal_needs_consent: 'Personal taste is off. Turn on personal suggestions in Personal Curator to use it here.',
   nothing_to_look_for: 'Try a theme, a genre, a year, a creator, a length, or “like” and a title.',
@@ -27,7 +27,9 @@ const EXAMPLES = ['Dramas about grief under two hours', 'Something like a title 
 export function AskHelix() {
   const s = useSource(); const nav = useNavigate()
   const enabled = s.discovery?.().ask === true
-  const [q, setQ] = useState('')
+  const [params] = useSearchParams()
+  // Search can hand a request over to continue it here as a conversation; it is only prefilled, never sent automatically.
+  const [q, setQ] = useState(() => (params.get('q') ?? '').slice(0, 300))
   const [answer, setAnswer] = useState<AskAnswer | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'limited' | 'ended'>('idle')
   const conv = useRef<string | undefined>(undefined)

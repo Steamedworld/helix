@@ -12,6 +12,8 @@ import app.helix.cinema.*
 import app.helix.cinema.phone.*
 import org.junit.Rule
 import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -33,6 +35,18 @@ class FixtureIntelligence(
             DiscoveryHit("glasshouse", MatchWhy(true, false, listOf(query), listOf("title"), null, emptyList(), emptyList())),
             DiscoveryHit("harbour", MatchWhy(false, mode == DiscoveryMode.Meaning, emptyList(), emptyList(), 0.71, emptyList(), emptyList())),
         ), 2, if (mode == DiscoveryMode.Meaning && !caps.canUseMeaning) "semantic_unavailable" else null))
+    /** Every interpreted request the screen sent, so tests can assert on removals and adjustments. */
+    val interpreted = mutableListOf<Pair<String, SearchEdits>>()
+    override suspend fun interpretedSearch(query: String, mode: DiscoveryMode, edits: SearchEdits): Intel<DiscoveryResult> {
+        interpreted += query to edits
+        if (!query.contains(' ')) return discover(query, mode).let { r -> if (r is Intel.Ok) Intel.Ok(r.value.copy(understanding = SearchUnderstanding("known_item", emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))) else r }
+        val all = listOf(UnderstoodChip("theme:grief", "theme", "Grief and loss"), UnderstoodChip("genre:Drama", "genre", "Drama"), UnderstoodChip("year", "year", "1990–1999"), UnderstoodChip("exclude-genre:War", "exclude", "Without War"))
+        val shown = all.filterNot { it.id in edits.drop }
+        return Intel.Ok(DiscoveryResult(listOf(
+            DiscoveryHit("harbour", null, listOf(AskReason("Genre: Television drama.", false, emptyList()), AskReason("Tagged “Grief and loss”, inferred from its description.", true, ev))),
+            DiscoveryHit("nightbus", null, listOf(AskReason("Genre: Drama.", false, emptyList()))),
+        ), 2, null, understanding = SearchUnderstanding("discovery", shown, edits.drop, listOf("mood", "country"), listOf("runtime_known_only"), emptyList())))
+    }
     override suspend fun similar(titleId: String): Intel<DiscoveryResult> = Intel.Ok(DiscoveryResult(listOf(DiscoveryHit("nightbus", MatchWhy(false, false, emptyList(), emptyList(), null, listOf("Drama"), listOf("Ann Lee")))), 1, null, "metadata"))
     override suspend fun themes(): Intel<List<ThemeInfo>> = Intel.Ok(listOf(ThemeInfo("grief", "Grief and loss", "Stories about mourning and recovery.", 4), ThemeInfo("isolation", "Isolation", "People far from others.", 3)))
     override suspend fun constellation(focus: String): Intel<ConstellationView> {
@@ -90,6 +104,38 @@ class IntelligencePhoneShots : IntelShotBase() {
         rule.onNodeWithContentDescription("Words and meaning").assertIsNotEnabled()
         rule.onNodeWithText("Matching by meaning is not available on this Home right now. Words search is working.").assertExists(); shot("in-ph-03-discovery-no-model")
     }
+    @Test fun searchShowsWhatItUnderstoodAndEveryConditionCanBeRemoved() {
+        val fx = FixtureIntelligence(); open(PhoneRoute.Explore("cozy grief dramas from the 1990s from japan without war"), fx)
+        rule.onNodeWithContentDescription("What Helix understood").assertExists()
+        listOf("Grief and loss", "Drama", "1990–1999", "Without War").forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithText("Not used: mood or feeling, country of origin. Your libraries don’t record these, so Helix doesn’t guess.").assertExists()
+        rule.onNodeWithText("Genre: Television drama. · Tagged “Grief and loss”, inferred from its description. (inferred)").assertExists()
+        shot("in-ph-12-interpreted-search")
+        rule.onNodeWithContentDescription("Remove Drama").performClick(); settle()
+        assertEquals(listOf("genre:Drama"), fx.interpreted.last().second.drop)
+        rule.onNodeWithText("Drama").assertDoesNotExist(); rule.onNodeWithContentDescription("Put back Drama").assertExists()
+        rule.onNodeWithContentDescription("Change 1990–1999").performClick(); settle()
+        rule.onNodeWithContentDescription("From year").performTextInput("1985"); rule.onNodeWithText("Apply").performClick(); settle()
+        assertEquals(1985, fx.interpreted.last().second.yearFrom); assertEquals(null, fx.interpreted.last().second.yearTo)
+        rule.onNodeWithContentDescription("Put back Drama").performClick(); settle()
+        assertEquals(emptyList(), fx.interpreted.last().second.drop)
+    }
+    @Test fun searchCanUseTheWordsInsteadOrContinueInAsk() {
+        val fx = FixtureIntelligence(); open(PhoneRoute.Explore("grief dramas from the 1990s"), fx)
+        val before = fx.interpreted.size
+        rule.onNodeWithText("Search these words instead").performClick(); settle()
+        assertEquals(before, fx.interpreted.size, "words-only search does not interpret")
+        rule.onNodeWithContentDescription("What Helix understood").assertDoesNotExist(); rule.onNodeWithText("Read it as a request again").performClick(); settle()
+        rule.onNodeWithText("Continue in Ask Helix").performClick(); settle()
+        rule.onNodeWithText("grief dramas from the 1990s").assertExists()
+    }
+    @Test fun aTitleSearchLooksAsBefore() {
+        open(PhoneRoute.Explore("glass")); rule.onNodeWithContentDescription("What Helix understood").assertDoesNotExist(); rule.onNodeWithText("Matched “glass” in title").assertExists()
+    }
+    @Test fun withoutAskSearchIsNotInterpreted() {
+        val fx = FixtureIntelligence(IntelCaps("strong", false, true, true, true, false)); open(PhoneRoute.Explore("grief dramas from the 1990s"), fx)
+        assertTrue(fx.interpreted.isEmpty()); rule.onNodeWithContentDescription("What Helix understood").assertDoesNotExist()
+    }
     @Test fun themes() { open(PhoneRoute.Themes); rule.onNodeWithText("Grief and loss").assertExists(); shot("in-ph-04-themes") }
     @Test fun constellationListShowsProvenanceAndEvidenceOnSelect() {
         open(PhoneRoute.Constellation("theme:grief"))
@@ -101,12 +147,12 @@ class IntelligencePhoneShots : IntelShotBase() {
     @Test fun curatorWithConsent() { open(PhoneRoute.Curator); rule.onNodeWithText("Turn off and delete").assertExists(); rule.onNodeWithText("Reset what Helix learned").assertExists(); rule.onNodeWithText("Overlooked in your library", ignoreCase = true).assertExists(); shot("in-ph-08-curator") }
     @Test fun curatorWithoutConsentUsesNoHistory() { open(PhoneRoute.Curator, FixtureIntelligence(consent = false)); rule.onNodeWithText("Turn on").assertExists(); rule.onNodeWithText("Reset what Helix learned").assertDoesNotExist(); rule.onNodeWithText("Starting points", ignoreCase = true).assertExists(); shot("in-ph-09-curator-off") }
     @Test fun askShowsFactsInferencesAndWhatCannotBeAnswered() {
-        open(PhoneRoute.Ask); rule.onNodeWithText("Dramas about grief under two hours").assertExists()
+        open(PhoneRoute.Ask()); rule.onNodeWithText("Dramas about grief under two hours").assertExists()
         rule.onNodeWithContentDescription("Ask Helix").performTextInput("sad dramas about grief under two hours"); rule.onNodeWithText("Ask").performClick(); settle()
         rule.onNodeWithText("Helix cannot answer by mood or feeling: the library does not store it, so it was not guessed.").assertExists()
         rule.onAllNodesWithText("INFERRED").assertCountEquals(1); rule.onAllNodesWithText("FACT").assertCountEquals(2); shot("in-ph-10-ask")
     }
-    @Test fun everythingIsHonestlyOffWhenTheHomeHasItOff() { open(PhoneRoute.Ask, FixtureIntelligence(IntelCaps.OFF)); rule.onNodeWithText("Ask Helix is off").assertExists() }
+    @Test fun everythingIsHonestlyOffWhenTheHomeHasItOff() { open(PhoneRoute.Ask(), FixtureIntelligence(IntelCaps.OFF)); rule.onNodeWithText("Ask Helix is off").assertExists() }
     @Test fun curatorIsOffToo() { open(PhoneRoute.Curator, FixtureIntelligence(IntelCaps.OFF)); rule.onNodeWithText("Personal Curator is off").assertExists() }
 }
 
@@ -114,8 +160,13 @@ class IntelligencePhoneShots : IntelShotBase() {
 class IntelligenceTabletShots : IntelShotBase() {
     @Test fun constellationMapWithInspectorBeside() { open(PhoneRoute.Constellation("theme:grief")); rule.onAllNodesWithText("Map")[0].performClick(); settle(); shot("in-t11l-01-constellation-map"); rule.onAllNodesWithText("List")[0].performClick(); settle(); rule.onAllNodesWithText("Harbour", substring = true)[0].performClick(); settle(); rule.onNodeWithText("INSPECTOR").assertExists(); shot("in-t11l-05-constellation-list-inspector") }
     @Test fun discoveryOnTablet() { open(PhoneRoute.Explore("glass")); shot("in-t11l-02-discovery") }
+    @Test fun interpretedSearchOnTablet() {
+        val fx = FixtureIntelligence(); open(PhoneRoute.Explore("cozy grief dramas from the 1990s without war"), fx)
+        rule.onNodeWithContentDescription("What Helix understood").assertExists(); rule.onNodeWithContentDescription("Remove Without War").performClick(); settle()
+        assertEquals(listOf("exclude-genre:War"), fx.interpreted.last().second.drop); shot("in-t11l-06-interpreted-search")
+    }
     @Test fun curatorOnTablet() { open(PhoneRoute.Curator); shot("in-t11l-03-curator") }
-    @Test fun askOnTablet() { open(PhoneRoute.Ask); shot("in-t11l-04-ask") }
+    @Test fun askOnTablet() { open(PhoneRoute.Ask()); shot("in-t11l-04-ask") }
 }
 
 @RunWith(RobolectricTestRunner::class) @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = [34], qualifiers = "w834dp-h1194dp-xhdpi")

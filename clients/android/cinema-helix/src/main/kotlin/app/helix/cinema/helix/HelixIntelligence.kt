@@ -69,6 +69,17 @@ class HelixIntelligence(
         Intel.Ok(DiscoveryResult(hits(r.items), r.total, r.degraded))
     }
 
+    override suspend fun interpretedSearch(query: String, mode: DiscoveryMode, edits: SearchEdits) = call {
+        val r = api.searchExplained(query.trim(), mode.wire, listOf("movie", "show"), interpret = true, drop = edits.drop,
+            yearFrom = edits.yearFrom, yearTo = edits.yearTo, minMinutes = edits.minMinutes, maxMinutes = edits.maxMinutes)
+        val ids = resolve(r.items.map { it.card() })
+        val seen = HashSet<String>()
+        val hits = r.items.mapNotNull { c -> ids[c.id]?.takeIf { seen.add(it) }?.let { DiscoveryHit(it, why(c.why), c.reasons.map { w -> AskReason(w.text, w.truth != "fact", w.evidence.map { e -> Evidence(e.field, e.snippet) }) }) } }
+        val i = r.interpretation
+        val u = r.intent?.let { SearchUnderstanding(it, i?.understood.orEmpty().map { c -> UnderstoodChip(c.id, c.kind, c.label) }, i?.removed.orEmpty(), i?.unsupported.orEmpty(), i?.notices.orEmpty(), i?.relaxations.orEmpty().map { x -> x.drop to x.total }, r.interpretDegraded != null) }
+        Intel.Ok(DiscoveryResult(hits, r.total, r.degraded, understanding = u))
+    }
+
     override suspend fun similar(titleId: String) = call {
         val r = api.similar(titleId)
         Intel.Ok(DiscoveryResult(hits(r.items), r.items.size, null, r.method))

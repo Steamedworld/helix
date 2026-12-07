@@ -7,7 +7,7 @@ import { getMediaItem } from '../../api/media'
 import type { AuthUser } from '../../api/auth'
 import type {
   ActivityEntry, Collection, CinemaSource, CinemaTitle, Device, Episode, Home, HomeState, Lane, Lease,
-  LibraryQuery, Member, Progress, DiscoveryState, TitleWhy,
+  LibraryQuery, Member, Progress, DiscoveryState, TitleWhy, SearchUnderstanding,
 } from './types'
 
 /**
@@ -73,6 +73,7 @@ export function createHelixSource(user: AuthUser): CinemaSource {
   let libraryIds: string[] = []
   const queryResults = new Map<string, string[]>()
   const queryWhy = new Map<string, Map<string, TitleWhy>>()
+  const queryUnderstanding = new Map<string, SearchUnderstanding>()
   const queryInFlight = new Set<string>()
   const similarResults = new Map<string, { ids: string[]; method: 'meaning' | 'metadata' | null }>()
   const similarInFlight = new Set<string>()
@@ -162,7 +163,7 @@ export function createHelixSource(user: AuthUser): CinemaSource {
     const caps = await getDiscoveryCapabilities()
     if (caps.ok && (caps.data.mode !== discoveryState.mode || caps.data.semantic !== discoveryState.semantic || (caps.data.constellations === true) !== (discoveryState.constellations === true) || (caps.data.curator === true) !== (discoveryState.curator === true) || (caps.data.ask === true) !== (discoveryState.ask === true))) {
       discoveryState = { mode: caps.data.mode, semantic: caps.data.semantic, constellations: caps.data.constellations === true, curator: caps.data.curator === true, ask: caps.data.ask === true }
-      queryResults.clear(); queryWhy.clear()
+      queryResults.clear(); queryWhy.clear(); queryUnderstanding.clear()
     }
     const home = await getHomeFeed()
     if (gen !== generation) return
@@ -204,12 +205,14 @@ export function createHelixSource(user: AuthUser): CinemaSource {
     bump()
   }
 
-  const queryKey = (q: LibraryQuery) => JSON.stringify([q.kind ?? 'all', q.genre ?? '', q.q ?? '', q.sort ?? 'title'])
+  const queryKey = (q: LibraryQuery) => JSON.stringify([q.kind ?? 'all', q.genre ?? '', q.q ?? '', q.sort ?? 'title', q.interpret ? 1 : 0, q.drop ?? [], q.adjust ?? {}])
   const toParams = (q: LibraryQuery): SearchParams => ({
     q: q.q || undefined, kind: q.kind && q.kind !== 'all' ? [q.kind === 'film' ? 'movie' : 'show'] : ['movie', 'show'],
     genre: q.genre ? [q.genre] : undefined, sort: q.q ? 'relevance' : q.sort === 'year' ? 'year' : q.sort === 'recent' ? 'added' : 'title', limit: PAGE,
     // Classic search is unchanged unless an administrator enabled intelligence; then text queries are explained.
     ...(q.q && discoveryState.mode !== 'lexical' ? { mode: discoveryState.mode, explain: true } : {}),
+    // Only the Search screen asks the Home to interpret; Library filters search the words as typed.
+    ...(q.q && q.interpret ? { interpret: true, drop: q.drop, adjust: q.adjust } : {}),
   })
 
   const source: CinemaSource = {
@@ -264,13 +267,21 @@ export function createHelixSource(user: AuthUser): CinemaSource {
         if (!r.ok) return
         queryResults.set(key, r.data.items.map(remember))
         const why = new Map<string, TitleWhy>()
-        for (const c of r.data.items) if (c.why?.by) why.set(c.id, { by: c.why.by, terms: c.why.terms ?? [] })
+        for (const c of r.data.items) {
+          if (c.reasons?.length) why.set(c.id, { by: [], terms: [], reasons: c.reasons })
+          else if (c.why?.by) why.set(c.id, { by: c.why.by, terms: c.why.terms ?? [] })
+        }
         queryWhy.set(key, why)
+        if (r.data.intent) {
+          const i = r.data.interpretation
+          queryUnderstanding.set(key, { intent: r.data.intent, summary: i?.summary, understood: i?.understood ?? [], removed: i?.removed ?? [], unsupported: i?.unsupported ?? [], notices: i?.notices ?? [], relaxations: i?.relaxations ?? [], ...(r.data.interpretDegraded ? { busy: true } : {}) })
+        } else queryUnderstanding.delete(key)
         bump()
       })
     },
     discovery: () => discoveryState,
     matchWhy: (q, id) => queryWhy.get(queryKey(q))?.get(id),
+    understanding: (q) => queryUnderstanding.get(queryKey(q)),
     similar: (id) => similarResults.get(id),
     ensureSimilar(id) {
       if (similarResults.has(id) || similarInFlight.has(id)) return

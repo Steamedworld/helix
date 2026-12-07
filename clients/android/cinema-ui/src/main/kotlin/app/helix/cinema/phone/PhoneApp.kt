@@ -42,7 +42,8 @@ sealed interface PhoneRoute {
     data class Constellation(val focus: String) : PhoneRoute
     data object Themes : PhoneRoute
     data object Curator : PhoneRoute
-    data object Ask : PhoneRoute
+    /** [prefill] is a request handed over from Explore's search, shown in the box and never sent automatically. */
+    data class Ask(val prefill: String = "") : PhoneRoute
     data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
     /** [id] is the title; [play] the media item when it is not the title itself (an episode); [startSeconds] a place to start from. */
     data class Player(val id: String, val play: String? = null, val startSeconds: Double? = null, val ui: Boolean = true, val sheet: String? = null) : PhoneRoute
@@ -186,7 +187,7 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Constellation -> ConstellationScreen(r, wide)
         is PhoneRoute.Themes -> ThemesScreen(wide)
         is PhoneRoute.Curator -> CuratorScreen(wide)
-        is PhoneRoute.Ask -> AskScreen(wide)
+        is PhoneRoute.Ask -> AskScreen(wide, r.prefill)
         is PhoneRoute.Devices -> ConnectScreen(wide)
         is PhoneRoute.TrustedHomes -> TrustedHomesScreen(wide)
         is PhoneRoute.Player -> PlayerScreen(r, wide)

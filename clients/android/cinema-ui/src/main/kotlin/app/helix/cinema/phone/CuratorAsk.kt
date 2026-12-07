@@ -132,9 +132,9 @@ private fun ProgrammeBuilder() {
  * Conversations are ephemeral and end when this screen closes. What the metadata cannot answer is said plainly.
  */
 @Composable
-fun AskScreen(wide: Boolean) {
+fun AskScreen(wide: Boolean, prefill: String = "") {
     val s = LocalSource.current; val nav = LocalNav.current; val scope = rememberCoroutineScope()
-    var q by remember { mutableStateOf("") }
+    var q by remember { mutableStateOf(prefill.take(300)) }
     var answer by remember { mutableStateOf<AskView?>(null) }
     var failure by remember { mutableStateOf<Intel.Failed?>(null) }
     var busy by remember { mutableStateOf(false) }

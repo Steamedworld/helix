@@ -30,11 +30,19 @@ class HelixApi(private val http: HelixHttp) {
     // ── Wave VIII-Q: Helix Intelligence (docs/wave-viii/NATIVE_API.md). The Home answers 404 on every route below while the engine is off. ──
     suspend fun discoveryCaps(): DiscoveryCaps = http.get("api/v1/discover/capabilities", DiscoveryCaps.serializer())
     /** Search with a discovery [mode] (`strong` or `hybrid`) and match explanations. Only the Home ranks. */
-    suspend fun searchExplained(q: String, mode: String, kinds: List<String> = emptyList(), limit: Int = 40): ExplainedSearch {
+    suspend fun searchExplained(q: String, mode: String, kinds: List<String> = emptyList(), limit: Int = 40, interpret: Boolean = false, drop: List<String> = emptyList(),
+                                yearFrom: Int? = null, yearTo: Int? = null, minMinutes: Int? = null, maxMinutes: Int? = null): ExplainedSearch {
         val query = buildMap {
             put("q", q); put("mode", mode); put("explain", "1")
             if (kinds.isNotEmpty()) put("kind", kinds.joinToString(","))
             put("limit", limit.toString())
+            // Interpreted search is opt-in: only screens that show what was understood send it.
+            if (interpret) {
+                put("interpret", "1")
+                if (drop.isNotEmpty()) put("drop", drop.joinToString("|"))
+                yearFrom?.let { put("nl_year_from", it.toString()) }; yearTo?.let { put("nl_year_to", it.toString()) }
+                minMinutes?.let { put("nl_min_minutes", it.toString()) }; maxMinutes?.let { put("nl_max_minutes", it.toString()) }
+            }
         }
         return http.get("api/v1/search", ExplainedSearch.serializer(), query)
     }

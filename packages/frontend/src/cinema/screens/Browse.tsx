@@ -6,7 +6,52 @@ import { Key } from '../components/Key'
 import { Poster, SectionLabel } from '../components/Tiles'
 import { EmptyState, LoadingGrid } from '../components/States'
 import { Thread } from '../components/Thread'
-import type { CinemaTitle, Collection } from '../data/types'
+import type { CinemaTitle, Collection, LibraryQuery, SearchUnderstanding } from '../data/types'
+import { NOTICE, UNSUPPORTED_TEXT } from './AskHelix'
+
+type Adjust = NonNullable<LibraryQuery['adjust']>
+const chipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 4px 0 10px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }
+const numStyle: React.CSSProperties = { width: 76, height: 30, borderRadius: 2, border: '1px solid var(--c-line)', background: '#131315', color: 'var(--c-text)', padding: '0 8px', font: '500 13px var(--font)' }
+
+/** What the Home understood from a discovery request: every condition removable, years and length adjustable, gaps named. */
+export function Understanding({ u, onRemove, onRestore, onAdjust, onWordsOnly, onAsk }: { u: SearchUnderstanding; onRemove: (id: string) => void; onRestore: (id: string) => void; onAdjust: (a: Adjust) => void; onWordsOnly: () => void; onAsk?: () => void }) {
+  const [edit, setEdit] = useState<'year' | 'runtime' | null>(null)
+  const [a, setA] = useState<{ from: string; to: string }>({ from: '', to: '' })
+  const num = (v: string, lo: number, hi: number) => { const n = Number(v); return v.trim() && Number.isInteger(n) && n >= lo && n <= hi ? n : undefined }
+  const apply = () => {
+    if (edit === 'year') onAdjust({ yearFrom: num(a.from, 1870, 2200), yearTo: num(a.to, 1870, 2200) })
+    if (edit === 'runtime') onAdjust({ minMinutes: num(a.from, 10, 600), maxMinutes: num(a.to, 10, 600) })
+    setEdit(null)
+  }
+  return (
+    <section aria-label="What Helix understood" data-testid="understanding" style={{ marginTop: 16 }}>
+      <div className="t-label" style={{ fontSize: 10, marginBottom: 8 }}>UNDERSTOOD</div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {u.understood.map((c) => (
+          <span key={c.id} style={chipStyle} data-chip={c.id}>
+            {c.kind === 'year' || c.kind === 'runtime'
+              ? <button onClick={() => { setEdit(c.kind as 'year' | 'runtime'); setA({ from: '', to: '' }) }} aria-label={`Change ${c.label}`} title="Change" style={{ border: 0, background: 'none', color: 'var(--c-text)', font: 'inherit', padding: 0, textDecoration: 'underline dotted' }}>{c.label}</button>
+              : <span style={{ color: c.kind === 'exclude' ? 'var(--c-attn)' : undefined }}>{c.label}</span>}
+            <button onClick={() => onRemove(c.id)} aria-label={`Remove ${c.label}`} title="Remove" style={{ width: 26, height: 26, border: 0, background: 'none', color: 'var(--c-muted)', display: 'grid', placeItems: 'center' }}><X size={13} aria-hidden /></button>
+          </span>))}
+        {u.understood.length === 0 && <span className="muted" style={{ fontSize: 13 }}>No conditions left.</span>}
+      </div>
+      {edit && <form onSubmit={(e) => { e.preventDefault(); apply() }} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+        <label className="muted" style={{ fontSize: 13 }}>{edit === 'year' ? 'From year' : 'At least (min)'} <input aria-label={edit === 'year' ? 'From year' : 'Minimum minutes'} inputMode="numeric" value={a.from} onChange={(e) => setA({ ...a, from: e.target.value })} style={numStyle} /></label>
+        <label className="muted" style={{ fontSize: 13 }}>{edit === 'year' ? 'to' : 'at most (min)'} <input aria-label={edit === 'year' ? 'To year' : 'Maximum minutes'} inputMode="numeric" value={a.to} onChange={(e) => setA({ ...a, to: e.target.value })} style={numStyle} /></label>
+        <Key style={{ minHeight: 30, height: 30, fontSize: 13 }} onClick={apply}>Apply</Key>
+        <Key style={{ minHeight: 30, height: 30, fontSize: 13 }} onClick={() => setEdit(null)}>Cancel</Key>
+      </form>}
+      {u.removed.length > 0 && <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>Removed: {u.removed.map((id) => <button key={id} onClick={() => onRestore(id)} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 12px var(--font)', padding: '0 6px' }} aria-label={`Put back ${id.split(':').slice(1).join(':') || id}`}>{id.split(':').slice(1).join(':') || id} · put back</button>)}</div>}
+      {u.unsupported.length > 0 && <div role="note" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>Not used: {u.unsupported.map((x) => UNSUPPORTED_TEXT[x] ?? x).join(', ')}. Your libraries don’t record {u.unsupported.length === 1 ? 'this' : 'these'}, so Helix doesn’t guess.</div>}
+      {u.notices.filter((n) => NOTICE[n]).map((n) => <div key={n} className="muted" style={{ fontSize: 12, marginTop: 6 }}>{NOTICE[n]}</div>)}
+      {u.relaxations.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>Closest: {u.relaxations.map((r) => `without ${r.drop}, ${r.total} ${r.total === 1 ? 'title' : 'titles'}`).join(' · ')}</div>}
+      <div style={{ display: 'flex', gap: 14, marginTop: 10, flexWrap: 'wrap' }}>
+        <button onClick={onWordsOnly} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 13px var(--font)', padding: 0 }}>Search these words instead</button>
+        {onAsk && <button onClick={onAsk} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 13px var(--font)', padding: 0 }}>Continue in Ask Helix</button>}
+      </div>
+    </section>)
+}
 
 const page = (bg = 'rgba(5,5,6,.92)'): React.CSSProperties => ({ position: 'absolute', inset: '0 0 0 72px', background: bg, overflow: 'auto', padding: '22px 28px 60px', animation: 'cosIn .3s both' })
 
@@ -77,19 +122,28 @@ export function Search() {
   useEffect(() => { const t = setTimeout(() => ref.current?.focus(), 60); return () => clearTimeout(t) }, [])
   const homes = s.homes()
   const needle = q.trim().toLowerCase()
-  useEffect(() => { if (!needle) return; const t = setTimeout(() => s.ensureLibrary?.({ q: needle }), 250); return () => clearTimeout(t) }, [needle, s])
-  const titles = needle ? s.library({ q: needle }) : []
+  // Interpretation edits belong to one request: typing a new one starts clean.
+  const [drop, setDrop] = useState<string[]>([])
+  const [adjust, setAdjust] = useState<Adjust>({})
+  const [wordsOnly, setWordsOnly] = useState(false)
+  useEffect(() => { setDrop([]); setAdjust({}); setWordsOnly(false) }, [needle])
+  const interpret = s.discovery?.().ask === true && !wordsOnly
+  const lq: LibraryQuery = useMemo(() => (interpret ? { q: needle, interpret: true, drop, adjust } : { q: needle }), [needle, interpret, drop, adjust])
+  useEffect(() => { if (!needle) return; const t = setTimeout(() => s.ensureLibrary?.(lq), 250); return () => clearTimeout(t) }, [needle, lq, s])
+  const u = needle && interpret ? s.understanding?.(lq) : undefined
+  const discovery = u?.intent === 'discovery'
+  const titles = needle ? s.library(lq) : []
   const people = useMemo(() => {
-    if (!needle) return []
+    if (!needle || discovery) return []
     const out: Array<{ name: string; role: string; ids: string[] }> = []
     for (const t of s.titles()) {
       for (const c of t.cast) if (c.name.toLowerCase().includes(needle)) out.push({ name: c.name, role: `${c.role} · ${t.title}`, ids: [t.id] })
       if (t.director.toLowerCase().includes(needle)) out.push({ name: t.director.replace('Created by ', ''), role: `Director · ${t.title}`, ids: [t.id] })
     }
     return out
-  }, [needle, s])
-  const colls = s.collections().filter((c) => needle && c.title.toLowerCase().includes(needle))
-  const none = needle && !titles.length && !people.length && !colls.length
+  }, [needle, discovery, s])
+  const colls = s.collections().filter((c) => needle && !discovery && c.title.toLowerCase().includes(needle))
+  const none = needle && !titles.length && !people.length && !colls.length && !discovery
   return (
     <div data-screen-label="Search" style={page()}>
       <div style={{ maxWidth: 860 }}>
@@ -104,13 +158,22 @@ export function Search() {
           <div className="muted" style={{ fontSize: 13, marginTop: 22, lineHeight: 1.5, maxWidth: 460 }}>Search covers this Home and every library a Trusted Home shares with you. Titles you can browse but not play are marked.</div></div>}
         {none && <div style={{ marginTop: 44 }}><div style={{ font: '300 26px var(--font)', letterSpacing: '-.02em' }}>Nothing matches “{q}”</div><div className="muted" style={{ fontSize: 14, marginTop: 8 }}>Check the spelling, or try a director, a year or a genre.</div></div>}
         <div role="status" aria-live="polite" className="sr-only">{needle ? `${titles.length} titles` : ''}</div>
-        {!!needle && s.discovery?.().mode === 'strong' && <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Matching by your words. Matching by meaning is not available right now.</div>}
+        {!!needle && !discovery && s.discovery?.().mode === 'strong' && <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Matching by your words. Matching by meaning is not available right now.</div>}
+        {discovery && u && <Understanding u={u}
+          onRemove={(id) => { setDrop([...new Set([...drop, id])]); if (id === 'year') setAdjust({ ...adjust, yearFrom: undefined, yearTo: undefined }); if (id === 'runtime') setAdjust({ ...adjust, minMinutes: undefined, maxMinutes: undefined }) }}
+          onRestore={(id) => setDrop(drop.filter((x) => x !== id))}
+          onAdjust={(a) => { setDrop(drop.filter((x) => !(a.yearFrom !== undefined || a.yearTo !== undefined ? x === 'year' : x === 'runtime'))); setAdjust({ ...adjust, ...a }) }}
+          onWordsOnly={() => setWordsOnly(true)}
+          onAsk={() => nav(`/ask?q=${encodeURIComponent(q.trim())}`)} />}
+        {discovery && titles.length === 0 && <div style={{ marginTop: 28 }}><div style={{ font: '300 24px var(--font)', letterSpacing: '-.02em' }}>Nothing in your libraries fits all of that</div><div className="muted" style={{ fontSize: 14, marginTop: 8 }}>Remove a condition above, or search these words instead.</div></div>}
+        {wordsOnly && !!needle && s.discovery?.().ask && <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Searching your words exactly as typed. <button onClick={() => setWordsOnly(false)} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 12px var(--font)', padding: 0 }}>Read it as a request again</button></div>}
         {titles.length > 0 && <><div className="t-label" style={{ fontSize: 10, margin: '26px 0 6px' }}>TITLES · {titles.length}</div>
           {titles.map((t) => { const w = whereOf(t, homes); return (
             <button key={t.id} onClick={() => nav(`/title/${t.id}`)} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 8, width: '100%', border: 0, borderBottom: '1px solid rgba(255,255,255,.05)', background: 'none', textAlign: 'left', borderRadius: 2 }}>
               <div style={{ flex: 'none', width: 96, aspectRatio: '16/9', background: `${tint(t.hue)} url('${t.art.thumb}') center/cover`, borderRadius: 2 }} />
               <div style={{ flex: 1, minWidth: 0 }}><div style={{ font: '600 15px var(--font)' }}>{t.title}</div><div className="muted" style={{ fontSize: 13 }}>{[t.year || '', t.genre, t.director].filter(Boolean).join(' · ')}</div>
-                {(() => { const why = s.matchWhy?.({ q: needle }, t.id); if (!why) return null
+                {(() => { const why = s.matchWhy?.(lq, t.id); if (!why) return null
+                  if (why.reasons?.length) return <div className="muted" style={{ fontSize: 11, marginTop: 3, letterSpacing: '.02em' }}>{why.reasons.slice(0, 3).map((r, i) => <span key={i}>{i > 0 ? ' · ' : ''}{r.text}{r.truth === 'inferred' ? ' (inferred)' : ''}</span>)}</div>
                   return <div className="muted" style={{ fontSize: 11, marginTop: 3, letterSpacing: '.04em' }} title={why.by.includes('meaning') ? 'Matched by what the description is about: an inference, not a fact in the catalogue.' : 'Matched words in the catalogue.'}>
                     {why.by.includes('meaning') ? 'MATCHED BY MEANING · INFERRED' : 'MATCHED YOUR WORDS'}{why.by.includes('text') && why.terms.length > 0 ? ` · ${why.terms.slice(0, 4).join(', ')}` : ''}</div> })()}</div>
               <span className="muted" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, whiteSpace: 'nowrap' }}><span className="dot" style={{ background: w.dot }} />{w.label}{w.remote && s.homes().find((h) => h.id === t.sources[0])?.permission === 'view' ? ' · browse only' : ''}</span>

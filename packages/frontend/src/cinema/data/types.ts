@@ -137,12 +137,31 @@ export interface LibraryQuery {
   source?: SourceId
   sort?: 'title' | 'year' | 'recent'
   q?: string
+  /** Search screen only: let the Home read a discovery request ("grief dramas from the 1990s without war"). Library filters never interpret. */
+  interpret?: boolean
+  /** Conditions the member removed from an interpreted search, and their adjustments. */
+  drop?: string[]
+  adjust?: { yearFrom?: number; yearTo?: number; maxMinutes?: number; minMinutes?: number }
+}
+
+/** What an interpreted search understood (see the server's interpretation). */
+export interface SearchUnderstanding {
+  intent: 'known_item' | 'creator' | 'lexical' | 'discovery'
+  summary?: string
+  understood: Array<{ id: string; kind: string; label: string }>
+  removed: string[]
+  unsupported: string[]
+  notices: string[]
+  relaxations: Array<{ drop: string; total: number }>
+  busy?: boolean
 }
 
 /** Why a title matched a search. `meaning` is an inference by a model, `text` is your words in the catalogue. */
 export interface TitleWhy {
   by: Array<'text' | 'meaning'>
   terms: string[]
+  /** Interpreted search: one line per understood condition, labelled fact or inferred. */
+  reasons?: Array<{ kind: string; text: string; truth: 'fact' | 'inferred' }>
 }
 
 export interface DiscoveryState {
@@ -200,6 +219,8 @@ export interface CinemaSource {
   discovery?(): DiscoveryState
   /** Real adapter only: why a title matched this query (absent in classic search). */
   matchWhy?(query: LibraryQuery, titleId: string): TitleWhy | undefined
+  /** Real adapter only: what the Home understood from this search (interpreted queries only). */
+  understanding?(query: LibraryQuery): SearchUnderstanding | undefined
   /** Real adapter only: titles like this one, within this member's libraries; ensureSimilar fetches them. */
   similar?(titleId: string): { ids: string[]; method: 'meaning' | 'metadata' | null } | undefined
   ensureSimilar?(titleId: string): void

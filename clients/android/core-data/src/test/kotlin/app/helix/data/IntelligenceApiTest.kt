@@ -32,6 +32,21 @@ class IntelligenceApiTest {
         assertEquals("m1", r.items[0].card().id)
     }
 
+    @Test fun interpretedSearchIsOptInAndCarriesEditsAndUnderstanding() = runBlocking {
+        server.enqueue(body("""{"items":[],"total":0}"""))
+        api().searchExplained("grief dramas", "strong")
+        assertFalse(server.takeRequest().path!!.contains("interpret"), "plain discovery never asks the Home to interpret")
+        server.enqueue(body("""{"items":[{"id":"m1","kind":"movie","title":"Long Mourning","reasons":[{"kind":"year","text":"Released 1995.","truth":"fact"},{"kind":"theme","text":"Tagged grief.","truth":"inferred","evidence":[{"field":"overview","snippet":"a widow"}]}]}],"total":1,"providers":["planner"],"intent":"discovery",
+            "interpretation":{"intent":"discovery","summary":"1 title","understood":[{"id":"theme:grief","kind":"theme","label":"Grief and loss"},{"id":"exclude-genre:War","kind":"exclude","label":"Without War"}],"removed":["year"],"unsupported":["mood"],"notices":["runtime_known_only"],"relaxations":[{"drop":"the years","total":3}],"future":true}}"""))
+        val r = api().searchExplained("grief dramas", "strong", listOf("movie", "show"), interpret = true, drop = listOf("year", "genre:Science Fiction"), yearFrom = 1990, maxMinutes = 120)
+        val p = server.takeRequest().path!!
+        assertTrue("interpret=1" in p && "nl_year_from=1990" in p && "nl_max_minutes=120" in p && "nl_year_to" !in p, p)
+        assertTrue(p.contains("drop=year%7Cgenre"), p)
+        assertEquals("discovery", r.intent); val i = r.interpretation!!
+        assertEquals(listOf("theme:grief", "exclude-genre:War"), i.understood.map { it.id }); assertEquals(listOf("year"), i.removed); assertEquals(listOf("mood"), i.unsupported)
+        assertEquals(listOf("fact", "inferred"), r.items[0].reasons.map { it.truth }); assertEquals("a widow", r.items[0].reasons[1].evidence.single().snippet)
+    }
+
     @Test fun similarUsesTheIdAsAPathSegmentOnly() = runBlocking {
         server.enqueue(body("""{"items":[{"id":"b","kind":"movie","title":"B","why":{"method":"metadata","shared":{"genres":["Drama"],"people":[]}}}],"method":"metadata"}"""))
         val r = api().similar("../admin"); assertFalse(server.takeRequest().path!!.contains("/../"))

@@ -253,9 +253,9 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     vt('credential_scope_separation', 'tests/playbackAuthorizationScopes.test.ts')
     // Wave VIII intelligence acceptance gates (added in Wave VIII-Q; the 35 earlier gates are unchanged).
     // Permission isolation: delete-hidden oracles, candidate starvation and revocation for every intelligence surface.
-    vt('intel_permission_isolation', 'tests/intelligenceDiscovery.test.ts', 'tests/intelConstellations.test.ts', 'tests/intelCurator.test.ts', 'tests/intelAsk.test.ts')
+    vt('intel_permission_isolation', 'tests/intelligenceDiscovery.test.ts', 'tests/intelConstellations.test.ts', 'tests/intelCurator.test.ts', 'tests/intelAsk.test.ts', 'tests/intelNlSearch.test.ts')
     // Engine: off by default, resource governor, resumable indexing, dual index and rollback, admin-only routes.
-    vt('intel_engine_governor', 'tests/intelEngine.test.ts', 'tests/intelModelLifecycle.test.ts', 'tests/modelServerLifecycle.test.ts')
+    vt('intel_engine_governor', 'tests/intelEngine.test.ts', 'tests/intelModelLifecycle.test.ts', 'tests/modelServerLifecycle.test.ts', 'tests/intelGovernorShadow.test.ts')
     // Adversarial: a disabled engine sends nothing, hostile providers and endpoints are refused, bounded planning cost,
     // no runtime telemetry, and the metadata export cannot carry anything outside its allowlist.
     vt('intel_security_adversarial', 'tests/intelSecurityAdversarial.test.ts', 'tests/metadataExport.test.ts', 'tests/intelResidualSecurity.test.ts', 'tests/intelFreshSet.test.ts', 'tests/soakGate.test.ts')

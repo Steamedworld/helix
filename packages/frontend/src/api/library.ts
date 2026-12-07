@@ -27,7 +27,24 @@ export interface ItemCard {
   alsoOn?: string[]
   /** Why this item matched (Helix Intelligence modes only). */
   why?: ItemWhy
+  /** Interpreted search only: why this title fits each understood condition, labelled fact or inferred. */
+  reasons?: SearchReason[]
 }
+
+export interface SearchReason { kind: string; text: string; truth: 'fact' | 'inferred' }
+export interface SearchChip { id: string; kind: string; label: string }
+/** What an interpreted search understood. Every chip can be removed; unsupported conditions are named, never guessed. */
+export interface SearchInterpretation {
+  intent: 'discovery'
+  summary: string
+  understood: SearchChip[]
+  removed: string[]
+  unsupported: string[]
+  notices: string[]
+  relaxations: Array<{ drop: string; total: number }>
+}
+export type SearchIntent = 'known_item' | 'creator' | 'lexical' | 'discovery'
+export interface SearchAdjust { yearFrom?: number; yearTo?: number; maxMinutes?: number; minMinutes?: number }
 
 /** `text` = matched your words; `meaning` = matched by what the description is about (a model's inference). */
 export interface ItemWhy {
@@ -105,6 +122,11 @@ export interface SearchParams {
   explain?: boolean
   limit?: number
   offset?: number
+  /** true lets the Home interpret a discovery request (only screens that show what was understood send it). */
+  interpret?: boolean
+  /** Chip ids removed from an interpreted search. */
+  drop?: string[]
+  adjust?: SearchAdjust
 }
 
 export function searchParamsToQuery(p: SearchParams): string {
@@ -122,11 +144,17 @@ export function searchParamsToQuery(p: SearchParams): string {
   if (p.explain) qs.set('explain', '1')
   if (p.limit !== undefined) qs.set('limit', String(p.limit))
   if (p.offset !== undefined) qs.set('offset', String(p.offset))
+  if (p.interpret) qs.set('interpret', '1')
+  if (p.drop?.length) qs.set('drop', p.drop.join('|'))
+  if (p.adjust?.yearFrom !== undefined) qs.set('nl_year_from', String(p.adjust.yearFrom))
+  if (p.adjust?.yearTo !== undefined) qs.set('nl_year_to', String(p.adjust.yearTo))
+  if (p.adjust?.maxMinutes !== undefined) qs.set('nl_max_minutes', String(p.adjust.maxMinutes))
+  if (p.adjust?.minMinutes !== undefined) qs.set('nl_min_minutes', String(p.adjust.minMinutes))
   return qs.toString()
 }
 
 export function searchLibrary(p: SearchParams) {
-  return apiFetch<{ items: ItemCard[]; total: number; providers: string[]; degraded?: string | null }>(`/api/v1/search?${searchParamsToQuery(p)}`)
+  return apiFetch<{ items: ItemCard[]; total: number; providers: string[]; degraded?: string | null; intent?: SearchIntent; interpretation?: SearchInterpretation; interpretDegraded?: string }>(`/api/v1/search?${searchParamsToQuery(p)}`)
 }
 
 export function getDiscoveryCapabilities() {

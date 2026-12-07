@@ -8,6 +8,7 @@ import { strongLexicalSearch } from '../lexical'
 import { inList, scopeSql, type Scope } from '../scope'
 import { similarTitles } from '../similar'
 import { planIsEmpty, themeLabel, type Plan } from './planner'
+import { TAXONOMY_VERSION } from '../taxonomy'
 
 /**
  * Executes a Plan with a CLOSED set of read-only operations: scoped SQL filters over catalogue facts, theme assertions,
@@ -56,7 +57,7 @@ function resolveSeed(db: DrizzleDB, scope: Scope, title: string): string | null 
   return db.get<{ id: string }>(sql`SELECT mi.id AS id FROM media_items mi WHERE ${scopeSql(scope)} AND mi.kind IN ('movie','show') AND lower(mi.title) = lower(${title}) ORDER BY mi.id LIMIT 1`)?.id ?? null
 }
 
-async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, limit: number, seeds?: { simIds: Map<string, number> | null; lex: Map<string, { score: number; terms: string[] }> | null }): Promise<{ rows: Row[]; total: number }> {
+async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, limit: number, seeds?: { simIds: Map<string, number> | null; lex: Map<string, { score: number; terms: string[] }> | null }, strictExclusions = false): Promise<{ rows: Row[]; total: number }> {
   const where: SQL[] = [scopeSql(scope), sql`mi.kind IN ('movie', 'show')`]
   if (plan.kinds) where.push(sql`mi.kind IN (${inList(plan.kinds)})`)
   if (plan.genres.length) where.push(sql`EXISTS (SELECT 1 FROM media_genres g WHERE g.media_item_id = mi.id AND g.genre IN (${inList(plan.genres)}))`)
@@ -67,6 +68,8 @@ async function candidates(db: DrizzleDB, scope: Scope, userId: string, plan: Pla
   if (plan.minMinutes !== undefined) where.push(sql`mi.runtime_seconds IS NOT NULL AND mi.runtime_seconds >= ${plan.minMinutes * 60}`)
   if (plan.creators.length) where.push(sql`EXISTS (SELECT 1 FROM media_people p WHERE p.media_item_id = mi.id AND p.name IN (${inList(plan.creators)}))`)
   if (plan.excludeThemes.length) where.push(sql`NOT EXISTS (SELECT 1 FROM ${EFF} x WHERE x.item = mi.id AND x.theme IN (${inList(plan.excludeThemes)}))`)
+  // Strict: a title not yet classified under the current taxonomy cannot be shown to be free of an excluded theme, so it is left out.
+  if (plan.excludeThemes.length && strictExclusions) where.push(sql`EXISTS (SELECT 1 FROM intel_classified c WHERE c.media_item_id = mi.id AND c.taxonomy_version = ${TAXONOMY_VERSION})`)
   if (plan.unwatched) where.push(sql`NOT EXISTS (SELECT 1 FROM watch_states w WHERE w.user_id = ${userId} AND w.media_item_id = mi.id AND w.completed = 1)`)
   const structural = plan.themes.length > 0 || plan.genres.length > 0 || plan.creators.length > 0 || !!plan.similarTo || plan.yearFrom !== undefined || plan.yearTo !== undefined || plan.maxMinutes !== undefined || plan.minMinutes !== undefined
   if (seeds?.simIds) where.push(seeds.simIds.size ? sql`mi.id IN (${inList([...seeds.simIds.keys()])})` : sql`1 = 0`)
@@ -95,8 +98,13 @@ function drops(p: Plan): Drop[] {
   return d
 }
 
-export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, opts: { limit?: number; mode?: 'basic' | 'assisted'; now?: number } = {}): Promise<AskAnswer> {
-  const limit = Math.max(1, Math.min(24, opts.limit ?? 12))
+/**
+ * `offset`, `maxLimit` and `strictExclusions` exist for interpreted ordinary search; Ask Helix leaves them unset and behaves as before.
+ */
+export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, opts: { limit?: number; mode?: 'basic' | 'assisted'; now?: number; offset?: number; maxLimit?: number; strictExclusions?: boolean } = {}): Promise<AskAnswer> {
+  const limit = Math.max(1, Math.min(Math.min(opts.maxLimit ?? 24, 60), opts.limit ?? 12))
+  const offset = Math.max(0, Math.min(CAND_CAP, opts.offset ?? 0))
+  const strict = opts.strictExclusions === true
   const mode = opts.mode ?? 'basic'
   const notices: AskAnswer['notices'] = []
   if (planIsEmpty(plan)) {
@@ -122,7 +130,7 @@ export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan:
     const hits = strongLexicalSearch(db, plan.text, { scope, limit: 100 })
     lex = new Map(hits.map((h) => [h.mediaItemId, { score: h.score, terms: h.terms }]))
   }
-  const { rows, total } = await candidates(db, scope, userId, plan, 200, { simIds, lex })
+  const { rows, total } = await candidates(db, scope, userId, plan, 200, { simIds, lex }, strict)
 
   // taste: only with the member's consent, only their own profile
   let taste: { themes: Map<string, number>; genres: Map<string, number> } | null = null
@@ -148,7 +156,7 @@ export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan:
       for (const g of genreOf.get(r.id) ?? []) s += 0.1 * (taste.genres.get(g.toLowerCase()) ?? 0)
     }
     return { id: r.id, score: Math.round(s * 1e6) / 1e6 }
-  }).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit)
+  }).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(offset, offset + limit)
 
   // explanations come from the stored facts of the items actually returned
   const top = scored.map((s) => s.id)
@@ -182,7 +190,7 @@ export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan:
   const relaxations: AskAnswer['relaxations'] = []
   if (total < 3) {
     for (const d of drops(plan)) {
-      const t = (await candidates(db, scope, userId, d.apply(plan), 0, { simIds, lex })).total
+      const t = (await candidates(db, scope, userId, d.apply(plan), 0, { simIds, lex }, strict)).total
       if (t > total) relaxations.push({ drop: d.label, total: t })
     }
     relaxations.sort((a, b) => b.total - a.total || a.drop.localeCompare(b.drop))

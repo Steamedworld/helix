@@ -21,7 +21,16 @@ import kotlinx.serialization.Serializable
     val by: List<String> = emptyList(), val terms: List<String> = emptyList(), val fields: List<String> = emptyList(),
     val similarity: Double? = null, val method: String? = null, val shared: SharedFacts? = null,
 )
-@Serializable data class ExplainedSearch(val items: List<ItemCardWithWhy> = emptyList(), val total: Int = 0, val degraded: String? = null)
+@Serializable data class ExplainedSearch(
+    val items: List<ItemCardWithWhy> = emptyList(), val total: Int = 0, val degraded: String? = null,
+    /** Interpreted search (`interpret=1`): how the Home read the query, and for a discovery request what it understood. */
+    val intent: String? = null, val interpretation: SearchInterpretationDto? = null, val interpretDegraded: String? = null,
+)
+@Serializable data class SearchChipDto(val id: String, val kind: String = "", val label: String = "")
+@Serializable data class SearchInterpretationDto(
+    val intent: String = "discovery", val summary: String = "", val understood: List<SearchChipDto> = emptyList(), val removed: List<String> = emptyList(),
+    val unsupported: List<String> = emptyList(), val notices: List<String> = emptyList(), val relaxations: List<AskRelaxation> = emptyList(),
+)
 @Serializable data class SimilarResult(val items: List<ItemCardWithWhy> = emptyList(), val method: String? = null)
 
 /** `ItemCard` plus the optional `why`. Fields are repeated rather than inherited so the card type stays final. */
@@ -32,6 +41,8 @@ import kotlinx.serialization.Serializable
     val posterUrl: String? = null, val backdropUrl: String? = null, val genres: List<String> = emptyList(),
     val addedAt: String? = null, val available: Boolean = true, val remote: Boolean = false,
     val progress: Progress? = null, val alsoOn: List<String> = emptyList(), val why: ItemWhy? = null,
+    /** Interpreted search only: one line per understood condition, labelled fact or inferred. */
+    val reasons: List<AskWhy> = emptyList(),
 ) {
     fun card() = ItemCard(id, kind, title, year, overview, libraryId, parentId, seasonNumber, episodeNumber, episodeTitle, runtimeSeconds, contentRating, posterUrl, backdropUrl, genres, addedAt, available, remote, progress, alsoOn)
 }

@@ -30,8 +30,18 @@ data class IntelCaps(val mode: String, val semantic: Boolean, val similar: Boole
 enum class DiscoveryMode(val wire: String, val label: String) { Words("strong", "Words"), Meaning("hybrid", "Words and meaning") }
 
 data class MatchWhy(val byWords: Boolean, val byMeaning: Boolean, val terms: List<String>, val fields: List<String>, val similarity: Double?, val sharedGenres: List<String>, val sharedPeople: List<String>)
-data class DiscoveryHit(val titleId: String, val why: MatchWhy?)
-data class DiscoveryResult(val hits: List<DiscoveryHit>, val total: Int, val degraded: String?, val method: String? = null)
+data class DiscoveryHit(val titleId: String, val why: MatchWhy?, val reasons: List<AskReason> = emptyList())
+data class DiscoveryResult(val hits: List<DiscoveryHit>, val total: Int, val degraded: String?, val method: String? = null, val understanding: SearchUnderstanding? = null)
+
+/** One condition the Home understood from a search; [id] is what the member sends back to remove it. */
+data class UnderstoodChip(val id: String, val kind: String, val label: String)
+/** How the Home read a search. Only [intent] `discovery` carries conditions; a title or name search reads as before. */
+data class SearchUnderstanding(
+    val intent: String, val understood: List<UnderstoodChip>, val removed: List<String>, val unsupported: List<String>,
+    val notices: List<String>, val relaxations: List<Pair<String, Int>>, val busy: Boolean = false,
+) { val discovery get() = intent == "discovery" }
+/** The member's edits to an interpreted search: removed conditions and adjusted years or length. */
+data class SearchEdits(val drop: List<String> = emptyList(), val yearFrom: Int? = null, val yearTo: Int? = null, val minMinutes: Int? = null, val maxMinutes: Int? = null)
 
 data class ThemeInfo(val id: String, val label: String, val definition: String, val count: Int)
 
@@ -61,6 +71,8 @@ data class AskView(
 interface IntelligenceSource {
     suspend fun capabilities(): Intel<IntelCaps>
     suspend fun discover(query: String, mode: DiscoveryMode): Intel<DiscoveryResult>
+    /** Search that lets the Home read a discovery request with the Ask planner. Hosts without it search words, as before. */
+    suspend fun interpretedSearch(query: String, mode: DiscoveryMode, edits: SearchEdits): Intel<DiscoveryResult> = discover(query, mode)
     suspend fun similar(titleId: String): Intel<DiscoveryResult>
     suspend fun themes(): Intel<List<ThemeInfo>>
     suspend fun constellation(focus: String): Intel<ConstellationView>

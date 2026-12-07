@@ -68,7 +68,8 @@ const GENRE_WORDS: Record<string, string[]> = {
   history: ['history', 'historical', 'historia', 'historique', 'historisch'],
 }
 
-const norm = (s: string) => fold(s).folded.replace(/[^\p{L}\p{N}\s'-]+/gu, ' ').replace(/\s+/g, ' ').trim()
+export const normalizeQuery = (s: string) => fold(s).folded.replace(/[^\p{L}\p{N}\s'-]+/gu, ' ').replace(/\s+/g, ' ').trim()
+const norm = normalizeQuery
 const words = (s: string) => s.split(' ').filter(Boolean)
 const has = (q: string, phrase: string) => new RegExp(`(?<![\\p{L}\\p{N}])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'u').test(q)
 const stripPhrase = (q: string, phrase: string) => q.replace(new RegExp(`(?<![\\p{L}\\p{N}])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\p{L}\\p{N}])`, 'gu'), ' ')

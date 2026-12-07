@@ -1,0 +1,20 @@
+{
+  "version": "final-v1",
+  "items": 80,
+  "hiddenItems": 8,
+  "sparseItems": 10,
+  "queries": 80,
+  "byCategory": {
+    "paraphrase": 16,
+    "multilingual": 14,
+    "relationship": 8,
+    "exclusion": 12,
+    "sparse": 6,
+    "known_item": 12,
+    "ambiguous": 6,
+    "hidden_probe": 6
+  },
+  "itemsSha256": "8cd660ffa7a23a48034744f15a50fc5d48c23f70fb2d5f08fec59ef189936e0d",
+  "queriesSha256": "8f3c8c6cc1b873df16b1d136814b487d6341f9db53d06d6e5c5f851bca22b199",
+  "judgmentsSha256": "6fdc4cb1127c9e658747d1f0e2be33e5a1f6eeed984155489e583932aedea9c9"
+}

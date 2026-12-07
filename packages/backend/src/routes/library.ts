@@ -21,6 +21,9 @@ import { SEARCH_MODES, type SearchMode } from '../services/intel/search'
 import { similarTitles } from '../services/intel/similar'
 import { getIntelRuntime } from '../services/intel/runtime'
 import { makeScope } from '../services/intel/scope'
+import { Gate } from '../services/intel/guard'
+import { classifyIntent, runInterpreted, applyEdits, chipsFor, type Adjust, type IntentResult, type InterpretedResult } from '../services/intel/nlSearch'
+import { planIsEmpty } from '../services/intel/ask/planner'
 
 /**
  * Living library API: search/browse, genres, collections, credits and metadata edits.
@@ -41,6 +44,13 @@ function listParam(v: unknown): string[] | undefined {
   const arr = Array.isArray(v) ? v : String(v).split(',')
   const out = arr.map((x) => String(x).trim()).filter(Boolean)
   return out.length ? out.slice(0, 10) : undefined
+}
+
+/** Chip ids the member removed from an interpreted search: repeated or '|'-separated, bounded. */
+function dropParam(v: unknown): string[] {
+  if (v === undefined || v === '') return []
+  const arr = (Array.isArray(v) ? v : [v]).flatMap((x) => String(x).split('|'))
+  return arr.map((x) => x.trim().slice(0, 140)).filter(Boolean).slice(0, 20)
 }
 
 function collectionError(reply: FastifyReply, e: unknown) {
@@ -74,6 +84,8 @@ export async function libraryExperienceRoutes(
   const baseUrl = opts.baseUrl ?? null
   const requireAuth = makeRequireAuth(db)
   const requireAdmin = makeRequireAdmin(db)
+  // Interpreted search is bounded like Ask Helix: overload falls back to word search instead of queueing.
+  const interpretGate = new Gate(2, 6)
 
   // GET /search — free-text search (q) or filtered browse (no q)
   app.get<{ Querystring: Record<string, string | undefined> }>('/search', { preHandler: requireAuth }, async (req, reply) => {
@@ -108,6 +120,53 @@ export async function libraryExperienceRoutes(
       reply.status(400)
       return err('Invalid search parameters')
     }
+    // Interpreted search: opt-in per request (`interpret=1`, sent by search screens that can show what was understood),
+    // only with Helix Intelligence on, a free-text query, relevance order and no explicit filters other than Films/Series
+    // (the filter UI already says exactly what it wants). Without it, search is unchanged for every other client.
+    let adjust: Adjust = {}
+    let removed: string[] = []
+    try {
+      removed = dropParam(qs.drop)
+      adjust = { yearFrom: intParam(qs.nl_year_from, 1870, 2200), yearTo: intParam(qs.nl_year_to, 1870, 2200), maxMinutes: intParam(qs.nl_max_minutes, 10, 600), minMinutes: intParam(qs.nl_min_minutes, 10, 600) }
+    } catch {
+      reply.status(400)
+      return err('Invalid search parameters')
+    }
+    const wantsInterpret = (qs.interpret === '1' || qs.interpret === 'true') && !!parsed.query?.trim() && (parsed.sort ?? 'relevance') === 'relevance'
+      && (!parsed.kinds || parsed.kinds.every((k) => k === 'movie' || k === 'show')) && !parsed.genres && !parsed.person && parsed.yearFrom === undefined && parsed.yearTo === undefined && !parsed.unwatched
+    let extra: Record<string, unknown> = {}
+    if (wantsInterpret && getIntelRuntime(db).settings.enabled) {
+      const viewable = parsed.viewableLibraryIds
+      const narrowed = parsed.libraryIds?.length ? (viewable === null ? parsed.libraryIds : viewable.filter((id) => parsed.libraryIds!.includes(id))) : viewable
+      const scope = makeScope(narrowed)
+      let intent: IntentResult | null = null
+      let run: InterpretedResult | null = null
+      let busy = false
+      try {
+        await interpretGate.run(async () => {
+          intent = classifyIntent(db, scope, parsed.query!)
+          if (intent.intent === 'discovery' && intent.plan && !planIsEmpty(applyEdits(intent.plan, removed, adjust))) {
+            run = await runInterpreted(db, scope, user.id, intent.plan, removed, adjust, { limit: Math.min(parsed.limit, 60), offset: parsed.offset }, parsed.kinds?.length === 1 ? (parsed.kinds[0] as 'movie' | 'show') : undefined)
+          }
+        })
+      } catch { busy = true }
+      const ir = intent as IntentResult | null
+      const rr = run as InterpretedResult | null
+      if (rr) {
+        const unified = unifyIds(db, rr.ids, localNodeId, narrowed)
+        const cards = await buildItemCards(db, unified.ids, user.id, baseUrl, localNodeId, unified.alsoOn)
+        const reasonsByCard = new Map<string, unknown>()
+        for (const [id, why] of rr.reasons) { const c = unified.repOf.get(id) ?? id; if (!reasonsByCard.has(c)) reasonsByCard.set(c, why) }
+        const items = cards.map((c) => ({ ...c, reasons: reasonsByCard.get(c.id) ?? [] }))
+        return ok({ items, total: rr.total, providers: rr.usedText ? ['planner', 'lexical'] : ['planner'], intent: 'discovery', interpretation: rr.interpretation })
+      }
+      // known title, a person's name, plain words, or every chip removed: ordinary word search below, with the reason
+      extra = { intent: busy || ir?.intent === 'discovery' ? 'lexical' : (ir?.intent ?? 'lexical'), ...(busy ? { interpretDegraded: 'busy' } : {}) }
+      if (!busy && ir?.intent === 'discovery' && ir.plan) {
+        // every condition was removed: say so, and keep the removed chips so they can be put back
+        extra.interpretation = { intent: 'discovery', summary: 'Every condition was removed, so these results match your words.', understood: [], removed: chipsFor(ir.plan).map((c) => c.id).filter((id) => removed.includes(id)), unsupported: ir.plan.unsupported, notices: [], relaxations: [] }
+      }
+    }
     const result = await searchLibrary(db, parsed)
     // Unified Home: one card per title across this Home and Trusted Homes.
     const unified = unifyIds(db, result.ids, localNodeId, parsed.viewableLibraryIds)
@@ -119,7 +178,7 @@ export async function libraryExperienceRoutes(
       for (const [id, w] of Object.entries(result.why)) byCard[unified.repOf.get(id) ?? id] = byCard[unified.repOf.get(id) ?? id] ?? w
       items = cards.map((c) => (byCard[c.id] ? { ...c, why: byCard[c.id] } : c))
     }
-    return ok({ items, total: result.total, providers: result.providers, ...(result.degraded !== undefined ? { degraded: result.degraded } : {}) })
+    return ok({ items, total: result.total, providers: result.providers, ...extra, ...(result.degraded !== undefined ? { degraded: result.degraded } : {}) })
   })
 
   // GET /discover/capabilities — what discovery the member's search may use right now (no admin or provider detail)
