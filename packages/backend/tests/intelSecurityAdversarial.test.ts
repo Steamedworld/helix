@@ -241,3 +241,18 @@ describe('S-5 pathological question text stays cheap', () => {
     } finally { await t.app.close(); rmSync(t.testDir, { recursive: true, force: true }) }
   })
 })
+
+describe('S-6 local embedding server: no telemetry', () => {
+  it('forces ORT_DISABLE_TELEMETRY=1 (and offline hub) before onnxruntime is imported', async () => {
+    const { readFileSync } = await import('fs')
+    const src = readFileSync(join(__dirname, '../bench/embed-server/server.py'), 'utf8')
+    const lines = src.split('\n')
+    const setAt = lines.findIndex((l) => /^os\.environ\["ORT_DISABLE_TELEMETRY"\]\s*=\s*"1"/.test(l))
+    const importAt = lines.findIndex((l) => /^import onnxruntime|^from onnxruntime/.test(l))
+    expect(setAt).toBeGreaterThan(-1)
+    expect(importAt).toBeGreaterThan(setAt)
+    expect(lines.findIndex((l) => /^os\.environ\["HF_HUB_OFFLINE"\]\s*=\s*"1"/.test(l))).toBeLessThan(importAt)
+    expect(src).not.toMatch(/setdefault\("ORT_DISABLE_TELEMETRY"/) // an inherited "0" must not re-enable it
+    expect(src).toMatch(/HTTPServer\(\("127\.0\.0\.1"/) // loopback bind
+  })
+})

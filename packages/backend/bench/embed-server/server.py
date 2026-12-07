@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 """Minimal local OpenAI-compatible /v1/embeddings server for ONNX encoder models (e5, bge).
 
-Owner-run, loopback only. Reads files from --model-dir only; makes no outbound connections; no downloads.
+Owner-run, loopback only. Reads files from --model-dir only; no downloads.
+Network: onnxruntime (verified on 1.32.0) sends telemetry to Microsoft from native code whenever a session is created,
+and disable_telemetry_events() does NOT stop it. ORT_DISABLE_TELEMETRY=1 does, and it must be set before onnxruntime
+is imported, so this file forces it first. Qualification still verifies zero non-loopback connections with strace
+(see INSTALL_MODEL.md, "Egress check"); never rely on this comment alone.
 Request limits: body <= 1 MiB, <= 32 inputs, each input truncated to 512 tokens; one inference at a time.
 Helix applies model-specific prefixes before calling; this server does not add any.
-STATUS: written, not yet run against a real model (BLOCKED until the owner places model files).
+STATUS: run against intfloat/multilingual-e5-small @ 614241f6 on the owner's workstation (Wave VIII-Q).
 """
-import argparse, json, os, threading
+import os
+# Must precede the onnxruntime import (see the docstring). Forced, not defaulted: an inherited "0" must not re-enable it.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+os.environ["HF_HUB_OFFLINE"] = "1"
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+os.environ["DO_NOT_TRACK"] = "1"
+import argparse, json, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import numpy as np
 import onnxruntime as ort
@@ -16,11 +26,15 @@ p = argparse.ArgumentParser()
 p.add_argument("--model-dir", required=True)
 p.add_argument("--pooling", choices=["mean", "cls"], required=True)
 p.add_argument("--port", type=int, default=8089)
-p.add_argument("--threads", type=int, default=2)
+p.add_argument("--threads", type=int, default=1)
+p.add_argument("--onnx", help="ONNX file inside --model-dir to load (default: model_quantized, then model.onnx)")
 a = p.parse_args()
 
 onnx_path = None
-for cand in ("onnx/model_quantized.onnx", "onnx/model.onnx", "model.onnx"):
+cands = (a.onnx,) if a.onnx else ("onnx/model_quantized.onnx", "onnx/model.onnx", "model.onnx")
+if a.onnx and (os.path.isabs(a.onnx) or ".." in a.onnx.split("/")):
+    raise SystemExit("--onnx must be a relative path inside --model-dir")
+for cand in cands:
     if os.path.isfile(os.path.join(a.model_dir, cand)):
         onnx_path = os.path.join(a.model_dir, cand); break
 if not onnx_path:

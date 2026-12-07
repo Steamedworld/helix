@@ -32,12 +32,24 @@ model key and forces re-indexing.
 ## 3. Start the provider (loopback only)
 
 ```
-pip install onnxruntime tokenizers numpy      # in a virtualenv you control
-python bench/embed-server/server.py --model-dir ~/models/multilingual-e5-small --pooling mean --port 8089
+pip install onnxruntime tokenizers numpy      # in a virtualenv you control, pinned by SHA-256
+python bench/embed-server/server.py --model-dir ~/models/multilingual-e5-small --pooling mean --port 8089 --threads 1
 ```
-The server binds 127.0.0.1, reads files only from `--model-dir`, makes no outbound connections, limits request size
-and concurrency, and answers `/v1/embeddings`. (Status: written but NOT yet run against a real model: BLOCKED until you
-place one.) Any other OpenAI-compatible local server (llama.cpp `--embedding`, a TEI container) also works if it serves the
+The server binds 127.0.0.1, reads files only from `--model-dir`, limits request size and concurrency, and answers
+`/v1/embeddings`. `--onnx onnx/<file>.onnx` picks a specific weights file (for example the official int8 build).
+Qualified in Wave VIII-Q against multilingual-e5-small @ `614241f622f53c4eeff9890bdc4f31cfecc418b3` (MIT).
+
+**Telemetry.** onnxruntime 1.32.0 contacts `mobile.events.data.microsoft.com` from native code every time a session is
+created; `disable_telemetry_events()` does not stop it. `ORT_DISABLE_TELEMETRY=1` does, and it must be set before
+onnxruntime is imported. `server.py` forces it (with `HF_HUB_OFFLINE=1`) as its first statement. Any other launcher must
+do the same.
+
+**Egress check (required before qualification evidence counts).** Run the server under
+`strace -f -e trace=connect -o /tmp/embed.strace python bench/embed-server/server.py ...`, send a few requests, stop it, and confirm
+`grep -v -E 'sin_addr=inet_addr\("127\.|AF_UNIX|sin6_addr=inet_pton\(AF_INET6, "::1"' /tmp/embed.strace | grep connect` prints nothing.
+In Wave VIII-Q this check found 7 telemetry connections before the fix, then 0 in 12 traced runs.
+
+Any other OpenAI-compatible local server (llama.cpp `--embedding`, a TEI container) also works if it serves the
 same model and you confirm the prefixes are not applied twice.
 
 ## 4. Benchmark
