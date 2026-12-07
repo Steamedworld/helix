@@ -79,6 +79,19 @@ describe('Ask Helix', () => {
     expect(data(r).matches[0].why.some((w: { truth: string; kind: string }) => w.kind === 'runtime' && w.truth === 'fact')).toBe(true)
   })
 
+  it('understands decades in every phrasing; they were silently ignored before (VIII-R)', async () => {
+    // "the 1990s" used to leave the plan empty because the cue group shifted every capture index.
+    const d90 = await ask(alice.cookie, { query: 'grief films from the 1990s' })
+    expect(ids(d90)).toEqual(['a-grief2'])
+    expect(data(d90).understood.some((c: { kind: string; label: string }) => c.kind === 'year')).toBe(true)
+    expect(ids(await ask(alice.cookie, { query: 'grief films from the 2010s' }))).toEqual(['a-grief'])
+    expect(ids(await ask(alice.cookie, { query: "grief films from the '90s" }))).toEqual(['a-grief2'])
+    expect(ids(await ask(alice.cookie, { query: 'grief films before the 2000s' }))).toEqual(['a-grief2'])
+    expect(ids(await ask(alice.cookie, { query: 'heist stories after the 2000s' }))).toEqual(['a-heist'])
+    // a bare decade is a real question now, not an empty plan
+    expect(data(await ask(alice.cookie, { query: 'films from the 1990s' })).notices).not.toContain('nothing_to_look_for')
+  })
+
   it('says plainly what it cannot answer instead of guessing', async () => {
     const d = data(await ask(alice.cookie, { query: 'a cozy feel-good mood film from Japan' }))
     expect(d.unsupported).toEqual(expect.arrayContaining(['mood', 'country']))

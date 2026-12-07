@@ -126,7 +126,9 @@ export function planQuery(db: DrizzleDB, scope: Scope, raw: string, now = new Da
 
   // years and decades
   const cue = '(before|until|older than|prior to|antes de|avant|vor|after|since|from|newer than|despues de|desde|depuis|apres|nach|seit|ab)'
-  const dec = new RegExp(`(?:${cue}\\s+)?(?:the\\s+|los\\s+|les\\s+|die\\s+|years?\\s+|annees\\s+)?(?:(1[89]|20)(\\d)0s|'?(\\d)0s|(?:anos|annees)\\s+(\\d)0|(\\d)0er)(?![\\p{L}\\p{N}])`, 'u').exec(q)
+  // The cue is NON-capturing here: its own group used to shift every index in decadeStart, so no decade ever parsed ("the 1990s" was ignored).
+  const cueNC = cue.replace(/^\(/, '(?:')
+  const dec = new RegExp(`(?:${cueNC}\\s+)?(?:the\\s+|los\\s+|les\\s+|die\\s+|years?\\s+|annees\\s+)?(?:(1[89]|20)(\\d)0s|'?(\\d)0s|(?:anos|annees)\\s+(\\d)0|(\\d)0er)(?![\\p{L}\\p{N}])`, 'u').exec(q)
   const yr = [...q.matchAll(/(?<![\p{N}])((?:18|19|20)\d{2})(?![\p{N}])/gu)]
   const thisYear = now.getUTCFullYear()
   const decadeStart = (d: RegExpExecArray): number | null => {
@@ -140,8 +142,8 @@ export function planQuery(db: DrizzleDB, scope: Scope, raw: string, now = new Da
     const s = decadeStart(dec)!
     const c = dec[0].match(new RegExp(`^${cue}`, 'u'))?.[1]
     if (c && /^(before|until|older than|prior to|antes de|avant|vor)$/.test(c)) plan.yearTo = s - 1
-    else if (c && /^(after|since|from|newer than|despues de|desde|depuis|apres|nach|seit|ab)$/.test(c)) plan.yearFrom = s
-    else { plan.yearFrom = s; plan.yearTo = s + 9 }
+    else if (c && /^(after|since|newer than|despues de|desde|depuis|apres|nach|seit|ab)$/.test(c)) plan.yearFrom = s
+    else { plan.yearFrom = s; plan.yearTo = s + 9 }   // "from the 1990s" means IN that decade ("from 1990" for a year still means since)
     q = q.replace(dec[0], ' ')
   } else if (yr.length) {
     const nums = yr.map((m) => parseInt(m[1], 10)).filter((n) => n >= 1870 && n <= thisYear + 1)
