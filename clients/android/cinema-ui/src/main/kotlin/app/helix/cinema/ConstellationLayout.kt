@@ -33,17 +33,24 @@ object ConstellationLayout {
             .withIndex().sortedWith(compareByDescending<IndexedValue<ConstNode>> { byNode[it.value.id]!!.strength }.thenBy { it.index }).map { it.value }
         val out = ArrayList<Placed>(ranked.size + 1)
         out += Placed(focus, c, c, -1, null)
+        // Group by nominal ring capacity first, then spread the rings that are actually used across the available radius,
+        // so a small constellation is not a tiny cluster. Spreading only ever increases a ring's radius, so capacity holds.
+        val groups = ArrayList<List<ConstNode>>()
         var i = 0
-        for ((ri, f) in RING.withIndex()) {
+        for (f in RING) {
             if (i >= ranked.size) break
-            val r = reach * f
-            val cap = maxOf(1, floor(2.0 * PI * r / gap).toInt())
-            val take = ranked.subList(i, minOf(ranked.size, i + cap)).sortedWith(compareBy({ byNode[it.id]!!.relation }, { -byNode[it.id]!!.strength }))
-            i += take.size
+            val cap = maxOf(1, floor(2.0 * PI * reach * f / gap).toInt())
+            groups += ranked.subList(i, minOf(ranked.size, i + cap)); i += groups.last().size
+        }
+        val k = groups.size
+        groups.forEachIndexed { ri, grp ->
+            val f = if (k == 1) .7f else .5f + .46f * ri / (k - 1)
+            val r = reach * maxOf(f, RING[ri])
+            val take = grp.sortedWith(compareBy({ byNode[it.id]!!.relation }, { -byNode[it.id]!!.strength }))
             val offset = ri * 0.35 // rotate each ring so neighbours on different rings are not collinear with the focus
-            take.forEachIndexed { k, n ->
-                val a = -PI / 2 + offset + 2.0 * PI * k / take.size
-                out += Placed(n, (c + r * cos(a)).toFloat(), (c + r * sin(a)).toFloat(), ri, byNode[n.id])
+            take.forEachIndexed { n, node ->
+                val a = -PI / 2 + offset + 2.0 * PI * n / take.size
+                out += Placed(node, (c + r * cos(a)).toFloat(), (c + r * sin(a)).toFloat(), ri, byNode[node.id])
             }
         }
         return out

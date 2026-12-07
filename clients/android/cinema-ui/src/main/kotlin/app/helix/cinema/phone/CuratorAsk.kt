@@ -39,19 +39,19 @@ fun CuratorScreen(wide: Boolean) {
         val load = rememberIntel(nonce, s.homeState()) { s.intelligence.curator() }
         IntelGate(load, "Personal Curator") { d ->
             val profile = rememberIntel(nonce, d.consent) { s.intelligence.curatorProfile() }
-            Panel(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp).padding(14.dp)) {
+            IntelPanel(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp)) {
                 Label(if (d.consent) "Personal suggestions are on" else "Personal suggestions are off", color = Cos.Accent)
                 CosText(
                     if (d.consent) "Helix uses what you have watched and saved on this Home to weigh themes, genres and creators. It stores only those weights, privately, never the titles. Nobody else sees them, including administrators. You can reset or turn this off at any time and it is deleted."
                     else "When on, Helix uses what you have watched and saved on this Home to suggest what to watch next. It stores only weights for themes, genres and creators, privately. It is off until you turn it on.",
                     CosType.body(13, Cos.Muted), Modifier.padding(top = 8.dp, bottom = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Key(if (d.consent) "Turn off and delete" else "Turn on", {
                         scope.launch { busy = true; val r = s.intelligence.setCuratorConsent(!d.consent); notice = (r as? Intel.Failed)?.why ?: if (d.consent) "Personal suggestions are off. What Helix learned was deleted." else "Personal suggestions are on."; busy = false; nonce++ }
-                    }, variant = if (d.consent) KeyVariant.Default else KeyVariant.Primary, enabled = !busy)
+                    }, Modifier.fillMaxWidth(), variant = if (d.consent) KeyVariant.Default else KeyVariant.Primary, enabled = !busy)
                     if (d.consent) Key("Reset what Helix learned", {
                         scope.launch { busy = true; val r = s.intelligence.resetCuratorProfile(); notice = (r as? Intel.Failed)?.why ?: "Reset. Helix will learn again from your current history."; busy = false; nonce++ }
-                    }, enabled = !busy)
+                    }, Modifier.fillMaxWidth(), enabled = !busy)
                 }
                 notice?.let { IntelNote(it, Modifier.padding(top = 8.dp)) }
                 (profile.state as? Intel.Ok)?.value?.let { p ->
@@ -166,7 +166,7 @@ fun AskScreen(wide: Boolean) {
             }
             Key("Ask", { submit(q) }, variant = KeyVariant.Primary, enabled = !busy && q.isNotBlank())
         }
-        if (answer != null) Key("New question", { conv?.let { id -> scope.launch { s.intelligence.endAsk(id) } }; conv = null; answer = null; failure = null }, Modifier.padding(top = 8.dp), variant = KeyVariant.Text)
+        if (answer != null) Key("New question", { conv?.let { id -> scope.launch { s.intelligence.endAsk(id) } }; conv = null; answer = null; failure = null }, Modifier.padding(top = 10.dp))
         if (answer == null && !busy) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IntelText.ASK_EXAMPLES.forEach { e -> IntelChip(e, false) { q = e } }
         }
@@ -174,7 +174,7 @@ fun AskScreen(wide: Boolean) {
         failure?.let { f -> IntelNote(f.why, Modifier.padding(top = 12.dp)); if (!f.limited && !f.ended) Key("Try again", { submit(q.ifBlank { "" }) }, Modifier.padding(top = 4.dp), variant = KeyVariant.Text) }
         answer?.let { a ->
             CosText(a.summary, CosType.body(16, Cos.Text), Modifier.padding(top = 20.dp).semantics { contentDescription = a.summary })
-            if (a.understood.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { a.understood.forEach { c -> IntelChip(c, true, enabled = false) {} } }
+            if (a.understood.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { a.understood.forEach { c -> IntelTag(c) } }
             if (a.unsupported.isNotEmpty()) IntelNote("Helix cannot answer by ${a.unsupported.joinToString(", ") { IntelText.unsupported[it] ?: it }}: the library does not store it, so it was not guessed.", Modifier.padding(top = 6.dp))
             a.notices.forEach { n -> IntelText.askNotice[n]?.let { IntelNote(it) } }
             if (a.relaxations.isNotEmpty()) IntelNote("To see more: " + a.relaxations.joinToString(", or ") { "drop ${it.first} (${it.second})" } + ".")

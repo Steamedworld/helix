@@ -59,9 +59,10 @@ fun <T> IntelGate(load: IntelLoad<T>, what: String, back: Boolean = true, conten
 @Composable fun IntelNote(text: String, modifier: Modifier = Modifier) =
     CosText(text, CosType.body(13, Cos.Muted), modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
 
-/** FACT / INFERRED / SIMILARITY / ADMIN chip. Provenance is always visible, never implied by colour alone. */
+/** FACT / ADMIN-CONFIRMED / INFERRED / SIMILARITY chip. Provenance is always visible, never implied by colour alone.
+ *  Facts and administrator-confirmed links are settled; inferences and similarity scores are suggestions and are drawn amber. */
 @Composable fun ProvenanceChip(label: String, modifier: Modifier = Modifier) {
-    val fact = label == "FACT"
+    val fact = label == "FACT" || label == "ADMIN-CONFIRMED"
     Box(modifier.border(1.dp, if (fact) Cos.Line else Cos.AttnLine, RoundedCornerShape(2.dp)).background(if (fact) Cos.Fill else Cos.AttnFill, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
         CosText(label, CosType.label.copy(fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)), color = if (fact) Cos.Muted else Cos.Attn)
     }
@@ -110,3 +111,13 @@ fun <T> IntelGate(load: IntelLoad<T>, what: String, back: Boolean = true, conten
         CosText(label, CosType.body(13, if (on) Cos.OnAccent else if (enabled) Cos.Text else Cos.Dim, FontWeight.SemiBold))
     }
 }
+
+/** A panel with its own inner padding (Panel itself draws only the frame). */
+@Composable fun IntelPanel(modifier: Modifier = Modifier, color: Color = Cos.Panel, content: @Composable ColumnScope.() -> Unit) =
+    Panel(modifier, color) { Column(Modifier.fillMaxWidth().padding(14.dp), content = content) }
+
+/** A static tag (not a control): what Helix understood from a question. */
+@Composable fun IntelTag(label: String, modifier: Modifier = Modifier) =
+    Box(modifier.border(1.dp, Cos.Line, RoundedCornerShape(2.dp)).background(Cos.Fill, RoundedCornerShape(2.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        CosText(label, CosType.body(12, Cos.Text, FontWeight.Medium))
+    }

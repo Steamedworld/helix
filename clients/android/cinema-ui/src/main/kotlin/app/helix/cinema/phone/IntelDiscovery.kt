@@ -76,7 +76,7 @@ fun IntelShortcuts(nav: PhoneNav) {
 }
 
 @Composable private fun Shortcut(title: String, body: String, onClick: () -> Unit) =
-    Panel(Modifier.fillMaxWidth().heightIn(min = 72.dp).noRipple(onClick, androidx.compose.ui.semantics.Role.Button).padding(14.dp)) {
+    IntelPanel(Modifier.fillMaxWidth().heightIn(min = 72.dp).noRipple(onClick, androidx.compose.ui.semantics.Role.Button)) {
         CosText(title, CosType.body(16, Cos.Text, androidx.compose.ui.text.font.FontWeight.SemiBold))
         CosText(body, CosType.body(13, Cos.Muted), Modifier.padding(top = 4.dp))
     }
