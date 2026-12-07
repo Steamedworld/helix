@@ -215,3 +215,29 @@ describe('S-1b stored vectors are re-checked at query time', () => {
     } finally { await t.app.close(); rmSync(t.testDir, { recursive: true, force: true }) }
   })
 })
+
+describe('S-5 pathological question text stays cheap', () => {
+  it('planning a maximum-length hostile question is bounded (no regex blow-up), for several shapes', async () => {
+    const { planQuery, MAX_QUERY } = await import('../src/services/intel/ask/planner')
+    const { makeScope } = await import('../src/services/intel/scope')
+    const t = await createTestApp('intel-sec-redos')
+    try {
+      const lib = await createLocalLibrary(t.db, t.localNodeId, 'L', join(t.testDir, 'l'))
+      seedItems(t.db, [{ library: lib, title: 'Harbour', overview: 'grief' }])
+      const shapes = [
+        'a'.repeat(5000), 'a '.repeat(2500), 'like ' + 'a '.repeat(2000), 'with ' + 'x'.repeat(5000), 'before ' + '1'.repeat(5000),
+        '19'.repeat(2500) + 's', '(' .repeat(3000), '\\'.repeat(3000), 'é'.repeat(5000), ' '.repeat(5000) + 'x', 'between ' + '9 '.repeat(2000) + 'and',
+        '1980s '.repeat(800), 'under ' + '9'.repeat(3000) + ' hours', 'not '.repeat(1200) + 'sad',
+      ]
+      planQuery(t.db, makeScope([lib]), 'grief films without violence under 2 hours like Harbour from the 1980s by someone') // first call pays one-time lexicon setup
+      for (const q of shapes) {
+        const t0 = performance.now()
+        const plan = planQuery(t.db, makeScope([lib]), q)
+        const ms = performance.now() - t0
+        expect(ms, `${q.slice(0, 20)}… took ${ms | 0} ms`).toBeLessThan(250)
+        expect(plan).toBeTruthy()
+      }
+      expect(MAX_QUERY).toBeLessThanOrEqual(300)
+    } finally { await t.app.close(); rmSync(t.testDir, { recursive: true, force: true }) }
+  })
+})

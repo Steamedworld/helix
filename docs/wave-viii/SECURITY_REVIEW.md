@@ -3,10 +3,10 @@
 Method: targeted source and call-site reading plus executable negative tests. **GitNexus is not available in this environment**, so the `impact` / `detect_changes` steps in CLAUDE.md could not be run; they were replaced by text search for every caller of each changed symbol (`normalise` is called only from `httpEmbedding.ts` and `testHash.ts`; `scopedNearest` only from the intelligence services). This is a documented limitation, not an equivalent of graph analysis.
 
 ## Reviewed so far
-Scope/permission predicate (`scope.ts`), Ask routes and conversation store, Curator routes and consent handling, runtime on/off gating and indexer, provider endpoint guard and HTTP client, embedding store and scoped nearest-neighbour search, settings validation, admin route authorization (every `/admin/intelligence/*` route uses `requireAdmin`).
+Scope/permission predicate (`scope.ts`), Ask routes and conversation store, Curator routes and consent handling, runtime on/off gating and indexer, provider endpoint guard and HTTP client, embedding store and scoped nearest-neighbour search, strong lexical search (the FTS5 expression is built only from quoted letter/number tokens, so query text cannot inject FTS syntax; scope and filters are SQL predicates applied before the candidate cap), the Ask planner's regular expressions (input is capped at 300 characters; 14 pathological shapes each plan in a few milliseconds once warm, test S-5), settings validation, admin route authorization (every `/admin/intelligence/*` route uses `requireAdmin`).
 
 ## Not yet reviewed (do not read as clean)
-Constellation builder, theme classifier and evidence verification, lexical search, intelligent collections, admin review actions, the real-library export tool, the Android adapter's error handling beyond its unit tests.
+Constellation builder, theme classifier and evidence verification, intelligent collections, admin review actions, the real-library export tool, the Android adapter's error handling beyond its unit tests.
 
 ## Findings
 | ID | Severity | Finding | Status |
