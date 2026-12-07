@@ -37,6 +37,15 @@ python bench/embed-server/server.py --model-dir ~/models/multilingual-e5-small -
 ```
 The server binds 127.0.0.1, reads files only from `--model-dir`, limits request size and concurrency, and answers
 `/v1/embeddings`. `--onnx onnx/<file>.onnx` picks a specific weights file (for example the official int8 build).
+**Lifecycle (Wave VIII-R).** The server is a supervisor plus a worker process. The model loads **on demand**: the first request gets
+`503 loading` at once (Helix then answers from lexical search and says so), and the load runs in the background. After
+`--idle-seconds` (default 300, 0 = never) without work the worker process is ended, which really returns its memory; `--eager`
+loads at start. At most `--max-queue` (default 4) requests wait, more get `429 busy`; a request longer than `--request-timeout`
+(default 30 s) gets `504` and the worker is killed (an inference cannot be interrupted, so this is bounded completion, not
+cancellation) and reloads on the next request. `GET /v1/status` shows state, queue, counters and the RSS of both processes
+and never loads the model. SIGTERM shuts down cleanly. Pass `--onnx onnx/model.onnx` explicitly on CPUs without AVX-512 VNNI:
+the default prefers `model_quantized.onnx`, which is built for VNNI and is not admitted.
+
 Qualified in Wave VIII-Q against multilingual-e5-small @ `614241f622f53c4eeff9890bdc4f31cfecc418b3` (MIT).
 
 **Telemetry.** onnxruntime 1.32.0 contacts `mobile.events.data.microsoft.com` from native code every time a session is
