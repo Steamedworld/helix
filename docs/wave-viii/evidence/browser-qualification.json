@@ -1,0 +1,167 @@
+{
+  "status": "PASS",
+  "generatedAt": "2026-12-07T10:21:59.734Z",
+  "scope": "single Home; real Chromium; software codecs only",
+  "checks": [
+    {
+      "name": "axe: login has no serious/critical violations",
+      "status": "PASS",
+      "detail": "1 minor/moderate"
+    },
+    {
+      "name": "login with keyboard Enter reaches the app",
+      "status": "PASS"
+    },
+    {
+      "name": "first Tab stop is a \"Skip to content\" link",
+      "status": "PASS",
+      "detail": "Skip to content"
+    },
+    {
+      "name": "page has main and navigation landmarks",
+      "status": "PASS"
+    },
+    {
+      "name": "axe: dashboard has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "axe: libraries has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "axe: settings has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "axe: nodes has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "library scan produced both test titles",
+      "status": "PASS",
+      "detail": "2 items"
+    },
+    {
+      "name": "axe: media detail with player has no serious/critical violations",
+      "status": "PASS",
+      "detail": "0 minor/moderate"
+    },
+    {
+      "name": "real playback advances (direct play, VP9/Opus WebM)",
+      "status": "PASS",
+      "detail": "0.00s → 2.44s"
+    },
+    {
+      "name": "keyboard \"k\" pauses the player",
+      "status": "PASS"
+    },
+    {
+      "name": "every player button has an accessible name",
+      "status": "PASS"
+    },
+    {
+      "name": "after a real playback error the failover prompt appears and explains the situation",
+      "status": "PASS",
+      "detail": "No other copy of this title is available to you."
+    },
+    {
+      "name": "cross-Home: when the source Home stops answering, the prompt offers the equivalent copy on another Home",
+      "status": "PASS",
+      "detail": "Continue (may differ slightly) from Lake at 0:00"
+    },
+    {
+      "name": "cross-Home: choosing it opens the other Home’s copy",
+      "status": "PASS",
+      "detail": "0e198a92-d030-42d1-9e6d-c8ab4075bf42"
+    },
+    {
+      "name": "cross-Home: the switched copy really plays",
+      "status": "PASS",
+      "detail": "1.46s → 3.96s"
+    },
+    {
+      "name": "non-zero switch: playback on the source advanced to a confirmed non-zero position",
+      "status": "PASS",
+      "detail": "5.2s confirmed"
+    },
+    {
+      "name": "non-zero switch: after the mid-stream interruption the prompt offers the equivalent copy",
+      "status": "PASS"
+    },
+    {
+      "name": "non-zero switch: the equivalent copy plays",
+      "status": "PASS",
+      "detail": "5.62s → 8.13s"
+    },
+    {
+      "name": "non-zero switch: resumed within the documented tolerance of the confirmed position",
+      "status": "PASS",
+      "detail": "confirmed 5.2s, resumed near 5.6s (tolerance 3s) — Continue (may differ slightly) from Fjord at 0:05"
+    },
+    {
+      "name": "non-zero switch: subsequent progress is recorded against the new copy, not 0",
+      "status": "PASS",
+      "detail": "10.6s on the new copy"
+    },
+    {
+      "name": "1080p TV: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "1080p TV: interactive controls are at least 32px (10-foot readability)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "4K TV (CSS px): no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "4K TV (CSS px): interactive controls are at least 32px (10-foot readability)",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tablet: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "phone: no horizontal page scroll",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    },
+    {
+      "name": "reduced-motion + forced-colors context renders",
+      "status": "PASS"
+    },
+    {
+      "name": "no uncaught page errors",
+      "status": "PASS",
+      "detail": ""
+    }
+  ],
+  "browser": {
+    "name": "chromium",
+    "version": "158.0.8127.88",
+    "headless": true
+  },
+  "failover": {
+    "status": "PASS",
+    "detail": "Real Chromium and three real Homes on one machine (simulated multi-Home, not physical deployment): the source Home stopped answering, the prompt offered the verified equivalent copy on another Home, the viewer chose it, and the switched copy played from near the viewer’s place."
+  },
+  "notRun": [
+    "HEVC/H.264 decode (stock Chromium has no proprietary codecs)",
+    "HDR display",
+    "Safari/Firefox",
+    "native clients",
+    "GPU"
+  ]
+}
