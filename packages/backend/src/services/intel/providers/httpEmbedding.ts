@@ -23,17 +23,24 @@ export interface HttpEmbeddingConfig {
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 export function normalise(v: number[]): Float32Array {
-  const out = new Float32Array(v.length)
-  let n = 0
+  // Scale by the largest magnitude first: squaring huge (or tiny) components would overflow (or underflow) and turn
+  // the vector into NaN/zero, and a NaN vector stored in the index would poison every ranking that touches it.
+  let max = 0
   for (let i = 0; i < v.length; i++) {
     const x = v[i]
     if (typeof x !== 'number' || !Number.isFinite(x)) throw new ProviderError('invalid_response', 'Provider returned a non-numeric vector')
-    out[i] = x
-    n += x * x
+    const a = Math.abs(x)
+    if (a > max) max = a
   }
+  if (max === 0) throw new ProviderError('invalid_response', 'Provider returned a zero vector')
+  let n = 0
+  for (let i = 0; i < v.length; i++) { const s = v[i] / max; n += s * s }
   n = Math.sqrt(n)
-  if (n === 0) throw new ProviderError('invalid_response', 'Provider returned a zero vector')
-  for (let i = 0; i < out.length; i++) out[i] /= n
+  const out = new Float32Array(v.length)
+  for (let i = 0; i < v.length; i++) {
+    out[i] = v[i] / max / n
+    if (!Number.isFinite(out[i])) throw new ProviderError('invalid_response', 'Provider returned an unusable vector')
+  }
   return out
 }
 
@@ -50,7 +57,13 @@ export function createHttpEmbeddingProvider(db: DrizzleDB, profile: ModelProfile
       const res = await postJson(guarded, '/v1/embeddings', body, { timeoutMs, maxResponseBytes: MAX_RESPONSE_BYTES, signal }) as { data?: Array<{ index?: number; embedding?: unknown }> }
       const data = res?.data
       if (!Array.isArray(data) || data.length !== prepared.length) throw new ProviderError('invalid_response', 'Provider returned the wrong number of vectors')
-      const ordered = [...data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      // Indexes decide which document each vector belongs to, so they must be exactly 0..n-1, each once (or all absent).
+      const indexes = data.map((d) => d?.index)
+      if (indexes.some((i) => i !== undefined)) {
+        const seen = new Set(indexes)
+        if (seen.size !== prepared.length || !indexes.every((i) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < prepared.length)) throw new ProviderError('invalid_response', 'Provider returned inconsistent vector indexes')
+      }
+      const ordered = indexes.every((i) => i === undefined) ? [...data] : [...data].sort((a, b) => (a.index as number) - (b.index as number))
       const vecs = ordered.map((d) => {
         if (!Array.isArray(d.embedding) || d.embedding.length !== profile.dims) throw new ProviderError('invalid_response', `Provider returned vectors of the wrong size (expected ${profile.dims})`)
         return normalise(d.embedding as number[])

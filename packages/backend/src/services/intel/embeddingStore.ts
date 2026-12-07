@@ -75,6 +75,7 @@ export async function scopedNearest(db: DrizzleDB, q: Float32Array, modelKey: st
       const v = fromBlob(r.vec, q.length)
       if (v.length === 0) continue
       const hit = { mediaItemId: r.id, score: dot(q, v) }
+      if (!Number.isFinite(hit.score)) continue // a corrupt or pre-sanitation vector must never enter a ranking
       if (opts.minScore !== undefined && hit.score < opts.minScore) continue
       if (top.length < opts.k) { top.push(hit); top.sort((a, b) => (worse(a, b) ? 1 : -1)) }
       else if (worse(top[top.length - 1], hit)) { top[top.length - 1] = hit; top.sort((a, b) => (worse(a, b) ? 1 : -1)) }
