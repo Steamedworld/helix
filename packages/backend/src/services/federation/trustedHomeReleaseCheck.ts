@@ -251,6 +251,17 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     vt('legacy_credential_retirement', 'tests/legacyRetirement.test.ts')
     vt('migration_upgrade_integrity', 'tests/migrationUpgrade.test.ts')
     vt('credential_scope_separation', 'tests/playbackAuthorizationScopes.test.ts')
+    // Wave VIII intelligence acceptance gates (added in Wave VIII-Q; the 35 earlier gates are unchanged).
+    // Permission isolation: delete-hidden oracles, candidate starvation and revocation for every intelligence surface.
+    vt('intel_permission_isolation', 'tests/intelligenceDiscovery.test.ts', 'tests/intelConstellations.test.ts', 'tests/intelCurator.test.ts', 'tests/intelAsk.test.ts')
+    // Engine: off by default, resource governor, resumable indexing, dual index and rollback, admin-only routes.
+    vt('intel_engine_governor', 'tests/intelEngine.test.ts')
+    // Adversarial: a disabled engine sends nothing, hostile providers and endpoints are refused, bounded planning cost.
+    vt('intel_security_adversarial', 'tests/intelSecurityAdversarial.test.ts')
+    // Benchmark framework integrity (frozen corpus, splits, oracle). Mock/hash embeddings here prove the harness only, never model quality.
+    vt('intel_benchmark_framework', 'tests/intelBenchmark.test.ts', 'tests/intelCuratorQuality.test.ts')
+    // Native phone/tablet intelligence: API client contract and the production adapter's mapping (no native ranking).
+    gates.push(runAndroidGate('native_intelligence_parity', repoRoot, ':core-data:test --tests app.helix.data.IntelligenceApiTest :cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixIntelligenceTest --tests app.helix.cinema.helix.ConstellationLayoutTest'))
     {
       const wp = join(repoRoot, 'clients/android/gradle/wrapper/gradle-wrapper.properties')
       const vm = join(repoRoot, 'clients/android/gradle/verification-metadata.xml')
@@ -265,7 +276,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
