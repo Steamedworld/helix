@@ -30,6 +30,18 @@ describe('resource governor (pure)', () => {
     expect(decide(DEFAULT_GOVERNOR, sig({ load1: 1.9 })).allowed).toBe(true)
     expect(decide({ ...DEFAULT_GOVERNOR, pauseWhenBusy: false }, sig({ activeConversions: 3, load1: 20 })).allowed).toBe(true)
   })
+  it('holds for low memory under EVERY policy: inside the window, and with pauseWhenBusy off (VIII-R)', () => {
+    const low = HARDWARE_PROFILES.low.minAvailMemMb
+    expect(decide(DEFAULT_GOVERNOR, sig({ availMemMb: low - 1 }))).toMatchObject({ allowed: false, reason: 'memory' })
+    expect(decide(DEFAULT_GOVERNOR, sig({ availMemMb: low })).allowed).toBe(true)
+    expect(decide(DEFAULT_GOVERNOR, sig()).allowed).toBe(true) // unknown memory does not hold
+    const night = { startMin: 0, endMin: 1439, utcOffsetMin: 0 }
+    expect(decide({ ...DEFAULT_GOVERNOR, indexingWindow: night }, sig({ availMemMb: 10 }))).toMatchObject({ allowed: false, reason: 'memory' })
+    expect(decide({ ...DEFAULT_GOVERNOR, pauseWhenBusy: false }, sig({ availMemMb: 10 }))).toMatchObject({ allowed: false, reason: 'memory' })
+    // playback outranks memory in the report, and the window never overrides the load ceiling
+    expect(decide(DEFAULT_GOVERNOR, sig({ availMemMb: 10, activeConversions: 1 })).reason).toBe('playback')
+    expect(decide({ ...DEFAULT_GOVERNOR, indexingWindow: night }, sig({ load1: 9 }))).toMatchObject({ allowed: false, reason: 'load' })
+  })
   it('honours an indexing window, including one that wraps midnight and a timezone offset', () => {
     const night = { startMin: 22 * 60, endMin: 6 * 60, utcOffsetMin: -300 } // 22:00-06:00 New York
     expect(inWindow(night, new Date('2026-12-07T04:00:00Z'))).toBe(true) // 23:00 local
@@ -71,6 +83,33 @@ describe('engine runtime', () => {
     await rt.tick()
     expect(covered('m-play')).toBe(N)
     expect(rt.status().indexing.held).toBe('ok')
+  })
+
+  it('a hold that arrives MID-BATCH lets that one batch finish (no active cancellation) and starts no further batch (VIII-R)', async () => {
+    const rt = getIntelRuntime(db)
+    const base = createTestHashProvider(64, 'm-mid')
+    let calls = 0, release!: () => void, started!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const inFlight = new Promise<void>((r) => { started = r })
+    rt.setProviderForTests({ ...base, embedDocuments: async (t, s) => { calls++; started(); await gate; return base.embedDocuments(t, s) } })
+    rt.stop(); rt.pauseMs = 0
+    let busy = 0
+    rt.setSignalsForTests(() => sig({ activeConversions: busy }))
+    const tick = rt.tick()
+    await inFlight
+    busy = 1                       // playback begins while the batch is running
+    const t0 = Date.now()
+    release()                      // the provider finishes its batch
+    await tick
+    expect(calls).toBe(1)          // exactly one batch ran; the hold was seen before the next one
+    expect(covered('m-mid')).toBe(HARDWARE_PROFILES.low.batch)   // the in-flight batch was kept, not cancelled
+    expect(rt.status().indexing.held).toBe('playback')
+    expect(Date.now() - t0).toBeLessThan(2000)
+    busy = 0
+    rt.setProviderForTests(createTestHashProvider(64, 'm-mid'))  // later runs resume where it stopped
+    rt.pauseMs = 0
+    await rt.tick()
+    expect(covered('m-mid')).toBe(N)
   })
 
   it('outside the indexing window nothing is embedded; inside it everything resumes where it stopped', async () => {

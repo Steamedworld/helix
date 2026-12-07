@@ -28,7 +28,7 @@ export interface IntelStatus {
   provider: null | { profile: string; modelKey: string; dims: number; locality: string }
   breaker: { open: boolean; failures: number; retryInMs: number }
   coverage: { items: number; docs: number; embedded: number; stale: number; byCompleteness: Record<string, number> }
-  indexing: { running: boolean; pausedForPlayback: boolean; held: 'ok' | 'playback' | 'load' | 'outside_window'; dirty: number; lastError: string | null; lastRunAt: string | null }
+  indexing: { running: boolean; pausedForPlayback: boolean; held: 'ok' | 'playback' | 'memory' | 'load' | 'outside_window'; dirty: number; lastError: string | null; lastRunAt: string | null }
   load: { query: { active: number; queued: number } }
   governor: { profile: string; indexingWindow: boolean; decision: Decision['reason'] }
   candidate: null | { profile: string; modelKey: string; dims: number; embedded: number; total: number; ready: boolean }

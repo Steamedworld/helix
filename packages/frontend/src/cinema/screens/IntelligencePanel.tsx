@@ -5,7 +5,7 @@ import {
   reviewThemeDecision, rollbackModel, testProvider, type HardwareProfile, type Held, type IntelSettings, type IntelStatus, type ReviewRow,
 } from '../../api/intelligenceAdmin'
 
-const HELD: Record<Held, string> = { ok: 'Indexing may run', playback: 'Paused: someone is playing or converting', load: 'Paused: this machine is busy', outside_window: 'Waiting for the indexing window' }
+const HELD: Record<Held, string> = { ok: 'Indexing may run', playback: 'Paused: someone is playing or converting', memory: 'Paused: this machine is low on memory', load: 'Paused: this machine is busy', outside_window: 'Waiting for the indexing window' }
 const h2 = { font: '300 28px var(--font)', letterSpacing: '-.03em', margin: '0 0 16px' } as const
 const lab = { fontSize: 10, margin: '24px 0 8px' } as const
 const pct = (a: number, b: number) => (b === 0 ? '—' : `${Math.round((a / b) * 100)}%`)
