@@ -19,9 +19,11 @@ if [ "${1:-}" = "--verify" ]; then
   ARCH="$2"; [ "${3:-}" = "--identity" ] || die "--verify needs --identity FILE"; ID="$4"
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
   age -d -i "$ID" "$ARCH" | unzst | tar -x -C "$T"            # authenticated encryption: a modified archive fails here
-  S=$(echo "$T"/*/); (cd "$S" && sha256sum -c MANIFEST.sha256 --quiet) && echo "manifest: all files match"
-  git clone -q "$S/helix-full.bundle" "$T/restore" && git -C "$T/restore" cat-file -e "$ADMITTED^{commit}" && echo "bundle: $ADMITTED restorable"
-  git -C "$T/restore" merge-base --is-ancestor "$ADMITTED" "$(cat "$S/CANDIDATE_REVISION")" && echo "ancestry: admitted revision is an ancestor of the candidate"
+  S=$(echo "$T"/*/); (cd "$S" && sha256sum -c MANIFEST.sha256 --quiet) || die "manifest check FAILED"; echo "manifest: all files match"
+  git clone -q "$S/helix-full.bundle" "$T/restore" || die "bundle does not restore"
+  git -C "$T/restore" fsck --connectivity-only >/dev/null 2>&1 || die "restored repository is incomplete"
+  git -C "$T/restore" cat-file -e "$ADMITTED^{commit}" || die "admitted revision missing after restore"; echo "bundle: $ADMITTED restorable, history complete"
+  git -C "$T/restore" merge-base --is-ancestor "$ADMITTED" "$(cat "$S/CANDIDATE_REVISION")" || die "ancestry check failed"; echo "ancestry: admitted revision is an ancestor of the candidate"
   echo "VERIFIED"; exit 0
 fi
 
@@ -36,11 +38,14 @@ git cat-file -e "$ADMITTED^{commit}" || die "admitted revision $ADMITTED is not 
 git merge-base --is-ancestor "$ADMITTED" "$REV" || die "candidate does not descend from the admitted revision"
 NAME="helix-wave-viii-r-$R8"; STAGE="$OUT/stage/$NAME"; rm -rf "$STAGE"; mkdir -p "$STAGE"/{evidence,apk,docs}
 
-# 1. standalone full recovery bundle (every branch and the two preserved milestones) and its verification
+# 1. standalone full recovery bundle (complete history: integration branches, master, the candidate and the two preserved milestones) and its verification
 git update-ref refs/preserve/wave-viii-admitted "$ADMITTED"
 git update-ref refs/preserve/wave-vii "$(git rev-parse "$WAVE_VII^{commit}" 2>/dev/null || echo "$ADMITTED")"
 git update-ref refs/preserve/candidate "$REV"
-git bundle create "$STAGE/helix-full.bundle" --all >/dev/null 2>&1
+[ "$(git rev-parse --is-shallow-repository)" = "false" ] || die "this clone is shallow; run: git fetch --unshallow"
+REFS=(HEAD refs/preserve/wave-viii-admitted refs/preserve/wave-vii refs/preserve/candidate)
+for r in refs/remotes/origin/integration/helix-intelligence refs/remotes/origin/integration/helix-cinema-os refs/remotes/origin/master refs/heads/master; do git show-ref --verify -q "$r" && REFS+=("$r"); done
+git bundle create "$STAGE/helix-full.bundle" "${REFS[@]}" >/dev/null 2>&1
 git bundle verify "$STAGE/helix-full.bundle" >/dev/null 2>&1 || die "bundle does not verify"
 echo "$REV" > "$STAGE/CANDIDATE_REVISION"
 
