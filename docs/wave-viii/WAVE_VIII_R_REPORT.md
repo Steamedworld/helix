@@ -4,7 +4,7 @@
 
 Workstation figures, the fresh evaluation and the evidence hashes are in `WAVE_VIII_R_WORKSTATION_RESULTS.md`.
 
-Nothing was merged to master, deployed, or pushed to `integration/helix-intelligence`. All work is on the working branch `claude/project-thread-mnput4`, which descends from the admitted revision. No Wave IX work, no real-library evaluation, no extra model, no default semantic enablement, no soak start.
+Nothing was merged to master or deployed. **Correction:** an earlier version of this report said nothing had been pushed to `integration/helix-intelligence`. That was true when written; afterwards, under the standing non-force fast-forward authorization, the documentation head `c2531dac` (which contains source revision `d8e0b41c`) was pushed there and the remote revision verified. The work was done on `claude/project-thread-mnput4`, which descends from the admitted revision. No Wave IX work, no real-library evaluation, no extra model, no default semantic enablement, no soak start.
 
 ## Final source revision and qualification
 | Item | Result |

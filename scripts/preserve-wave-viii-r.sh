@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wave VIII-R preservation: builds the recovery package for an admitted revision and encrypts it with age.
+# Wave VIII-R preservation (extra milestones: --ref name=rev, e.g. --ref wave-viii-final-source=d8e0b41c): builds the recovery package for an admitted revision and encrypts it with age.
 #
 #   bash scripts/preserve-wave-viii-r.sh --out DIR --recipients FILE [--evidence-dir DIR ...] [--apk FILE ...]
 #   bash scripts/preserve-wave-viii-r.sh --verify ARCHIVE --identity FILE      (decrypt, check manifest, restore from the bundle)
@@ -27,8 +27,8 @@ if [ "${1:-}" = "--verify" ]; then
   echo "VERIFIED"; exit 0
 fi
 
-OUT=""; REC=""; EVID=(); APKS=()
-while [ $# -gt 0 ]; do case "$1" in --out) OUT="$2"; shift 2;; --recipients) REC="$2"; shift 2;; --evidence-dir) EVID+=("$2"); shift 2;; --apk) APKS+=("$2"); shift 2;; *) die "unknown option $1";; esac; done
+OUT=""; REC=""; EVID=(); APKS=(); XREFS=()
+while [ $# -gt 0 ]; do case "$1" in --out) OUT="$2"; shift 2;; --recipients) REC="$2"; shift 2;; --evidence-dir) EVID+=("$2"); shift 2;; --apk) APKS+=("$2"); shift 2;; --ref) XREFS+=("$2"); shift 2;; *) die "unknown option $1";; esac; done
 [ -n "$OUT" ] && [ -f "$REC" ] || die "need --out DIR and --recipients FILE"
 grep -q '^age1' "$REC" || die "recipients file has no age1... public recipient"
 grep -qi 'AGE-SECRET-KEY' "$REC" && die "that file contains a PRIVATE key; give only public recipients"
@@ -42,8 +42,9 @@ NAME="helix-wave-viii-r-$R8"; STAGE="$OUT/stage/$NAME"; rm -rf "$STAGE"; mkdir -
 git update-ref refs/preserve/wave-viii-admitted "$ADMITTED"
 git update-ref refs/preserve/wave-vii "$(git rev-parse "$WAVE_VII^{commit}" 2>/dev/null || echo "$ADMITTED")"
 git update-ref refs/preserve/candidate "$REV"
+for x in "${XREFS[@]:-}"; do [ -n "$x" ] || continue; n=${x%%=*}; v=${x#*=}; git cat-file -e "$v^{commit}" || die "--ref $x: no such commit"; git update-ref "refs/preserve/$n" "$v"; done
 [ "$(git rev-parse --is-shallow-repository)" = "false" ] || die "this clone is shallow; run: git fetch --unshallow"
-REFS=(HEAD refs/preserve/wave-viii-admitted refs/preserve/wave-vii refs/preserve/candidate)
+REFS=(HEAD $(git for-each-ref --format="%(refname)" refs/preserve/))
 for r in refs/remotes/origin/integration/helix-intelligence refs/remotes/origin/integration/helix-cinema-os refs/remotes/origin/master refs/heads/master; do git show-ref --verify -q "$r" && REFS+=("$r"); done
 git bundle create "$STAGE/helix-full.bundle" "${REFS[@]}" >/dev/null 2>&1
 git bundle verify "$STAGE/helix-full.bundle" >/dev/null 2>&1 || die "bundle does not verify"
