@@ -1,0 +1,37 @@
+{
+  "note": "Excerpt of the workstation's evaluation.json (everything except perQuery). The full 41854-byte file stays on the workstation at data/wave-viii-final/final-e5-eval/evaluation.json; its SHA-256 is below. perQuery aggregates are in docs/wave-viii/WAVE_VIII_FINAL_REPORT.md.",
+  "fullFileSha256": "b631ff8633e1a5d5ad1b616cfc0444527851e9029fd9d655842835ae1fe8c473",
+  "fullFileBytes": 41854,
+  "generatedAt": "2026-12-08T04:32:25.077Z",
+  "dryRun": false,
+  "gitRevision": "2e5f8650aba2f70cec51e5264aedca630d735042",
+  "freeze": {"verified": true, "version": "final-v1", "items": 80, "hiddenItems": 8, "sparseItems": 10, "queries": 80,
+    "itemsSha256": "8cd660ffa7a23a48034744f15a50fc5d48c23f70fb2d5f08fec59ef189936e0d",
+    "queriesSha256": "8f3c8c6cc1b873df16b1d136814b487d6341f9db53d06d6e5c5f851bca22b199",
+    "judgmentsSha256": "6fdc4cb1127c9e658747d1f0e2be33e5a1f6eeed984155489e583932aedea9c9"},
+  "rule": {"absoluteMinOverB1": 0.1, "incrementalMinOverP": 0.03, "incrementalMinOverH": 0.03, "knownItemMaxRegression": 0.02, "bootstrapIters": 10000, "bootstrapSeed": 20261207, "k": 10},
+  "model": {"profile": "multilingual-e5-small", "precision": "fp32", "endpoint": "loopback"},
+  "controlEmbedder": "testHash-384",
+  "table": {
+    "B1": {"discovery": 0.15851233497498202, "knownItem": 1, "paraphrase": 0.26135182426848647, "multilingual": 0.03562589250198605, "relationship": 0, "exclusion": 0.05643375114000759, "sparse": 0.5644754678724236, "ambiguous": 0.18055254403511056},
+    "P": {"discovery": 0.19050425291640158, "knownItem": 1, "paraphrase": 0.25819053695425587, "multilingual": 0.09959046271296805, "relationship": 0.3044126913846481, "exclusion": 0.09470017189232881, "sparse": 0.2718216255952429, "ambiguous": 0.18055254403511056},
+    "H": {"discovery": 0.24128461662113598, "knownItem": 0.9692441461309548, "paraphrase": 0.27607682892018365, "multilingual": 0.18918179464932308, "relationship": 0.04966525087106691, "exclusion": 0.19081995642654684, "sparse": 0.6229947835623123, "ambiguous": 0.24479027620599955},
+    "E": {"discovery": 0.3651446679068049, "knownItem": 1, "paraphrase": 0.40921124784752044, "multilingual": 0.3328249465975489, "relationship": 0.03989339431236534, "exclusion": 0.3032224305460525, "sparse": 0.7747853857295762, "ambiguous": 0.47091859281114806},
+    "D": {"discovery": 0.33965891150185973, "knownItem": 1, "paraphrase": 0.4113669846543173, "multilingual": 0.3165499907907533, "relationship": 0.04896086466932467, "exclusion": 0.2836587694025919, "sparse": 0.6269765845238192, "ambiguous": 0.41463820504117876}
+  },
+  "checks": {
+    "absoluteOverB1": {"diff": 0.20663233293182304, "ci95": [0.13868487545732652, 0.2734647353051614], "pass": true},
+    "incrementalOverP": {"diff": 0.17464041499040342, "ci95": [0.10083685504934845, 0.24468526193195872], "pass": true},
+    "incrementalOverH": {"diff": 0.12386005128566903, "ci95": [0.07877327440096973, 0.17177674218740172], "pass": true},
+    "knownItem": {"deltaVsB1": 0, "pass": true},
+    "exclusions": {"E": {"recognizedViolations": 0, "statedGenreViolationsTop10": 6, "unrecognizedStatedExclusions": 2}, "P": {"recognizedViolations": 0, "statedGenreViolationsTop10": 0, "unrecognizedStatedExclusions": 2}, "pass": false},
+    "permission": {"leaks": {"B1": 0, "P": 0, "H": 0, "E": 0, "D": 0}, "oracleDiffs": [], "pass": true},
+    "noUnsupportedClaims": {"factProblems": {}, "badChips": [], "pass": true},
+    "semanticActuallyUsed": {"degradedQueries": [], "pass": true}
+  },
+  "verdict": "NOT_ADMITTED",
+  "notes": ["Eligibility is retrieval quality only. The fp32 memory budget remains unsatisfied; semantic retrieval is not enabled by this result.", "79 of 80 E responses reported providers."],
+  "latencyMs": {"B1": {"p50": 5.09, "p95": 23.2}, "P": {"p50": 11.77, "p95": 55.66}, "H": {"p50": 15.18, "p95": 43.02}, "E": {"p50": 39.38, "p95": 124.18}, "D": {"p50": 23.32, "p95": 75.55}},
+  "workstationRun": {"exit": 0, "wallSeconds": 45.46, "served": 209, "timeouts": 0, "dropped": 0, "crashes": 0, "modelRssReadyMiB": 815, "modelRssPeakSampledMiB": 869.0, "straceNonLoopbackConnects": 0,
+    "logSha256": {"evaluate.console.log": "2a2565e29312f4c6314978766e2bd0b66a9259878fb746e916db0e60559fe783", "run.log": "b70337390e15e6c64e84fcf87568e2a696dcd51721211d6e4e22209ed58c6b9d", "server.strace": "f144dd437d3adfeeae0dd81a17064d2c693d8757286e32110145881ad8805cd7", "status.samples": "dc55e9449279e41e7d3f75341aef87e20ddbe605b98f66a9c9cfa392c1fd7750"}}
+}
