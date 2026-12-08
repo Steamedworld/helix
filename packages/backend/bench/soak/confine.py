@@ -172,6 +172,8 @@ def main():
             low_since = None
         if reason: kill_group()
     code = proc.wait()
+    if use_sd and reason is None and code in (-9, 137):  # the kernel enforced MemoryMax before the watchdog saw it
+        reason = "killed by SIGKILL inside the memory-limited scope (kernel MemoryMax presumed)"
     _kill_group(pgid)  # anything the command left behind in OUR group (orphans keep ports and memory); never anything outside it
     print(json.dumps({"confine": "end", "exit": code, "stoppedBecause": reason, "peakRssMb": peak_rss // 1048576, "seconds": round(time.monotonic() - t0, 1)}), flush=True)
     return 97 if reason and reason not in ("max-seconds",) else (code if code >= 0 else 128 - code)

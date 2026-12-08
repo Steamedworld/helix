@@ -122,3 +122,12 @@ E is **RETRIEVAL_QUALITY_ELIGIBLE** only if every check below passes. Otherwise 
 
 - **Nothing changed after it:** no threshold, parameter, query form, document form, fusion setting or code that affects ranking was changed. The only edits after the dry run are this document and evidence files.
 - **What this means for interpretation:** B1, P and H are now known on this set before E is run. The incremental rule over H exists for exactly this reason: E must beat a control whose score is already public.
+
+## Disclosure: aborted first attempt and harness fix (2026-12-08)
+
+- **What happened:** the first workstation attempt (2026-12-07 18:34Z, revision d23f4477) exited after 24 s with "Provider answered 400". It wrote no `evaluation.json` and printed no metric. The output directory is empty.
+- **Cause:** the D diagnostic embedded all 72 visible documents in one request. The embedding server refuses more than 32 inputs per request. The runtime indexer batches, so the E index itself had built.
+- **Fix:** `evaluate.ts` now embeds the D documents in batches of 16. Nothing else in the evaluator changed: no threshold, rule constant, query form, document form or fusion setting. The frozen set is untouched.
+- **Check of the fix:** two further `--dry-run` executions (hash embedder, no real model). Their output is identical to `evidence/final-e5/dry-run-plumbing.json` apart from timings.
+- **Owner decision:** the owner chose "Fix batching, then run once" on 2026-12-08 00:33Z. The abort does not count as the run; exactly one completed run is allowed.
+- **Evidence of the abort (workstation, SHA-256):** evaluate.console.log 6201fef385d1204221e8704c24d51322b15a237ef58db21e2869c790ce8e94bc; run.log 5d8f7be828b806973ec3eddc2f28018d31efca7b8de47ea79d1916eb4ac5c29b; server.strace f6767272815ecbbfec3678f21fac8daf1ef6034ac74cd7e6440518a1edd768a6.

@@ -151,7 +151,12 @@ async function main() {
 
   // D (diagnostic): direct cosine ranking of the same Helix documents, no Helix retrieval code
   const docs = loadDocs(envE.db, FINAL_ITEMS.filter((i) => !i.hidden).map((i) => i.id))
-  const dDocs = (await eProvider.embedDocuments(docs.map((d) => d.text))).map((v: ArrayLike<number>) => unit(Float32Array.from(v)))
+  // Batched: the embedding server refuses more than 32 inputs per request (the runtime indexer batches too).
+  const dDocs: Float32Array[] = []
+  for (let i = 0; i < docs.length; i += 16) {
+    const part = await eProvider.embedDocuments(docs.slice(i, i + 16).map((d) => d.text))
+    for (const v of part as ArrayLike<number>[]) dDocs.push(unit(Float32Array.from(v)))
+  }
 
   const res: Record<Sys, Map<string, Resp>> = { B1: new Map(), P: new Map(), H: new Map(), E: new Map(), D: new Map() }
   for (const q of FINAL_QUERIES) {
