@@ -82,7 +82,7 @@ nDCG@10 (discovery categories / known items):
 ## 5. Operations
 
 - Soak: HOLD, never launched. Preflight ready (12 GB available, 149 GB disk, ports free, kernel memory limit probe verified). Self-test 7/7 at 82ccefbe after the exit-code fix (the first run failed one check because a kernel memory kill returned 137 instead of 97; fixed in `confine.py`).
-- FFmpeg contention: NOT_RUN. The 1-minute load never fell below 1.0 in 12 checks across two windows (3.6 to 24.4). The condition was not relaxed.
+- FFmpeg contention: NOT_RUN. The 1-minute load never fell below 1.0 in 13 checks across two windows (lowest 1.52 at 04:47Z, highest 24.43). Load-check log SHA-256: 6a8283a5…50a0 (second window). The condition was not relaxed.
 - Real-library evaluation: NOT_RUN. No real Home database, Phoenix or Z8 was accessed. No new system dependencies. No reboot or configuration change.
 
 ## 6. Blockers and owner decisions
