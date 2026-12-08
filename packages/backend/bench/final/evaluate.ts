@@ -146,7 +146,7 @@ async function main() {
 
   const envP = await buildEnv('P', null)
   const envH = await buildEnv('H', () => createTestHashProvider(384, 'final-hash-control'))
-  const envE = await buildEnv('E', (db) => DRY ? createTestHashProvider(384, 'final-dry-run-not-e5') : createHttpEmbeddingProvider(db, profile, { endpoint: endpoint!, model, lanApproval: null }))
+  const envE = await buildEnv('E', (db) => DRY ? createTestHashProvider(384, 'final-dry-run-not-e5') : createHttpEmbeddingProvider(db, profile, { endpoint: endpoint!, model, lanApproval: null, queryTimeoutMs: 120_000, batchTimeoutMs: 120_000 }))
   const eProvider = envE.provider!
 
   // D (diagnostic): direct cosine ranking of the same Helix documents, no Helix retrieval code

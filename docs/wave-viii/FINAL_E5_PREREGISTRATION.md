@@ -131,3 +131,10 @@ E is **RETRIEVAL_QUALITY_ELIGIBLE** only if every check below passes. Otherwise 
 - **Check of the fix:** two further `--dry-run` executions (hash embedder, no real model). Their output is identical to `evidence/final-e5/dry-run-plumbing.json` apart from timings.
 - **Owner decision:** the owner chose "Fix batching, then run once" on 2026-12-08 00:33Z. The abort does not count as the run; exactly one completed run is allowed.
 - **Evidence of the abort (workstation, SHA-256):** evaluate.console.log 6201fef385d1204221e8704c24d51322b15a237ef58db21e2869c790ce8e94bc; run.log 5d8f7be828b806973ec3eddc2f28018d31efca7b8de47ea79d1916eb4ac5c29b; server.strace f6767272815ecbbfec3678f21fac8daf1ef6034ac74cd7e6440518a1edd768a6.
+
+## Disclosure: second aborted attempt and timeout change (2026-12-08)
+
+- **What happened:** the second workstation attempt (2026-12-08 01:02Z, revision 82ccefbe) exited after 105.6 s with "Provider timed out". It wrote no `evaluation.json`. The host was loaded (CPU pressure some about 54 to 59, swap full) and the model took 39.6 s to load. The server logged 16 requests served, 0 timeouts, 0 crashes and 1 dropped by a client that gave up, which fits a client-side timeout. Which call timed out is not confirmed.
+- **Change:** `evaluate.ts` now sets the E provider's query and batch timeouts to 120 s (defaults were 3 s and 30 s). Nothing else changed: no threshold, rule constant, query form, document form, fusion setting or set content.
+- **Owner decision:** the owner chose "Raise timeouts, run once more" on 2026-12-08 04:10Z. Neither abort counts as the run; exactly one completed run is allowed. If this attempt also aborts without a result, the E5 evaluation is recorded NOT_RUN and NOT_ADMITTED stands.
+- **Evidence of the second abort (workstation, SHA-256):** evaluate.console.log d8d6b920c38f9e9ce95c0c6e4abf8fac331b43d5c0aae257853d2bf6d72f5358; run.log 7aa4854c70f501ae7e9952b323c94be23528821f11737e3756290d1f897cfaa1; server.strace 38394c28f9c4fcb09ea7e630588730cc78b127edba9355896923ce908dae8cc5; status.samples 8fe762b380808b33a15812f88835752d6755457d8eaa3d72e9d99d7389c0d219.
