@@ -223,6 +223,9 @@ const inflight = new Map<string, { done: Promise<void>; abort: AbortController }
 /** Resolves when no maintenance action is running (tests and orderly shutdown). */
 export async function actionsIdle(): Promise<void> { while (inflight.size) await Promise.allSettled([...inflight.values()].map((v) => v.done)) }
 export function abortAllActions(): void { for (const v of inflight.values()) v.abort.abort() }
+/** Asks one running action to stop at its next safe point (a run budget, or the owner disabling its schedule). */
+export function abortActionRun(rowId: string): boolean { const v = inflight.get(rowId); if (!v) return false; v.abort.abort(); return true }
+export const actionIsRunning = (rowId: string): boolean => inflight.has(rowId)
 
 const safeEq = (a: string, b: string): boolean => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y) }
 
@@ -339,7 +342,7 @@ export async function recoverInterrupted(ctx: AdminContext): Promise<{ recovered
 
 // ---- read-only actions: no approval, but still previewed, bounded and ledgered ------------------------------------
 
-export async function runReadOnly(ctx: AdminContext, actor: { userId: string } | null, actionId: string, rawTarget: unknown, origin: 'manual' | 'schedule' = 'manual'): Promise<{ ok: true; row: ActionRow } | { ok: false; code: string; message: string }> {
+export async function runReadOnly(ctx: AdminContext, actor: { userId: string } | null, actionId: string, rawTarget: unknown, origin: 'manual' | 'schedule' = 'manual', scheduleId: string | null = null): Promise<{ ok: true; row: ActionRow } | { ok: false; code: string; message: string }> {
   const def = getAction(actionId)
   if (!def) return { ok: false, code: 'unknown_action', message: 'There is no such action' }
   if (def.class !== 'read_only') return { ok: false, code: 'needs_approval', message: 'This action needs a preview and an approval' }
@@ -351,8 +354,8 @@ export async function runReadOnly(ctx: AdminContext, actor: { userId: string } |
   const p = await def.preview(ctx, t.target)
   if ('refuse' in p) return { ok: false, code: 'refused', message: p.refuse.message }
   const id = randomUUID(), at = ctx.now().toISOString()
-  ctx.db.run(sql`INSERT INTO admin_actions (id, action_id, class, status, origin, actor_user_id, target_id, target_json, target_fingerprint, preview_json, preview_hash, preview_expires_at, intent_at, started_at, created_at)
-    VALUES (${id}, ${def.id}, 'read_only', 'executing', ${origin}, ${actor?.userId ?? null}, ${t.targetId}, ${boundJson(t.target, 4000)}, ${p.fingerprint}, ${boundJson(p, 16_000)}, ${previewHashOf(def, t.targetId, t.target, p)}, ${at}, ${at}, ${at}, ${at})`)
+  ctx.db.run(sql`INSERT INTO admin_actions (id, action_id, class, status, origin, actor_user_id, schedule_id, target_id, target_json, target_fingerprint, preview_json, preview_hash, preview_expires_at, intent_at, started_at, created_at)
+    VALUES (${id}, ${def.id}, 'read_only', 'executing', ${origin}, ${actor?.userId ?? null}, ${scheduleId}, ${t.targetId}, ${boundJson(t.target, 4000)}, ${p.fingerprint}, ${boundJson(p, 16_000)}, ${previewHashOf(def, t.targetId, t.target, p)}, ${at}, ${at}, ${at}, ${at})`)
   locks.add(lock)
   const abort = new AbortController()
   const done = finish(ctx, def, id, t.target, { signal: abort.signal, approved: p, actorUserId: actor?.userId ?? null, actionRowId: id }).catch(() => undefined).finally(() => { locks.delete(lock); inflight.delete(id) })

@@ -44,3 +44,17 @@ Backups use the existing preview → approve → execute routes. New action type
 ## IX-E: Trusted Home and playback diagnostics (no new routes)
 
 Findings appear under the `homes.*` rules (`peer_unreachable`, `peer_credentials`, `sync_failing`, `sync_stale`, `progress_backlog`, `revocation_undelivered`, `grants_changed`, `tombstone_reconciliation`, `clock_inconsistent`) and the `playback.*` rules (`peer_issue`, `session_errors`, `conversion_limit`, `files_unchecked`, `conversion_expected`, `session_replay`). They are derived only from records Helix already keeps; each finding states what the record says and what it cannot say (`uncertainty`). No finding carries a credential, token or peer address, and none proposes an automatic change. The health summary gains no new fields.
+
+## IX-F: maintenance automation and the weekly digest (web console only; native apps do not call these)
+
+Schedules do not exist until an administrator creates one. Creating, changing or removing a schedule uses the ordinary preview, approve and execute routes with the action type `schedule.configure`, so the administrator approves the exact action, target, interval, maintenance window and resource budget. Only actions registered as schedulable can be scheduled; no destructive action ever is. Disabling a schedule needs no approval and also asks a running scheduled action to stop.
+
+* `GET /api/v1/admin/schedules` the configured schedules with state, next runs, last verified outcome in plain words, and the limits.
+* `GET /api/v1/admin/schedules/:id` one schedule with its last five runs.
+* `POST /api/v1/admin/schedules/:id/disable` switch a schedule off at once (safe cancellation).
+* `GET /api/v1/admin/digests` the in-product weekly digests and how many are unread.
+* `GET /api/v1/admin/digests/:id` one digest, compiled by fixed code from Helix's own records.
+* `POST /api/v1/admin/digests/:id/read` mark a digest read.
+* `GET /api/v1/admin/governor` the optional pressure guard: whether it is on, whether it is holding background work, the last readings, and each decision with a plain reason. The guard is off by default and is switched on with the existing `PUT /api/v1/admin/health/settings` (`governorVeto.enabled`). It can only delay background work; it never starts work and never overrides playback, conversion, memory, window or load protections.
+
+New health rules: `maintenance.schedule_suspended`, `maintenance.schedule_overdue`.

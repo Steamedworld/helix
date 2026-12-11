@@ -25,7 +25,7 @@ export const DEFAULT_GOVERNOR: GovernorSettings = { profile: 'low', indexingWind
 
 /** `availMemMb` is memory the machine could give a new process without swapping (Linux MemAvailable); undefined = unknown (not held). */
 export interface Signals { now: Date; load1: number; cores: number; activeConversions: number; availMemMb?: number }
-export type Reason = 'ok' | 'playback' | 'memory' | 'load' | 'outside_window'
+export type Reason = 'ok' | 'playback' | 'memory' | 'load' | 'outside_window' | 'pressure'
 export interface Decision { allowed: boolean; reason: Reason; batch: number; pauseMs: number; retryInMs: number }
 
 function availMemMb(): number | undefined {

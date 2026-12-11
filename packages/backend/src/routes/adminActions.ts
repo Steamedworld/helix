@@ -6,6 +6,7 @@ import { ok, err } from '../lib/response'
 import { makeContext } from '../services/admin/context'
 import { approvePreview, cancelAction, createPreview, executeApproved, getActionRow, listActionRows, listActions, runReadOnly } from '../services/admin/actions'
 import '../services/admin/registry'
+import { adminAutomationRoutes } from './adminAutomation'
 
 /**
  * Maintenance authorization API. Preview, approve and execute are three separate administrator calls; the server
@@ -16,6 +17,7 @@ export async function adminActionRoutes(app: FastifyInstance, opts: { db: Drizzl
   // Probe, rule and action registration closes here, after every feature module has registered. An inconsistent registry stops start-up.
   sealAdministration()
   const { db } = opts
+  await app.register(adminAutomationRoutes, { db, localNodeId: opts.localNodeId, dataDir: opts.dataDir })
   const requireAdmin = makeRequireAdmin(db)
   const ctx = () => makeContext(db, opts.dataDir, opts.localNodeId)
   const who = (req: FastifyRequest) => ({ userId: req.user!.id, contextRef: req.deviceSessionId ?? req.sessionId ?? 'none' })

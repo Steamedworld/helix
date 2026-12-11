@@ -10,6 +10,7 @@ export type JobClassId =
   | 'maintenance.database' | 'maintenance.cache' | 'maintenance.audit'
   | 'library.scan' | 'enrichment.retry' | 'search.index' | 'intelligence.index'
   | 'backup.destination' | 'backup.create' | 'backup.verify' | 'restore.rehearsal'
+  | 'admin.config' | 'admin.digest'
 
 export interface JobClass {
   id: JobClassId
@@ -36,6 +37,8 @@ export const JOB_CLASSES: readonly JobClass[] = [
   // The one class the existing governor already governs. Its baseline policy is unchanged.
   { id: 'intelligence.index', title: 'Intelligence indexing', yieldsToPlayback: true, vetoable: true, concurrency: 1, maxRuntimeSec: 3600 },
   { id: 'backup.destination', title: 'Backup destination check or registration', yieldsToPlayback: false, vetoable: false, concurrency: 1, maxRuntimeSec: 60 },
+  { id: 'admin.config', title: 'Administration settings change', yieldsToPlayback: false, vetoable: false, concurrency: 1, maxRuntimeSec: 30 },
+  { id: 'admin.digest', title: 'Weekly digest and retention housekeeping', yieldsToPlayback: true, vetoable: true, concurrency: 1, maxRuntimeSec: 120 },
   { id: 'backup.create', title: 'Backup creation', yieldsToPlayback: true, vetoable: true, concurrency: 1, maxRuntimeSec: 7200 },
   { id: 'backup.verify', title: 'Backup verification', yieldsToPlayback: true, vetoable: true, concurrency: 1, maxRuntimeSec: 3600 },
   { id: 'restore.rehearsal', title: 'Isolated restore rehearsal', yieldsToPlayback: true, vetoable: true, concurrency: 1, maxRuntimeSec: 7200 },

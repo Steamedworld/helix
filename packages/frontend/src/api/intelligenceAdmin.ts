@@ -1,6 +1,6 @@
 import { apiFetch } from './client'
 
-export type Held = 'ok' | 'playback' | 'memory' | 'load' | 'outside_window'
+export type Held = 'ok' | 'playback' | 'memory' | 'load' | 'outside_window' | 'pressure'
 export interface IntelStatus {
   enabled: boolean; configured: boolean; configError: string | null
   provider: null | { profile: string; modelKey: string; dims: number; locality: string }

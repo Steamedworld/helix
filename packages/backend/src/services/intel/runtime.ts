@@ -11,6 +11,7 @@ import { getProfile } from './providers/modelProfiles'
 import { ProviderError, type EmbeddingProvider } from './providers/types'
 import { readSettings, writeSettings, type IntelSettings } from './settings'
 import { decide, liveSignals, type Decision, type Signals } from './governor'
+import { applyGovernorVeto } from './governorVeto'
 
 /**
  * Per-database intelligence runtime: provider, protection (bounded concurrency, timeouts, circuit breaker)
@@ -28,7 +29,7 @@ export interface IntelStatus {
   provider: null | { profile: string; modelKey: string; dims: number; locality: string }
   breaker: { open: boolean; failures: number; retryInMs: number }
   coverage: { items: number; docs: number; embedded: number; stale: number; byCompleteness: Record<string, number> }
-  indexing: { running: boolean; pausedForPlayback: boolean; held: 'ok' | 'playback' | 'memory' | 'load' | 'outside_window'; dirty: number; lastError: string | null; lastRunAt: string | null }
+  indexing: { running: boolean; pausedForPlayback: boolean; held: 'ok' | 'playback' | 'memory' | 'load' | 'outside_window' | 'pressure'; dirty: number; lastError: string | null; lastRunAt: string | null }
   load: { query: { active: number; queued: number } }
   governor: { profile: string; indexingWindow: boolean; decision: Decision['reason'] }
   candidate: null | { profile: string; modelKey: string; dims: number; embedded: number; total: number; ready: boolean }
@@ -219,7 +220,9 @@ export class IntelRuntime {
   private async indexWith(p: EmbeddingProvider, signal: AbortSignal): Promise<number | null> {
     for (;;) {
       if (signal.aborted) return null
-      const d = decide(this.settings.governor, this.signals())
+      const sig = this.signals()
+      // The optional pressure veto can only deny what the baseline permits; disabled (default) it returns the baseline untouched.
+      const d = applyGovernorVeto(this.db, decide(this.settings.governor, sig), sig)
       this.held = d.reason
       this.pausedForPlayback = d.reason === 'playback'
       if (!d.allowed) return d.retryInMs

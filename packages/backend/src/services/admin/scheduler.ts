@@ -4,13 +4,14 @@ import { runHealthCycle } from './engine'
 import { recoverInterrupted } from './actions'
 import './registry'
 import { readAdminSettings } from './settings'
+import { runHousekeeping } from './housekeeping'
 
 export interface AdminScheduler { start(): void; stop(): Promise<void>; tick(): Promise<void> }
 
 /**
  * Background driver for the read-only health cycle. One timer, one cycle at a time, never faster than the configured
- * interval, and `unref`'d so it can never keep the process alive. It runs ONLY read-only probes; maintenance
- * schedules are a separate, owner-enabled mechanism (see maintenance scheduler) and are not started here.
+ * interval, and `unref`'d so it can never keep the process alive. The health cycle runs ONLY read-only probes. After it,
+ * housekeeping starts schedules the owner configured (none exist by default), writes the weekly digest and applies retention.
  */
 export function createAdminScheduler(db: DrizzleDB, dataDir: string, localNodeId: string, over: { enabled?: boolean; startDelayMs?: number } = {}): AdminScheduler {
   const enabled = over.enabled ?? (process.env.NODE_ENV !== 'test' && process.env.HELIX_ADMIN_SCHEDULER !== 'off')
@@ -21,8 +22,9 @@ export function createAdminScheduler(db: DrizzleDB, dataDir: string, localNodeId
   const tick = async () => {
     const ctx = makeContext(db, dataDir, localNodeId)
     const settings = readAdminSettings(db)
-    if (!settings.probes.enabled) return
-    await runHealthCycle(ctx, { trigger: 'schedule' }).catch(() => undefined)
+    if (settings.probes.enabled) await runHealthCycle(ctx, { trigger: 'schedule' }).catch(() => undefined)
+    // Owner-configured schedules, the weekly digest and retention. None of it runs unless the owner configured it or it is a fixed housekeeping rule.
+    await runHousekeeping(ctx).catch(() => undefined)
   }
   const loop = (delay: number) => {
     if (!active) return
