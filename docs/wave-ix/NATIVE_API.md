@@ -55,6 +55,7 @@ Schedules do not exist until an administrator creates one. Creating, changing or
 * `GET /api/v1/admin/digests` the in-product weekly digests and how many are unread.
 * `GET /api/v1/admin/digests/:id` one digest, compiled by fixed code from Helix's own records.
 * `POST /api/v1/admin/digests/:id/read` mark a digest read.
+* `GET /api/v1/admin/backups` backup destinations (with a live identity check of each) and backup records, for the Protection section. Read-only.
 * `GET /api/v1/admin/governor` the optional pressure guard: whether it is on, whether it is holding background work, the last readings, and each decision with a plain reason. The guard is off by default and is switched on with the existing `PUT /api/v1/admin/health/settings` (`governorVeto.enabled`). It can only delay background work; it never starts work and never overrides playback, conversion, memory, window or load protections.
 
 New health rules: `maintenance.schedule_suspended`, `maintenance.schedule_overdue`.

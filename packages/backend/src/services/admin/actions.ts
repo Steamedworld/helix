@@ -106,8 +106,8 @@ export function registerAction<T>(def: ActionDef<T>): void {
   registry.set(def.id, def as unknown as ActionDef<never>)
 }
 export const getAction = (id: string): ActionDef<Record<string, unknown>> | undefined => registry.get(id) as unknown as ActionDef<Record<string, unknown>> | undefined
-export const listActions = (): Array<{ id: string; version: number; title: string; class: ActionClass; jobClass: JobClassId; schedulable: boolean; confirmPhrase: string | null; touches: string[] }> =>
-  [...registry.values()].map((d) => ({ id: d.id, version: d.version, title: d.title, class: d.class, jobClass: d.jobClass, schedulable: d.schedulable, confirmPhrase: d.confirmPhrase ?? null, touches: d.touches ?? [] })).sort((a, b) => a.id.localeCompare(b.id))
+export const listActions = (): Array<{ id: string; version: number; title: string; class: ActionClass; jobClass: JobClassId; schedulable: boolean; confirmPhrase: string | null; needsSecret: boolean; touches: string[] }> =>
+  [...registry.values()].map((d) => ({ id: d.id, version: d.version, title: d.title, class: d.class, jobClass: d.jobClass, schedulable: d.schedulable, confirmPhrase: d.confirmPhrase ?? null, needsSecret: !!d.needsSecret, touches: d.touches ?? [] })).sort((a, b) => a.id.localeCompare(b.id))
 
 // ---- rows ---------------------------------------------------------------------------------------------------------
 

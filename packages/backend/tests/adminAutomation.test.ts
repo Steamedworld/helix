@@ -447,4 +447,13 @@ describe('the automation reads', () => {
     const f = listFindings(db, { ruleId: 'maintenance.schedule_overdue' }).findings
     expect(f).toHaveLength(1); expect(f[0].severity).toBe('info'); expect(f[0].explanation).toMatch(/does not force a run/)
   })
+  it('lists backup destinations and records for administrators only, and the registry says which actions need a passphrase', async () => {
+    const b = await app.inject({ method: 'GET', url: '/api/v1/admin/backups', headers: { cookie: adminCookie } })
+    expect(b.statusCode).toBe(200); expect(b.json().data).toMatchObject({ destinations: [], backups: [] }); expect(b.json().data.note).toMatch(/never deletes a backup/)
+    expect((await app.inject({ method: 'GET', url: '/api/v1/admin/backups', headers: { cookie: memberCookie } })).statusCode).toBe(403)
+    const reg = (await app.inject({ method: 'GET', url: '/api/v1/admin/actions/registry', headers: { cookie: adminCookie } })).json().data.actions as Array<{ id: string; needsSecret: boolean }>
+    expect(reg.find((a) => a.id === 'backup.create')!.needsSecret).toBe(true)
+    expect(reg.find((a) => a.id === 'backup.verify')!.needsSecret).toBe(false)
+    expect(reg.find((a) => a.id === 'schedule.configure')).toBeTruthy()
+  })
 })
