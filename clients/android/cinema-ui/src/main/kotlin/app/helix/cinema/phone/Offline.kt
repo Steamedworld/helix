@@ -142,12 +142,15 @@ fun YouScreen(wide: Boolean) {
     val panel = wide && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val (me, home) = whoAndWhere()
     val others = s.homes().count { it.id != "home" }
+    val adminHealth by produceState<Intel<HomeHealth>?>(null, s) { value = s.administration.health() }
     val rows = buildList {
         add(Triple(Icons.Outlined.BookmarkBorder, "Watchlist" to "${s.watchlist().size} titles", { nav.top(PhoneRoute.Library("watchlist")) }))
         add(Triple(Icons.Outlined.History, "History" to "Everything you’ve started", { nav.top(PhoneRoute.Library("history")) }))
         if (off != null) add(Triple(Icons.Outlined.FileDownload, "Downloads" to "${off.items.count { it.status == OfflineStatus.Available }} on this device", { nav.top(PhoneRoute.Downloads) }))
         if (connect != null) add(Triple(Icons.Outlined.Cast, "Helix Connect" to connect.receivers.count { it.ready }.let { n -> if (n == 0) "Play on your own televisions" else "$n television${if (n == 1) "" else "s"} ready" }, { nav.push(PhoneRoute.Devices) }))
         add(Triple(Icons.Outlined.Home, "Trusted Homes" to (if (others > 0) "$others connected" else "Other Homes you’re connected to"), { nav.push(PhoneRoute.TrustedHomes) }))
+        // Administrators only: the Home answers 403 to anyone else, and the row then never appears. Read only here; changes are made on the web.
+        (adminHealth as? Intel.Ok<HomeHealth>)?.value?.let { h -> add(Triple(Icons.Outlined.Home, "Home health" to (if (h.level == HealthLevel.Unknown) "Not checked yet" else h.counts.substringBefore(":")), { nav.push(PhoneRoute.HomeHealth) })) }
         add(Triple(Icons.Outlined.Tune, "Settings" to "This device, televisions, your session", { nav.push(PhoneRoute.Settings) }))
         add(Triple(Icons.Outlined.Group, "Switch member" to "", { account?.addMember() ?: nav.top(PhoneRoute.Members) }))
         add(Triple(Icons.AutoMirrored.Outlined.Logout, "Sign out" to "Signs you out of this device", { confirm = true }))

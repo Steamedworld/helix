@@ -58,6 +58,9 @@ class HelixCinemaSource(
         bump(); out
     }
 
+    /** Wave IX: read-only Home health for administrators (phone and tablet). */
+    override val administration: AdministrationSource = HelixAdministration(api)
+
     private fun bump() { ver++ }
     private fun media(url: String?) = api.media(url)
 

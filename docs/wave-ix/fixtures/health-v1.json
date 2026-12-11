@@ -1,0 +1,415 @@
+{
+  "unknown": {
+    "generatedAt": "<time>",
+    "summary": {
+      "open": 0,
+      "acknowledged": 0,
+      "snoozed": 0,
+      "resolved": 0,
+      "unresolved": 0,
+      "bySeverity": {
+        "info": 0,
+        "attention": 0,
+        "action": 0
+      },
+      "unverified": 0
+    },
+    "attention": [],
+    "lastCheck": null,
+    "status": "unknown"
+  },
+  "attention": {
+    "generatedAt": "<time>",
+    "summary": {
+      "open": 4,
+      "acknowledged": 0,
+      "snoozed": 0,
+      "resolved": 0,
+      "unresolved": 4,
+      "bySeverity": {
+        "info": 0,
+        "attention": 3,
+        "action": 1
+      },
+      "unverified": 0
+    },
+    "attention": [
+      {
+        "id": "<id>",
+        "ruleId": "jobs.enrichment_backlog",
+        "ruleVersion": 1,
+        "subjectKind": "queue",
+        "subjectId": "enrichment",
+        "subjectLabel": "Metadata lookups",
+        "severity": "action",
+        "status": "open",
+        "title": "Metadata lookups are not making progress",
+        "explanation": "600 items are waiting for a metadata lookup; the oldest has waited 30 hours and none is running.",
+        "facts": {
+          "oldestPendingAgeHours": 30,
+          "pending": 600,
+          "running": 0
+        },
+        "remedies": [
+          {
+            "actionId": "enrichment.retry_failed",
+            "guidance": "Lookups need the configured provider (for example TMDB) to be reachable and its key valid. Retry failed lookups once that is fixed.",
+            "label": "Check the metadata provider",
+            "target": {}
+          }
+        ],
+        "uncertainty": [
+          "A large first import legitimately keeps the queue full for a while."
+        ],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "libraries.catalogue_inconsistent",
+        "ruleVersion": 1,
+        "subjectKind": "library",
+        "subjectId": "47f4e72a-b130-463d-858f-474f5ef61687",
+        "subjectLabel": "Films",
+        "severity": "attention",
+        "status": "open",
+        "title": "Films: 600 titles without a file",
+        "explanation": "These catalogue entries cannot be played or placed. Helix reports them and changes nothing: it does not delete catalogue entries.",
+        "facts": {
+          "danglingParents": 0,
+          "examples": [
+            "Item 0",
+            "Item 1",
+            "Item 10",
+            "Item 100",
+            "Item 101"
+          ],
+          "itemsWithoutFiles": 600,
+          "library": "47f4e72a-b130-463d-858f-474f5ef61687"
+        },
+        "remedies": [
+          {
+            "actionId": "library.scan",
+            "guidance": "A scan reads the folder and updates the catalogue to match it. Helix checks that the storage is available first and refuses to scan one that looks unmounted.",
+            "label": "Check the library again",
+            "target": {
+              "libraryId": "47f4e72a-b130-463d-858f-474f5ef61687"
+            }
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "libraries.metadata_gaps",
+        "ruleVersion": 1,
+        "subjectKind": "library",
+        "subjectId": "47f4e72a-b130-463d-858f-474f5ef61687",
+        "subjectLabel": "Films",
+        "severity": "attention",
+        "status": "open",
+        "title": "Films: 100% of titles lack a poster",
+        "explanation": "Of 600 titles: 600 without a poster, 600 without a year, 600 without a description, 600 without a genre. Fields you edited by hand are never counted here and are never overwritten by a refresh.",
+        "facts": {
+          "library": "47f4e72a-b130-463d-858f-474f5ef61687",
+          "lockedExcluded": 0,
+          "noGenre": 600,
+          "noOverview": 600,
+          "noPoster": 600,
+          "noYear": 600,
+          "titles": 600,
+          "worstPct": 100
+        },
+        "remedies": [
+          {
+            "guidance": "Run the metadata refresh for this library from the library page, or match titles by hand. Helix keeps your hand-edited fields.",
+            "label": "Refresh details"
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "protection.no_destination",
+        "ruleVersion": 1,
+        "subjectKind": "home",
+        "subjectId": "destination",
+        "subjectLabel": "Backups",
+        "severity": "attention",
+        "status": "open",
+        "title": "No folder or drive is approved for backups",
+        "explanation": "Helix has nowhere it is allowed to write a backup, so this Home has no backup made by Helix. Helix only ever writes backups to a folder or attached drive you approve; it never looks for one and never uploads anywhere.",
+        "facts": {
+          "registered": 0
+        },
+        "remedies": [
+          {
+            "actionId": "backup.register_destination",
+            "guidance": "Choose an empty folder on a different drive (or an attached external drive) and approve it from Protection. The preview shows exactly what will be written.",
+            "label": "Approve a destination"
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      }
+    ],
+    "lastCheck": {
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "outcome": "ok",
+      "trigger": "manual",
+      "probes": {
+        "jobs": {
+          "status": "ok"
+        },
+        "scans": {
+          "status": "ok"
+        },
+        "enrichment": {
+          "status": "ok"
+        },
+        "intelligence": {
+          "status": "ok"
+        },
+        "storage": {
+          "status": "ok"
+        },
+        "volumes": {
+          "status": "ok"
+        },
+        "integrity": {
+          "status": "ok"
+        },
+        "catalogue": {
+          "status": "ok"
+        },
+        "backups": {
+          "status": "ok"
+        },
+        "peers": {
+          "status": "ok"
+        },
+        "playback": {
+          "status": "ok"
+        },
+        "schedules": {
+          "status": "ok"
+        }
+      }
+    },
+    "status": "action"
+  },
+  "findings": {
+    "findings": [
+      {
+        "id": "<id>",
+        "ruleId": "jobs.enrichment_backlog",
+        "ruleVersion": 1,
+        "subjectKind": "queue",
+        "subjectId": "enrichment",
+        "subjectLabel": "Metadata lookups",
+        "severity": "action",
+        "status": "open",
+        "title": "Metadata lookups are not making progress",
+        "explanation": "600 items are waiting for a metadata lookup; the oldest has waited 30 hours and none is running.",
+        "facts": {
+          "oldestPendingAgeHours": 30,
+          "pending": 600,
+          "running": 0
+        },
+        "remedies": [
+          {
+            "actionId": "enrichment.retry_failed",
+            "guidance": "Lookups need the configured provider (for example TMDB) to be reachable and its key valid. Retry failed lookups once that is fixed.",
+            "label": "Check the metadata provider",
+            "target": {}
+          }
+        ],
+        "uncertainty": [
+          "A large first import legitimately keeps the queue full for a while."
+        ],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "libraries.catalogue_inconsistent",
+        "ruleVersion": 1,
+        "subjectKind": "library",
+        "subjectId": "47f4e72a-b130-463d-858f-474f5ef61687",
+        "subjectLabel": "Films",
+        "severity": "attention",
+        "status": "open",
+        "title": "Films: 600 titles without a file",
+        "explanation": "These catalogue entries cannot be played or placed. Helix reports them and changes nothing: it does not delete catalogue entries.",
+        "facts": {
+          "danglingParents": 0,
+          "examples": [
+            "Item 0",
+            "Item 1",
+            "Item 10",
+            "Item 100",
+            "Item 101"
+          ],
+          "itemsWithoutFiles": 600,
+          "library": "47f4e72a-b130-463d-858f-474f5ef61687"
+        },
+        "remedies": [
+          {
+            "actionId": "library.scan",
+            "guidance": "A scan reads the folder and updates the catalogue to match it. Helix checks that the storage is available first and refuses to scan one that looks unmounted.",
+            "label": "Check the library again",
+            "target": {
+              "libraryId": "47f4e72a-b130-463d-858f-474f5ef61687"
+            }
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "libraries.metadata_gaps",
+        "ruleVersion": 1,
+        "subjectKind": "library",
+        "subjectId": "47f4e72a-b130-463d-858f-474f5ef61687",
+        "subjectLabel": "Films",
+        "severity": "attention",
+        "status": "open",
+        "title": "Films: 100% of titles lack a poster",
+        "explanation": "Of 600 titles: 600 without a poster, 600 without a year, 600 without a description, 600 without a genre. Fields you edited by hand are never counted here and are never overwritten by a refresh.",
+        "facts": {
+          "library": "47f4e72a-b130-463d-858f-474f5ef61687",
+          "lockedExcluded": 0,
+          "noGenre": 600,
+          "noOverview": 600,
+          "noPoster": 600,
+          "noYear": 600,
+          "titles": 600,
+          "worstPct": 100
+        },
+        "remedies": [
+          {
+            "guidance": "Run the metadata refresh for this library from the library page, or match titles by hand. Helix keeps your hand-edited fields.",
+            "label": "Refresh details"
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      },
+      {
+        "id": "<id>",
+        "ruleId": "protection.no_destination",
+        "ruleVersion": 1,
+        "subjectKind": "home",
+        "subjectId": "destination",
+        "subjectLabel": "Backups",
+        "severity": "attention",
+        "status": "open",
+        "title": "No folder or drive is approved for backups",
+        "explanation": "Helix has nowhere it is allowed to write a backup, so this Home has no backup made by Helix. Helix only ever writes backups to a folder or attached drive you approve; it never looks for one and never uploads anywhere.",
+        "facts": {
+          "registered": 0
+        },
+        "remedies": [
+          {
+            "actionId": "backup.register_destination",
+            "guidance": "Choose an empty folder on a different drive (or an attached external drive) and approve it from Protection. The preview shows exactly what will be written.",
+            "label": "Approve a destination"
+          }
+        ],
+        "uncertainty": [],
+        "observedAt": "<time>",
+        "firstSeenAt": "<time>",
+        "lastSeenAt": "<time>",
+        "observationCount": 1,
+        "occurrence": 1,
+        "verification": "current",
+        "snoozedUntil": null,
+        "acknowledgedAt": null,
+        "acknowledgedBy": null,
+        "resolvedAt": null,
+        "resolvedBy": null,
+        "resolution": null
+      }
+    ],
+    "total": 4
+  }
+}

@@ -76,6 +76,9 @@ interface CinemaSource {
     /** Wave VIII-Q: Helix Intelligence. Review builds without a Home answer honestly with [NoIntelligence]; nothing is fabricated. */
     val intelligence: IntelligenceSource get() = NoIntelligence
 
+    /** Wave IX: read-only Home health for administrators. Writes are web-only. */
+    val administration: AdministrationSource get() = NoAdministration
+
     /** Why the library is not available, in the Home's or the platform's words; null when it is. */
     fun unavailableReason(): String? = null
     /** Ask the Home again (after Unreachable). */

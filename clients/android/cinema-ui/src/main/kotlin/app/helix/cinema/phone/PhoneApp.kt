@@ -32,6 +32,7 @@ sealed interface PhoneRoute {
     data object Members : PhoneRoute
     data object Devices : PhoneRoute
     data object TrustedHomes : PhoneRoute
+    data object HomeHealth : PhoneRoute
     data object Ambient : PhoneRoute
     data class Explore(val query: String = "") : PhoneRoute
     data class Library(val tab: String = "all", val select: String? = null) : PhoneRoute
@@ -77,7 +78,7 @@ internal fun navTabs() = TABS.map { listOf(it.key, it.label, it.icon, it.route) 
 internal data class Quad(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
 private fun tabOf(r: PhoneRoute) = when (r) {
     is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore, is PhoneRoute.Themes, is PhoneRoute.Curator, is PhoneRoute.Ask, is PhoneRoute.Constellation -> "explore"; is PhoneRoute.Library -> "library"
-    is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes -> "you"; else -> null
+    is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes, is PhoneRoute.HomeHealth -> "you"; else -> null
 }
 
 /**
@@ -190,6 +191,7 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Ask -> AskScreen(wide, r.prefill)
         is PhoneRoute.Devices -> ConnectScreen(wide)
         is PhoneRoute.TrustedHomes -> TrustedHomesScreen(wide)
+        is PhoneRoute.HomeHealth -> HomeHealthScreen(wide)
         is PhoneRoute.Player -> PlayerScreen(r, wide)
         is PhoneRoute.Remote -> RemoteScreen(r, wide)
     }

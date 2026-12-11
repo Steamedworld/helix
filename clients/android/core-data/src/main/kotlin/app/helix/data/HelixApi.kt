@@ -27,6 +27,10 @@ class HelixApi(private val http: HelixHttp) {
         return http.get("api/v1/search", SearchResult.serializer(), query)
     }
 
+    // ── Wave IX: read-only Home health for administrators (docs/wave-ix/NATIVE_API.md). Two GET calls and nothing else: writes are web-only. ──
+    suspend fun adminHealthSummary(): AdminHealthSummary = http.get("api/v1/admin/health/summary", AdminHealthSummary.serializer())
+    suspend fun adminFindings(limit: Int = 50): AdminFindingList = http.get("api/v1/admin/health/findings", AdminFindingList.serializer(), mapOf("status" to "unresolved", "limit" to limit.toString()))
+
     // ── Wave VIII-Q: Helix Intelligence (docs/wave-viii/NATIVE_API.md). The Home answers 404 on every route below while the engine is off. ──
     suspend fun discoveryCaps(): DiscoveryCaps = http.get("api/v1/discover/capabilities", DiscoveryCaps.serializer())
     /** Search with a discovery [mode] (`strong` or `hybrid`) and match explanations. Only the Home ranks. */

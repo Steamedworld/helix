@@ -59,3 +59,13 @@ Schedules do not exist until an administrator creates one. Creating, changing or
 * `GET /api/v1/admin/governor` the optional pressure guard: whether it is on, whether it is holding background work, the last readings, and each decision with a plain reason. The guard is off by default and is switched on with the existing `PUT /api/v1/admin/health/settings` (`governorVeto.enabled`). It can only delay background work; it never starts work and never overrides playback, conversion, memory, window or load protections.
 
 New health rules: `maintenance.schedule_suspended`, `maintenance.schedule_overdue`.
+
+
+## Native consumption (phone and tablet, read only)
+
+Phone and tablet (Kotlin `core-data` `HelixApi.adminHealthSummary()` and `adminFindings()`, shown by `HomeHealthScreen` in `cinema-ui`) call exactly two routes, both `GET`, both administrator-only:
+
+* `GET /api/v1/admin/health/summary`
+* `GET /api/v1/admin/health/findings`
+
+The apps never write: acknowledging, snoozing, running a check, every maintenance action, backups, schedules and the pressure guard are web-only. A member who is not an administrator receives 403 and the entry is not offered. The pinned wire output is `docs/wave-ix/fixtures/health-v1.json` (backend test `adminNativeParity.test.ts`, Kotlin test `HomeHealthParityTest`, which also compares the headline wording with the web console's source). TV is deferred.

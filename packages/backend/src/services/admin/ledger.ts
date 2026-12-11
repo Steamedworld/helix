@@ -206,7 +206,7 @@ export function listFindings(db: DrizzleDB, q: FindingQuery = {}): { findings: F
   const total = db.get<{ n: number }>(sql`SELECT count(*) AS n FROM admin_findings WHERE ${w}`)?.n ?? 0
   const rows = db.all<RawRow>(sql`SELECT * FROM admin_findings WHERE ${w}
     ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'snoozed' THEN 2 WHEN 'acknowledged' THEN 1 ELSE 3 END,
-             CASE severity WHEN 'action' THEN 0 WHEN 'attention' THEN 1 ELSE 2 END, last_seen_at DESC, id LIMIT ${limit} OFFSET ${offset}`)
+             CASE severity WHEN 'action' THEN 0 WHEN 'attention' THEN 1 ELSE 2 END, last_seen_at DESC, rule_id, subject_id, id LIMIT ${limit} OFFSET ${offset}`)
   return { findings: rows.map(toFinding), total }
 }
 
