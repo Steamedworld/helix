@@ -38,7 +38,8 @@ export function evaluateRules(rules: Rule[], probes: Record<string, ProbeResult>
     const complete = needed.every((p) => p && p.status === 'ok')
     if (!usable) return { rule, complete: false, drafts: [] as FindingDraft[], detail: { skipped: true } }
     try {
-      return { rule, complete, drafts: rule.evaluate({ probes, settings, now }), detail: {} }
+      const input = { probes, settings, now }
+      return { rule, complete, drafts: rule.evaluate(input), detail: {}, unobserved: rule.unobserved?.(input) ?? [] }
     } catch {
       // A rule that throws proves nothing: no findings from it, and nothing it owns is resolved.
       return { rule, complete: false, drafts: [] as FindingDraft[], detail: { error: 'rule_error' } }

@@ -32,3 +32,7 @@ An action is previewed, approved and executed in three separate administrator ca
 ## Extension prerequisites (no new routes)
 
 `GET /api/v1/admin/actions/registry` now also reports, per action type, its named `jobClass` and the data classes it `touches`. Probe, rule and action registration is closed after start-up; data is classified authoritative, derived or external; each class of administration data has its own retention policy. None of this adds a route: the API inventory test still lists every route.
+
+## IX-C: library integrity (no new routes)
+
+New findings appear in the existing findings API under the `libraries.*` rules (`files_missing`, `files_unreadable`, `files_changed`, `files_flagged`, `stale_missing_flags`, `catalogue_inconsistent`, `duplicates_suggested`, `metadata_gaps`, `long_unmatched`, `hold_for_removal`). New action types: `library.scan`, `enrichment.retry_failed`, `search.rebuild`. A refused preview returns HTTP 409 with `details.reason` set to the action's own fixed reason code (for example `storage_suspect_unmounted`, `nothing_to_do`). `libraries.hold_for_removal` is a report only: it carries no action, and no action type can remove catalogue entries or media.

@@ -56,7 +56,7 @@ function sanitise(d: FindingDraft): FindingDraft {
   }
 }
 
-export interface RuleEvaluation { rule: Rule; complete: boolean; drafts: FindingDraft[]; detail?: Record<string, unknown> }
+export interface RuleEvaluation { rule: Rule; complete: boolean; drafts: FindingDraft[]; detail?: Record<string, unknown>; unobserved?: Array<{ subjectKind: string; subjectId: string }> }
 
 export interface ReconcileSummary { created: number; updated: number; reopened: number; resolved: number; escalated: number; unverified: number; unsnoozed: number }
 
@@ -73,6 +73,8 @@ export function reconcile(db: DrizzleDB, evaluations: RuleEvaluation[], now: Dat
     }
     for (const ev of evaluations) {
       const seen = new Set<string>()
+      // Subjects the rule could not look at this time: what it says about them is the last known state, not a current observation.
+      const unobserved = new Set((ev.unobserved ?? []).map((u) => `${u.subjectKind}\u0000${u.subjectId}`))
       for (const raw of ev.drafts) {
         const d = sanitise(raw)
         const key = `${d.subjectKind}\u0000${d.subjectId}`
@@ -84,7 +86,7 @@ export function reconcile(db: DrizzleDB, evaluations: RuleEvaluation[], now: Dat
           t.run(sql`INSERT INTO admin_findings (id, rule_id, rule_version, subject_kind, subject_id, subject_label, severity, status, title, explanation, facts_json, remedies_json, uncertainty_json,
             observed_at, first_seen_at, last_seen_at, observation_count, occurrence, verification, created_at, updated_at)
             VALUES (${id}, ${d.ruleId}, ${d.ruleVersion}, ${d.subjectKind}, ${d.subjectId}, ${d.subjectLabel}, ${d.severity}, 'open', ${d.title}, ${d.explanation}, ${facts}, ${remedies}, ${unc},
-            ${d.observedAt}, ${at}, ${at}, 1, 1, 'current', ${at}, ${at})`)
+            ${d.observedAt}, ${at}, ${at}, 1, 1, ${unobserved.has(key) ? 'unverified' : 'current'}, ${at}, ${at})`)
           event(t, id, at, 'detected', null, { severity: d.severity, ruleVersion: d.ruleVersion })
           sum.created++
           continue
@@ -113,13 +115,13 @@ export function reconcile(db: DrizzleDB, evaluations: RuleEvaluation[], now: Dat
         }
         t.run(sql`UPDATE admin_findings SET rule_version = ${d.ruleVersion}, subject_label = ${d.subjectLabel}, severity = ${d.severity}, status = ${status}, title = ${d.title}, explanation = ${d.explanation},
           facts_json = ${facts}, remedies_json = ${remedies}, uncertainty_json = ${unc}, observed_at = ${d.observedAt}, last_seen_at = ${at}, observation_count = observation_count + 1,
-          occurrence = ${occurrence}, verification = 'current', snoozed_until = ${snoozedUntil}, acknowledged_at = ${ackAt}, acknowledged_by = ${ackBy}, ack_severity = ${ackSev},
+          occurrence = ${occurrence}, verification = ${unobserved.has(key) ? 'unverified' : 'current'}, snoozed_until = ${snoozedUntil}, acknowledged_at = ${ackAt}, acknowledged_by = ${ackBy}, ack_severity = ${ackSev},
           resolved_at = ${resolvedAt}, resolved_by = ${resolvedBy}, resolution = ${resolution}, updated_at = ${at} WHERE id = ${ex.id}`)
       }
       const active = t.all<{ id: string; subject_kind: string; subject_id: string }>(sql`SELECT id, subject_kind, subject_id FROM admin_findings WHERE rule_id = ${ev.rule.id} AND status != 'resolved'`)
       for (const a of active) {
         if (seen.has(`${a.subject_kind}\u0000${a.subject_id}`)) continue
-        if (ev.complete) {
+        if (ev.complete && !unobserved.has(`${a.subject_kind}\u0000${a.subject_id}`)) {
           t.run(sql`UPDATE admin_findings SET status = 'resolved', resolved_at = ${at}, resolved_by = NULL, resolution = 'auto', snoozed_until = NULL, updated_at = ${at} WHERE id = ${a.id}`)
           event(t, a.id, at, 'resolved', null, { resolution: 'auto', reason: 'no_longer_observed_by_complete_check' })
           sum.resolved++

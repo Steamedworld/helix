@@ -23,6 +23,7 @@ export const DEFAULT_ADMIN_SETTINGS: AdminSettings = {
     backupWarnDays: 7,
     backupActionDays: 30,
     longUnmatchedDays: 14,
+    holdForRemovalDays: 30,
     metadataGapWarnPct: 10,
     missingFilesWarn: 1,
     peerStaleHours: 48,
@@ -42,7 +43,7 @@ const THRESHOLD_RANGES: Record<keyof AdminSettings['thresholds'], Range> = {
   jobOverdueFactor: [1.5, 20], scanStalledMinutes: [5, 1440], enrichmentBacklogWarn: [1, 1_000_000], enrichmentBacklogAction: [1, 10_000_000],
   enrichmentOldestPendingHours: [1, 720], intelStaleFractionWarn: [0.01, 1], storageFreeWarnPct: [1, 90], storageFreeActionPct: [1, 80],
   walWarnMb: [1, 102_400], cacheWarnPct: [10, 100], projectionMinSamples: [4, 500], projectionMinSpanDays: [1, 90], projectionMinR2: [0.5, 1],
-  projectionWarnDays: [1, 365], projectionActionDays: [1, 365], backupWarnDays: [1, 365], backupActionDays: [1, 3650], longUnmatchedDays: [1, 3650],
+  projectionWarnDays: [1, 365], projectionActionDays: [1, 365], backupWarnDays: [1, 365], backupActionDays: [1, 3650], longUnmatchedDays: [1, 3650], holdForRemovalDays: [1, 3650],
   metadataGapWarnPct: [1, 100], missingFilesWarn: [1, 1_000_000], peerStaleHours: [1, 8760], outboxBacklogWarn: [1, 1_000_000],
 }
 const RETENTION_RANGES: Record<keyof AdminSettings['retention'], Range> = {

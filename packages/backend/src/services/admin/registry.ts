@@ -5,6 +5,8 @@ import { enrichmentProbe, intelligenceProbe, jobsProbe, scansProbe } from './pro
 import { CORE_RULES } from './rulesCore'
 import { storageProbe, volumesProbe } from './probesStorage'
 import { STORAGE_RULES } from './rulesStorage'
+import { catalogueProbe, integrityProbe } from './probesLibrary'
+import { LIBRARY_RULES } from './rulesLibrary'
 import { DATA_CLASSES, validateDataClasses } from './dataClasses'
 import { RETENTION_POLICIES, retentionPolicyIds } from './retentionPolicies'
 import { listActions, sealActionRegistry } from './actions'
@@ -80,9 +82,11 @@ export const administrationSealed = (): boolean => sealed
 export function unsealAdministrationForTest(): void { if (process.env.NODE_ENV !== 'test') throw new Error('test only'); sealed = false }
 
 // Built-in registrations, in dependency order.
-for (const p of [jobsProbe, scansProbe, enrichmentProbe, intelligenceProbe, storageProbe, volumesProbe]) registerProbe(p)
-for (const r of [...CORE_RULES, ...STORAGE_RULES]) registerRule(r)
+for (const p of [jobsProbe, scansProbe, enrichmentProbe, intelligenceProbe, storageProbe, volumesProbe, integrityProbe, catalogueProbe]) registerProbe(p)
+for (const r of [...CORE_RULES, ...STORAGE_RULES, ...LIBRARY_RULES]) registerRule(r)
 
 // The built-in action types are registered once, here, from fixed code.
 import { registerMaintenanceActions } from './actionsMaint'
 registerMaintenanceActions()
+import { registerLibraryActions } from './actionsLibrary'
+registerLibraryActions()

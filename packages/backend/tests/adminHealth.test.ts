@@ -166,7 +166,7 @@ describe('unknown is not healthy', () => {
 describe('lifecycle: acknowledgement is not resolution', () => {
   const admin = 'admin-user-1'
   async function open() {
-    await addJobs(30, 'failed'); await runHealthCycle(ctx)
+    await addJobs(30, 'failed'); await runHealthCycle(ctx, { only: ['enrichment'] })
     return listFindings(db, { ruleId: 'jobs.enrichment_failed' }).findings[0]
   }
 

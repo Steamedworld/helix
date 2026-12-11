@@ -34,7 +34,7 @@ export async function adminActionRoutes(app: FastifyInstance, opts: { db: Drizzl
 
   app.post<{ Params: { id: string }; Body: { target?: unknown; findingId?: string } }>('/admin/actions/:id/preview', { preHandler: requireAdmin }, async (req, reply) => {
     const r = await createPreview(ctx(), { userId: req.user!.id }, req.params.id, req.body?.target ?? {}, { findingId: typeof req.body?.findingId === 'string' ? req.body.findingId : null })
-    if (!r.ok) { reply.status(status(r.code)); return err(r.message) }
+    if (!r.ok) { reply.status(status(r.code)); return err(r.message, r.reason ? { reason: r.reason } : undefined) }
     return ok(r)
   })
 

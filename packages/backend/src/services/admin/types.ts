@@ -62,6 +62,11 @@ export interface Rule {
   /** Probes this rule needs. A finding may be auto-resolved only when ALL of them answered `ok`. */
   probes: string[]
   evaluate(input: RuleInput): FindingDraft[]
+  /**
+   * Subjects this rule could not observe this time (for example a library whose storage is unavailable). A finding about
+   * an unobserved subject is never auto-resolved by this evaluation: not looking proves nothing.
+   */
+  unobserved?(input: RuleInput): Array<{ subjectKind: string; subjectId: string }>
 }
 
 export type AdminArea = 'jobs' | 'libraries' | 'storage' | 'playback' | 'homes' | 'protection' | 'maintenance' | 'intelligence'
@@ -88,6 +93,7 @@ export interface AdminSettings {
     backupWarnDays: number
     backupActionDays: number
     longUnmatchedDays: number
+    holdForRemovalDays: number
     metadataGapWarnPct: number
     missingFilesWarn: number
     peerStaleHours: number
@@ -109,6 +115,8 @@ export interface AdminContext {
   now: () => Date
   /** Test seams. Production uses the real file system. */
   statfs?: (path: string) => { total: number; free: number; avail: number } | null
+  /** Test seam for file metadata checks. Production uses `stat`. */
+  statFile?: (path: string) => { isFile: boolean; size: number } | { errorCode: string }
   /** True while playback or conversion is active, so heavy probes yield. Default: derived from live sessions. */
   busy?: () => boolean
   /** Seconds since the Home started. Test seam; default process.uptime(). */

@@ -148,7 +148,7 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
 export type PreviewOutcome =
   | { ok: true; previewId: string; actionId: string; class: ActionClass; targetId: string; preview: PreviewBody; previewHash: string; expiresAt: string; confirmPhrase: string | null }
-  | { ok: false; code: 'unknown_action' | 'invalid_target' | 'refused' | 'too_many_previews' | 'not_admin'; message: string }
+  | { ok: false; code: 'unknown_action' | 'invalid_target' | 'refused' | 'too_many_previews' | 'not_admin'; message: string; /** For `refused`: the action's own reason code, a fixed enum such as `storage_missing`. */ reason?: string }
 
 export function expireStale(db: DrizzleDB, now: Date): number {
   const at = now.toISOString()
@@ -166,7 +166,7 @@ export async function createPreview(ctx: AdminContext, actor: { userId: string }
   expireStale(ctx.db, now)
   if ((ctx.db.get<{ n: number }>(sql`SELECT count(*) AS n FROM admin_actions WHERE status = 'previewed'`)?.n ?? 0) >= MAX_OPEN_PREVIEWS) return { ok: false, code: 'too_many_previews', message: 'Too many open previews; wait for some to expire' }
   const p = await def.preview(ctx, t.target)
-  if ('refuse' in p) return { ok: false, code: 'refused', message: safeText(p.refuse.message, 300) }
+  if ('refuse' in p) return { ok: false, code: 'refused', reason: safeText(p.refuse.code, 60), message: safeText(p.refuse.message, 300) }
   const previewHash = previewHashOf(def, t.targetId, t.target, p)
   const id = randomUUID()
   const at = now.toISOString(), expires = new Date(now.getTime() + PREVIEW_TTL_MS).toISOString()

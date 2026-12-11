@@ -29,6 +29,7 @@ export const DATA_CLASSES: readonly DataClass[] = [
   { id: 'admin.samples', kind: 'derived', title: 'Diagnostic samples and job runs', location: 'database', backup: 'include', rebuild: 'Re-observed by the probes; history before the restore is lost', retentionPolicy: 'admin.samples' },
   { id: 'admin.trends', kind: 'derived', title: 'Aggregated trends and weekly digests', location: 'database', backup: 'include', rebuild: 'Rebuilt from new samples; earlier history is lost', retentionPolicy: 'admin.trends' },
   { id: 'intel.index', kind: 'derived', title: 'Intelligence index', location: 'database', backup: 'include', rebuild: 'Rebuilt by re-indexing; search works lexically meanwhile', retentionPolicy: null },
+  { id: 'search.index', kind: 'derived', title: 'Search index', location: 'database', backup: 'include', rebuild: 'Rebuilt from the catalogue (the "Rebuild the search index" action, or automatically at start-up)', retentionPolicy: null },
   { id: 'cache.conversion', kind: 'derived', title: 'Converted offline copies', location: 'data_dir', backup: 'exclude', rebuild: 'Re-created on the next download request', retentionPolicy: null },
   { id: 'cache.metadata', kind: 'derived', title: 'Metadata image cache', location: 'data_dir', backup: 'exclude', rebuild: 'Re-fetched or re-enriched on demand', retentionPolicy: null },
   { id: 'media.files', kind: 'external', title: 'Media files in library roots', location: 'media_roots', backup: 'exclude', rebuild: null, retentionPolicy: null },
