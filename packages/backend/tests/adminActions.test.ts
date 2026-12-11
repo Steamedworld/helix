@@ -9,7 +9,7 @@ import { join } from 'path'
 import { sql } from 'drizzle-orm'
 import { createTestApp, createUser, type TestApp, type TestDb } from './helpers/fixtures'
 import { makeContext } from '../src/services/admin/context'
-import { actionsIdle, approvePreview, createPreview, executeApproved, getActionRow, listActions, NotApplied, recoverInterrupted, registerAction, runReadOnly, APPROVAL_TTL_MS, type ActionDef } from '../src/services/admin/actions'
+import { actionsIdle, approvePreview, createPreview, executeApproved, getActionRow, listActions, NotApplied, recoverInterrupted, registerAction, sealActionRegistry, unsealActionRegistryForTest, runReadOnly, APPROVAL_TTL_MS, type ActionDef } from '../src/services/admin/actions'
 import '../src/services/admin/registry'
 import { artifactDir } from '../src/services/downloadArtifacts'
 import type { AdminContext } from '../src/services/admin/types'
@@ -23,7 +23,7 @@ const S1 = { userId: '', contextRef: 'session-1' }
 // ---- a scripted action: counts runs, observes the ledger at the moment it writes -----------------------------------
 const state = { runs: 0, seenStatus: '' as string, version: 1, verifyOk: true, throwKind: '' as '' | 'not_applied' | 'unknown' | 'verify', gate: null as null | Promise<void> }
 const scripted: ActionDef<{ n: number }> = {
-  id: 'test.scripted', version: 1, title: 'Scripted', class: 'maintenance', schedulable: false, lockGroup: 'test-lock',
+  id: 'test.scripted', version: 1, title: 'Scripted', class: 'maintenance', schedulable: false, jobClass: 'maintenance.cache', lockGroup: 'test-lock',
   parseTarget: (raw) => (raw && typeof (raw as { n?: unknown }).n === 'number' ? { ok: true, targetId: `n:${(raw as { n: number }).n}`, target: { n: (raw as { n: number }).n } } : { ok: false, message: 'n required' }),
   preview: (_c, t) => ({ effects: [`Do thing ${t.n}`], sideEffects: [], resourceCost: 'none', recovery: [], irreversible: false, fingerprint: `v${state.version}`, affected: [{ n: t.n }], affectedCount: 1 }),
   async run(c, t, h) {
@@ -73,8 +73,11 @@ describe('the action registry is closed and classified', () => {
     const real = listActions().filter((a) => !a.id.startsWith('test.'))
     expect(real.map((a) => a.id)).toEqual(expect.arrayContaining(['probe.rerun', 'db.wal_checkpoint', 'cache.clear_idle', 'audit.prune']))
     for (const a of real.filter((x) => x.class === 'destructive')) { expect(a.schedulable).toBe(false); expect(a.confirmPhrase).toBeTruthy() }
+    expect(() => registerAction({ ...destructive, id: 'test.bad', schedulable: true })).toThrow(/sealed/)   // closed after start-up
+    unsealActionRegistryForTest()
     expect(() => registerAction({ ...destructive, id: 'test.bad', schedulable: true })).toThrow(/unschedulable/)
     expect(() => registerAction(scripted)).toThrow(/duplicate/)
+    sealActionRegistry()
   })
 })
 
@@ -264,6 +267,7 @@ describe('crash recovery', () => {
   })
   it('an action that can tell whether it took effect is resolved accordingly', async () => {
     const withRecover: ActionDef<{ n: number }> = { ...scripted, id: 'test.recoverable', recover: async () => 'applied' }
+    unsealActionRegistryForTest()
     registerAction(withRecover)
     const p = await createPreview(ctx, { userId: admin }, 'test.recoverable', { n: 21 })
     if (!p.ok) throw new Error()

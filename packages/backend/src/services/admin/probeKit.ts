@@ -39,3 +39,7 @@ export const ageMs = (iso: string | null | undefined, now: Date): number | null 
   const t = Date.parse(iso)
   return Number.isNaN(t) ? null : Math.max(0, now.getTime() - t)
 }
+
+import type { JobClassId } from './jobClasses'
+/** A probe's named job class follows from whether it is heavy. */
+export const probeJobClass = (p: Pick<ProbeDef, 'heavy'>): JobClassId => (p.heavy ? 'probe.heavy' : 'probe.light')

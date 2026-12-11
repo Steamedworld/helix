@@ -12,7 +12,7 @@ const none = (raw: unknown): { ok: true; targetId: string; target: Record<string
 // ---- probe.rerun (read-only) -------------------------------------------------------------------------------------
 
 const probeRerun: ActionDef<{ probe?: string }> = {
-  id: 'probe.rerun', version: 1, title: 'Run the health checks again', class: 'read_only', schedulable: true,
+  id: 'probe.rerun', version: 1, title: 'Run the health checks again', class: 'read_only', schedulable: true, jobClass: 'probe.heavy',
   parseTarget(raw) {
     const r = (raw ?? {}) as { probe?: unknown }
     if (r.probe !== undefined && (typeof r.probe !== 'string' || !/^[a-z_]{2,30}$/.test(r.probe))) return { ok: false, message: 'Unknown check' }
@@ -32,7 +32,7 @@ const probeRerun: ActionDef<{ probe?: string }> = {
 // ---- db.wal_checkpoint (controlled maintenance) -------------------------------------------------------------------
 
 const walCheckpoint: ActionDef<Record<string, never>> = {
-  id: 'db.wal_checkpoint', version: 1, title: 'Fold the database journal into the database', class: 'maintenance', schedulable: true, lockGroup: 'database',
+  id: 'db.wal_checkpoint', version: 1, title: 'Fold the database journal into the database', class: 'maintenance', schedulable: true, jobClass: 'maintenance.database', lockGroup: 'database',
   parseTarget: none,
   preview(ctx) {
     const s = dbSizes(ctx.db)
@@ -81,7 +81,7 @@ function idleArtifacts(ctx: AdminContext) {
 const stillIdle = (ctx: AdminContext, id: string): boolean => idleArtifacts(ctx).some((a) => a.id === id)
 
 const cacheClear: ActionDef<Record<string, never>> = {
-  id: 'cache.clear_idle', version: 1, title: 'Clear idle prepared copies from the conversion cache', class: 'destructive', schedulable: false, confirmPhrase: 'CLEAR IDLE COPIES', lockGroup: 'cache',
+  id: 'cache.clear_idle', version: 1, title: 'Clear idle prepared copies from the conversion cache', class: 'destructive', schedulable: false, jobClass: 'maintenance.cache', touches: ['cache.conversion'], confirmPhrase: 'CLEAR IDLE COPIES', lockGroup: 'cache',
   parseTarget: none,
   preview(ctx) {
     const c = idleArtifacts(ctx)
@@ -119,7 +119,7 @@ const cacheClear: ActionDef<Record<string, never>> = {
 // ---- audit.prune (destructive) ------------------------------------------------------------------------------------
 
 const auditPrune: ActionDef<{ cutoff: string }> = {
-  id: 'audit.prune', version: 1, title: 'Delete old Trusted Home audit events', class: 'destructive', schedulable: false, confirmPhrase: 'DELETE AUDIT EVENTS', lockGroup: 'audit',
+  id: 'audit.prune', version: 1, title: 'Delete old Trusted Home audit events', class: 'destructive', schedulable: false, jobClass: 'maintenance.audit', touches: ['home.database'], confirmPhrase: 'DELETE AUDIT EVENTS', lockGroup: 'audit',
   parseTarget(raw) {
     const c = (raw as { cutoff?: unknown } | null)?.cutoff
     if (typeof c !== 'string') return { ok: false, message: 'A cutoff date is required' }

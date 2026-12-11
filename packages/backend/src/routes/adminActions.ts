@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { sealAdministration } from '../services/admin/registry'
 import type { DrizzleDB } from '../db/client'
 import { makeRequireAdmin } from '../middleware/auth'
 import { ok, err } from '../lib/response'
@@ -12,6 +13,8 @@ import '../services/admin/registry'
  * action has STARTED, never that it succeeded. Poll `GET /admin/actions/:id` for the verified outcome.
  */
 export async function adminActionRoutes(app: FastifyInstance, opts: { db: DrizzleDB; localNodeId: string; dataDir: string }) {
+  // Probe, rule and action registration closes here, after every feature module has registered. An inconsistent registry stops start-up.
+  sealAdministration()
   const { db } = opts
   const requireAdmin = makeRequireAdmin(db)
   const ctx = () => makeContext(db, opts.dataDir, opts.localNodeId)

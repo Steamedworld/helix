@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { boundJson, hashOf, safeText } from './text'
 import type { AdminContext, FactValue } from './types'
+import { getJobClass, type JobClassId } from './jobClasses'
+import { getDataClass } from './dataClasses'
 
 /**
  * The maintenance authorization contract.
@@ -58,6 +60,10 @@ export interface ActionDef<T = Record<string, unknown>> {
   class: ActionClass
   /** May the owner ever configure this to run on a schedule? Destructive actions and anything touching credentials: never. */
   schedulable: boolean
+  /** The named job class this action runs as (jobClasses.ts): how it yields, how many may run, whether the governor may veto it. */
+  jobClass: JobClassId
+  /** Data classes (dataClasses.ts) the action can change. Authoritative data may only be touched by a non-read-only action that says so. */
+  touches?: string[]
   /** Destructive actions need this phrase typed back exactly. */
   confirmPhrase?: string
   /** The execute request must carry a secret (a backup passphrase). It is held in memory for the run and never stored or logged. */
@@ -75,14 +81,27 @@ export interface ActionDef<T = Record<string, unknown>> {
 }
 
 const registry = new Map<string, ActionDef<never>>()
+let actionsSealed = false
+/** After start-up the action registry is closed: nothing can add an action type at run time. */
+export function sealActionRegistry(): void { actionsSealed = true }
+export const actionRegistrySealed = (): boolean => actionsSealed
+/** Test hook only. It refuses to work outside the test environment. */
+export function unsealActionRegistryForTest(): void { if (process.env.NODE_ENV !== 'test') throw new Error('test only'); actionsSealed = false }
+export const ACTION_ID_PATTERN = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/
 export function registerAction<T>(def: ActionDef<T>): void {
+  if (actionsSealed) throw new Error(`action registry is sealed: cannot register ${def.id}`)
+  if (!ACTION_ID_PATTERN.test(def.id)) throw new Error(`bad action id ${def.id}`)
+  if (!Number.isInteger(def.version) || def.version < 1) throw new Error(`bad action version ${def.id}`)
+  if (!getJobClass(def.jobClass)) throw new Error(`action ${def.id} names unknown job class ${String(def.jobClass)}`)
+  for (const c of def.touches ?? []) if (!getDataClass(c)) throw new Error(`action ${def.id} names unknown data class ${c}`)
+  if (def.class === 'read_only' && (def.touches ?? []).length > 0) throw new Error(`read-only action ${def.id} cannot declare data it changes`)
   if (registry.has(def.id)) throw new Error(`duplicate action ${def.id}`)
   if (def.class === 'destructive' && (def.schedulable || !def.confirmPhrase)) throw new Error(`destructive action ${def.id} must be unschedulable and need a typed confirmation`)
   registry.set(def.id, def as unknown as ActionDef<never>)
 }
 export const getAction = (id: string): ActionDef<Record<string, unknown>> | undefined => registry.get(id) as unknown as ActionDef<Record<string, unknown>> | undefined
-export const listActions = (): Array<{ id: string; version: number; title: string; class: ActionClass; schedulable: boolean; confirmPhrase: string | null }> =>
-  [...registry.values()].map((d) => ({ id: d.id, version: d.version, title: d.title, class: d.class, schedulable: d.schedulable, confirmPhrase: d.confirmPhrase ?? null })).sort((a, b) => a.id.localeCompare(b.id))
+export const listActions = (): Array<{ id: string; version: number; title: string; class: ActionClass; jobClass: JobClassId; schedulable: boolean; confirmPhrase: string | null; touches: string[] }> =>
+  [...registry.values()].map((d) => ({ id: d.id, version: d.version, title: d.title, class: d.class, jobClass: d.jobClass, schedulable: d.schedulable, confirmPhrase: d.confirmPhrase ?? null, touches: d.touches ?? [] })).sort((a, b) => a.id.localeCompare(b.id))
 
 // ---- rows ---------------------------------------------------------------------------------------------------------
 

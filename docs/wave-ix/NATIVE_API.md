@@ -28,3 +28,7 @@ An action is previewed, approved and executed in three separate administrator ca
 * `POST /api/v1/admin/actions/previews/:previewId/execute` run the approved preview. A stale approval (the target changed) is refused; a repeat with the same approval reports the same action and never runs twice.
 * `POST /api/v1/admin/actions/:id/run` start a read-only action (no approval needed).
 * `POST /api/v1/admin/actions/:id/cancel` ask a running action to stop at its next safe point.
+
+## Extension prerequisites (no new routes)
+
+`GET /api/v1/admin/actions/registry` now also reports, per action type, its named `jobClass` and the data classes it `touches`. Probe, rule and action registration is closed after start-up; data is classified authoritative, derived or external; each class of administration data has its own retention policy. None of this adds a route: the API inventory test still lists every route.
