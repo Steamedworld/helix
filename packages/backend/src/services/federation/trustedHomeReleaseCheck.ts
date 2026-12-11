@@ -263,6 +263,24 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     vt('intel_benchmark_framework', 'tests/intelBenchmark.test.ts', 'tests/intelCuratorQuality.test.ts')
     // Native phone/tablet intelligence: API client contract and the production adapter's mapping (no native ranking).
     gates.push(runAndroidGate('native_intelligence_parity', repoRoot, ':core-data:test --tests app.helix.data.IntelligenceApiTest :cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixIntelligenceTest --tests app.helix.cinema.helix.ConstellationLayoutTest'))
+    // Wave IX administration gates (added in Wave IX; the 40 earlier gates are unchanged). Simulated, in-process tests only: none of
+    // these is evidence of physical or operational behaviour on a real Home, a real drive or a real network.
+    // Probe correctness and bounds, deterministic findings and their lifecycle, registry closure, area probes (libraries, homes, playback).
+    vt('admin_probes_findings', 'tests/adminHealth.test.ts', 'tests/adminRegistry.test.ts', 'tests/adminLibrary.test.ts', 'tests/adminFederation.test.ts')
+    // Authorization: administrator-only routes, preview integrity, approval binding and expiry, stale-approval rejection, replay protection,
+    // idempotent execution, typed confirmation for destructive actions, honest verification and crash recovery.
+    vt('admin_action_authorization', 'tests/adminActions.test.ts')
+    // Storage destination safety, missing-volume protection, backup container integrity, restore isolation and rehearsal.
+    vt('admin_storage_backup_safety', 'tests/adminStorage.test.ts', 'tests/adminBackup.test.ts')
+    // Scheduled maintenance authorization, windows, budgets, suspension, digest and retention; the governor pressure guard is veto-only.
+    vt('admin_scheduled_maintenance', 'tests/adminAutomation.test.ts')
+    vt('admin_governor_veto_only', 'tests/adminGovernorVeto.test.ts')
+    // Administration works with intelligence disabled and gives identical findings for identical facts with it enabled.
+    vt('admin_intelligence_independence', 'tests/adminIntelligenceParity.test.ts')
+    // Native phone/tablet summary parity: the Home's wire output, the web console's wording, read-only calls (JVM tests; no Android SDK needed).
+    vt('admin_native_wire_fixture', 'tests/adminNativeParity.test.ts')
+    kt('native_admin_summary_parity', ':core-data:test', 'app.helix.data.HomeHealthParityTest', 'app.helix.data.AdminApiTest')
+    gates.push(runAndroidGate('native_admin_adapter', repoRoot, ':cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixAdministrationTest'))
     {
       const wp = join(repoRoot, 'clients/android/gradle/wrapper/gradle-wrapper.properties')
       const vm = join(repoRoot, 'clients/android/gradle/verification-metadata.xml')
@@ -277,7 +295,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
