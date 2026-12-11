@@ -58,7 +58,7 @@ export function ProductionControl() {
   if (caps && caps.ffmpeg.available && caps.software.qualification === 'not_run') needs.push({ t: 'Encoders have not been qualified', d: 'Run qualification in Playback.' })
   for (const l of libs ?? []) if (l.scan_status === 'error') needs.push({ t: `${l.name} failed to scan`, d: 'Check the library path.' })
   const table = (head: string[], rows: React.ReactNode[][], cols: string) => (
-    <div role="table" style={{ overflow: 'auto' }}><div role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640 }}>{head.map((h) => <span key={h} role="columnheader" className="t-label" style={{ ...cell, fontSize: 10 }}>{h}</span>)}</div>
+    <div role="table" tabIndex={0} aria-label={head.filter(Boolean).join(', ') || 'Table'} style={{ overflow: 'auto' }}><div role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640 }}>{head.map((h) => <span key={h} role="columnheader" className="t-label" style={{ ...cell, fontSize: 10 }}>{h}</span>)}</div>
       {rows.map((r, i) => <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640, alignItems: 'center' }}>{r.map((c, j) => <span key={j} role="cell" style={cell}>{c}</span>)}</div>)}</div>)
   return (
     <div data-screen-label="Helix Control" style={{ position: 'absolute', inset: 0, zIndex: 80, background: 'var(--c-bg)', display: 'flex' }}>
@@ -67,7 +67,7 @@ export function ProductionControl() {
         {SECS.map(([k, l]) => <button key={k} onClick={() => setSec(k)} aria-current={sec === k ? 'page' : undefined} style={{ display: 'block', width: '100%', height: 40, padding: '0 10px', border: 0, borderLeft: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}`, background: sec === k ? 'rgba(255,255,255,.05)' : 'none', color: sec === k ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', textAlign: 'left' }}>{l}{k === 'attention' && summary && summary.summary.unresolved > 0 ? <span className="muted" style={{ marginLeft: 8, font: '400 12px var(--mono)' }} aria-label={`${summary.summary.unresolved} unresolved`}>{summary.summary.unresolved}</span> : null}</button>)}
         <div style={{ marginTop: 18, padding: '0 10px' }}><Key variant="text" onClick={() => go('/')}>Leave Control</Key></div>
       </nav>
-      <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '22px 28px 60px' }}>
+      <div tabIndex={0} aria-label="Helix Control content" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '22px 28px 60px' }}>
         {msg && <div role="status" className="banner" style={{ marginBottom: 14 }}>{msg}</div>}
         {err[sec] && <div role="alert" className="banner" style={{ marginBottom: 14 }}>{err[sec]}</div>}
         {sec === 'overview' && <>
@@ -78,7 +78,7 @@ export function ProductionControl() {
           <div className="t-label" style={{ fontSize: 10, margin: '26px 0 8px' }}>STATUS</div>
           {health ? table(['ITEM', 'VALUE'], [['Server', <><Dot c={health.status === 'ok' ? 'var(--c-ok)' : 'var(--c-attn)'} />{health.status}</>], ['Version', health.version], ['Node', health.node], ['Auto-sync', health.autoSync.enabled ? `every ${Math.round(health.autoSync.intervalMs / 60000)} min` : 'off'], ['Trusted Homes', health.trustedHomeSync ? `${health.trustedHomeSync.healthy} healthy of ${health.trustedHomeSync.total}` : '—'], ['Libraries', libs ? String(libs.length) : '—'], ['Signed-in devices', sessions ? String(sessions.length) : '—']], '220px 1fr') : <div className="muted">Reading…</div>}
           <div className="t-label" style={{ fontSize: 10, margin: '26px 0 8px' }}>NOT YET AVAILABLE IN THIS CONSOLE</div>
-          <div className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>{UNAVAILABLE.join(' · ')}. Use the <a href="/classic">classic console</a> for the first two.</div></>}
+          <div className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>{UNAVAILABLE.join(' · ')}. Use the <a href="/classic" style={{ textDecoration: "underline" }}>classic console</a> for the first two.</div></>}
         {sec === 'libraries' && <AreaSection title="Libraries" area="libraries" summary={summary} onChanged={() => void loadSummary()} blurb="What is catalogued, whether the files are still where Helix last saw them, and metadata quality. A file is only called missing when its drive answered normally; nothing here removes media or catalogue entries.">
           {libs === null ? <div className="muted">Reading…</div> : libs.length === 0 ? <div className="muted">No libraries yet.</div> : table(['NAME', 'KIND', 'STATE', ''], libs.map((l) => [l.name, l.kind, l.scan_status, <Key style={{ minHeight: 30, height: 30, fontSize: 12 }} onClick={() => void scan(l)}>Scan</Key>]), '1.4fr 120px 140px 90px')}</AreaSection>}
         {sec === 'attention' && <AttentionSection summary={summary} onChanged={() => void loadSummary()} />}

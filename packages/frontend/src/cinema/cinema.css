@@ -98,7 +98,7 @@
 
 /* Panels, dialogs, menus */
 .cos .panel { background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); }
-.cos .scrim { position: absolute; inset: 0; background: rgba(5,5,6,.72); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; animation: cosIn .2s both; }
+.cos .scrim { position: absolute; inset: 0; background: rgba(5,5,6,.72); z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; animation: cosIn .2s both; }
 .cos .dialog { width: min(480px, 100%); padding: 28px; background: var(--c-panel); border: 1px solid var(--c-line); border-radius: var(--r-panel); animation: cosUp .3s both; }
 .cos .dialog.attn { border-color: var(--c-attn-line); }
 .cos .dialog h2 { font: 300 30px/1.05 var(--font); letter-spacing: -.03em; margin: 10px 0 12px; }

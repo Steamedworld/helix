@@ -21,7 +21,7 @@ const dt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', 
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 function Table({ head, rows, cols }: { head: string[]; rows: React.ReactNode[][]; cols: string }) {
-  return <div role="table" style={{ overflow: 'auto' }}>
+  return <div role="table" tabIndex={0} aria-label={head.filter(Boolean).join(', ') || 'Table'} style={{ overflow: 'auto' }}>
     <div role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640 }}>{head.map((h) => <span key={h} role="columnheader" className="t-label" style={{ ...cellS, fontSize: 10 }}>{h}</span>)}</div>
     {rows.map((r, i) => <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640, alignItems: 'center' }}>{r.map((c, j) => <span key={j} role="cell" style={cellS}>{c}</span>)}</div>)}
   </div>
