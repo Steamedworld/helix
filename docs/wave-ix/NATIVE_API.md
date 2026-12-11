@@ -15,3 +15,16 @@ All routes are administrator-only. Anonymous requests answer 401 and ordinary me
 * `GET /api/v1/admin/health/rules` the fixed rule registry with each rule's version and last evaluation.
 * `GET /api/v1/admin/health/jobs` recent health-check and job runs.
 * `GET /api/v1/admin/health/settings`, `PUT /api/v1/admin/health/settings` thresholds, retention, check schedule. Validated.
+
+## Maintenance authorization (IX-B onward; web console only, never called by phone or tablet apps)
+
+An action is previewed, approved and executed in three separate administrator calls. The approval is bound to the administrator, their session, the action, the preview hash, the target and its fingerprint; it expires and works once. Execution is asynchronous: the answer says the action has started, and `GET /api/v1/admin/actions/:id` gives the verified outcome (`succeeded`, `failed` or `uncertain`).
+
+* `GET /api/v1/admin/actions/registry` the closed list of actions with their class (`read_only`, `maintenance`, `destructive`).
+* `GET /api/v1/admin/actions` the administrative action ledger (previews, executions, outcomes).
+* `GET /api/v1/admin/actions/:id` one ledger entry.
+* `POST /api/v1/admin/actions/:id/preview` what exactly would be touched, the expected changes, side effects, resource cost, recovery options and whether it is irreversible.
+* `POST /api/v1/admin/actions/previews/:previewId/approve` create a single-use approval; destructive actions require the typed confirmation phrase.
+* `POST /api/v1/admin/actions/previews/:previewId/execute` run the approved preview. A stale approval (the target changed) is refused; a repeat with the same approval reports the same action and never runs twice.
+* `POST /api/v1/admin/actions/:id/run` start a read-only action (no approval needed).
+* `POST /api/v1/admin/actions/:id/cancel` ask a running action to stop at its next safe point.

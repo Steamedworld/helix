@@ -36,6 +36,7 @@ import { constellationRoutes } from './routes/constellation'
 import { curatorRoutes } from './routes/curator'
 import { askRoutes } from './routes/ask'
 import { adminHealthRoutes } from './routes/adminHealth'
+import { adminActionRoutes } from './routes/adminActions'
 import { createAdminScheduler } from './services/admin/scheduler'
 import { getIntelRuntime } from './services/intel/runtime'
 import { enrichmentQueue } from './services/enrichmentQueue'
@@ -287,6 +288,8 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
 
   // Wave IX administration: findings, health, storage, backup, maintenance (administrator-only)
   app.register(adminHealthRoutes, { prefix: '/api/v1', db, localNodeId, dataDir: resolvedDataDir } as Parameters<typeof adminHealthRoutes>[1] & { prefix: string })
+
+  app.register(adminActionRoutes, { prefix: '/api/v1', db, localNodeId, dataDir: resolvedDataDir } as Parameters<typeof adminActionRoutes>[1] & { prefix: string })
 
   // Enrichment queue routes + background runner
   app.register(enrichmentQueueRoutes, {

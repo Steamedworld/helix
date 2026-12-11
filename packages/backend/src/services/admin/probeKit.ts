@@ -3,7 +3,7 @@ import type { DrizzleDB } from '../../db/client'
 import type { AdminContext, Facts, ProbeResult, ProbeStatus } from './types'
 
 /** Hard bounds every probe works inside. A probe that reaches one reports `partial` and says so; it never runs on. */
-export const PROBE_BOUNDS = { maxRows: 5000, maxSamples: 5, maxWalkEntries: 5000, maxWalkDepth: 6, maxFileChecks: 400, deadlineMs: 2500, maxFactsChars: 8192 } as const
+export const PROBE_BOUNDS = { maxRows: 5000, maxSamples: 5, maxWalkEntries: 4000, maxWalkDepth: 6, maxFileChecks: 400, deadlineMs: 400, maxFactsChars: 8192 } as const
 
 export interface ProbeDef {
   id: string

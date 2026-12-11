@@ -1,7 +1,8 @@
-import { sql } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { makeContext } from './context'
 import { runHealthCycle } from './engine'
+import { recoverInterrupted } from './actions'
+import './registry'
 import { readAdminSettings } from './settings'
 
 export interface AdminScheduler { start(): void; stop(): Promise<void>; tick(): Promise<void> }
@@ -33,10 +34,10 @@ export function createAdminScheduler(db: DrizzleDB, dataDir: string, localNodeId
   return {
     tick,
     start() {
+      // A crash can leave `executing` actions behind. They are resolved honestly at every start (never re-run), scheduler or not.
+      void recoverInterrupted(makeContext(db, dataDir, localNodeId)).catch(() => undefined)
       if (active || !enabled) return
       active = true
-      // A crash can leave `executing` actions behind; they are resolved honestly at startup (see actions recovery).
-      void db.run(sql`SELECT 1`)
       loop(over.startDelayMs ?? 45_000)
     },
     async stop() {
