@@ -45,7 +45,7 @@ class FixtureIntelligence(
         return Intel.Ok(DiscoveryResult(listOf(
             DiscoveryHit("harbour", null, listOf(AskReason("Genre: Television drama.", false, emptyList()), AskReason("Tagged “Grief and loss”, inferred from its description.", true, ev))),
             DiscoveryHit("nightbus", null, listOf(AskReason("Genre: Drama.", false, emptyList()))),
-        ), 2, null, understanding = SearchUnderstanding("discovery", shown, edits.drop, listOf("mood", "country"), listOf("runtime_known_only"), emptyList())))
+        ), 2, null, understanding = SearchUnderstanding("discovery", shown, edits.drop, listOf("mood", "country") + (if (query.contains("clowns")) listOf("exclusion", "genre_gaps") else emptyList()), listOf("runtime_known_only"), emptyList())))
     }
     override suspend fun similar(titleId: String): Intel<DiscoveryResult> = Intel.Ok(DiscoveryResult(listOf(DiscoveryHit("nightbus", MatchWhy(false, false, emptyList(), emptyList(), null, listOf("Drama"), listOf("Ann Lee")))), 1, null, "metadata"))
     override suspend fun themes(): Intel<List<ThemeInfo>> = Intel.Ok(listOf(ThemeInfo("grief", "Grief and loss", "Stories about mourning and recovery.", 4), ThemeInfo("isolation", "Isolation", "People far from others.", 3)))
@@ -103,6 +103,12 @@ class IntelligencePhoneShots : IntelShotBase() {
         open(PhoneRoute.Explore("glass"), FixtureIntelligence(IntelCaps("strong", false, true, true, true, true)))
         rule.onNodeWithContentDescription("Words and meaning").assertIsNotEnabled()
         rule.onNodeWithText("Matching by meaning is not available on this Home right now. Words search is working.").assertExists(); shot("in-ph-03-discovery-no-model")
+    }
+    @Test fun searchSaysWhenAnExclusionCouldNotBeReadAndWhenTitlesCouldNotBeChecked() {
+        val fx = FixtureIntelligence(); open(PhoneRoute.Explore("grief films without clowns"), fx)
+        rule.onNodeWithText("I could not match part of what you asked to leave out to a genre or theme, so nothing was removed for it and I added no meaning-based results.").assertExists()
+        rule.onNodeWithText("Some titles list no genre, so I left them out rather than risk showing something you asked to exclude.").assertExists()
+        rule.onNodeWithText("Not used: mood or feeling, country of origin. Your libraries don’t record these, so Helix doesn’t guess.").assertExists()
     }
     @Test fun searchShowsWhatItUnderstoodAndEveryConditionCanBeRemoved() {
         val fx = FixtureIntelligence(); open(PhoneRoute.Explore("cozy grief dramas from the 1990s from japan without war"), fx)

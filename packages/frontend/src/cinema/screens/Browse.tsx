@@ -7,7 +7,7 @@ import { Poster, SectionLabel } from '../components/Tiles'
 import { EmptyState, LoadingGrid } from '../components/States'
 import { Thread } from '../components/Thread'
 import type { CinemaTitle, Collection, LibraryQuery, SearchUnderstanding } from '../data/types'
-import { NOTICE, UNSUPPORTED_TEXT } from './AskHelix'
+import { NOTICE, UNSUPPORTED_TEXT, splitUnsupported } from './AskHelix'
 
 type Adjust = NonNullable<LibraryQuery['adjust']>
 const chipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 4px 0 10px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }
@@ -43,7 +43,8 @@ export function Understanding({ u, onRemove, onRestore, onAdjust, onWordsOnly, o
         <Key style={{ minHeight: 30, height: 30, fontSize: 13 }} onClick={() => setEdit(null)}>Cancel</Key>
       </form>}
       {u.removed.length > 0 && <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>Removed: {u.removed.map((id) => <button key={id} onClick={() => onRestore(id)} style={{ border: 0, background: 'none', color: 'var(--c-accent)', font: '600 12px var(--font)', padding: '0 6px' }} aria-label={`Put back ${id.split(':').slice(1).join(':') || id}`}>{id.split(':').slice(1).join(':') || id} · put back</button>)}</div>}
-      {u.unsupported.length > 0 && <div role="note" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>Not used: {u.unsupported.map((x) => UNSUPPORTED_TEXT[x] ?? x).join(', ')}. Your libraries don’t record {u.unsupported.length === 1 ? 'this' : 'these'}, so Helix doesn’t guess.</div>}
+      {splitUnsupported(u.unsupported).missing.length > 0 && <div role="note" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>Not used: {splitUnsupported(u.unsupported).missing.map((x) => UNSUPPORTED_TEXT[x] ?? x).join(', ')}. Your libraries don’t record {splitUnsupported(u.unsupported).missing.length === 1 ? 'this' : 'these'}, so Helix doesn’t guess.</div>}
+      {splitUnsupported(u.unsupported).notes.map((n) => <div key={n} role="note" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>{n}</div>)}
       {u.notices.filter((n) => NOTICE[n]).map((n) => <div key={n} className="muted" style={{ fontSize: 12, marginTop: 6 }}>{NOTICE[n]}</div>)}
       {u.relaxations.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>Closest: {u.relaxations.map((r) => `without ${r.drop}, ${r.total} ${r.total === 1 ? 'title' : 'titles'}`).join(' · ')}</div>}
       <div style={{ display: 'flex', gap: 14, marginTop: 10, flexWrap: 'wrap' }}>

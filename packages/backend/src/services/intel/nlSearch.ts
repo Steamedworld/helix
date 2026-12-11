@@ -73,7 +73,7 @@ export function signalsOf(p: Plan): string[] {
   if (p.creators.length) s.push('creator')
   if (p.yearFrom !== undefined || p.yearTo !== undefined) s.push('year')
   if (p.maxMinutes !== undefined || p.minMinutes !== undefined) s.push('runtime')
-  if (p.excludeThemes.length || p.excludeGenres.length) s.push('exclude')
+  if (p.excludeThemes.length || p.excludeGenres.length || p.unapplied?.length) s.push('exclude')
   if (p.similarTo) s.push('similar')
   if (p.unwatched) s.push('unwatched')
   return s
@@ -175,7 +175,8 @@ export async function runInterpreted(db: DrizzleDB, scope: Scope, userId: string
   const plannerIds = ans.matches.map((m) => m.mediaItemId)
   const kinds = run.kinds ?? ['movie', 'show']
   const sem = await intelCandidates(db, (opts.queryText ?? '').slice(0, 200), 'semantic', { scope, filters: [sql`mi.kind IN (${inList(kinds)})`, ...planFilters(run, userId, true)], limit: depth })
-  const semIds = sem.degraded ? [] : sem.ranked.map((h) => h.mediaItemId).slice(0, depth)
+  // An exclusion the planner could not read is not enforced, so nothing inferred is added on top of the planner's own strict list.
+  const semIds = sem.degraded || run.unapplied?.length ? [] : sem.ranked.map((h) => h.mediaItemId).slice(0, depth)
   const scores = new Map<string, number>()
   for (const list of [plannerIds, semIds]) list.forEach((id, i) => scores.set(id, (scores.get(id) ?? 0) + 1 / (FUSION.rrfK + i + 1)))
   const fused = [...scores.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((x) => x[0])

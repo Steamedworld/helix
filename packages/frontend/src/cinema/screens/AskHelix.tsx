@@ -15,6 +15,12 @@ export const UNSUPPORTED_TEXT: Record<string, string> = {
   narrative_structure: 'narrative structure',
   awards: 'awards',
 }
+/** Codes that are about an exclusion, not about metadata the library lacks. They get their own sentence. */
+export const EXCLUSION_NOTE: Record<string, string> = {
+  exclusion: 'I could not match part of what you asked to leave out to a genre or theme, so nothing was removed for it and I added no meaning-based results.',
+  genre_gaps: 'Some titles list no genre, so I left them out rather than risk showing something you asked to exclude.',
+}
+export const splitUnsupported = (codes: string[]) => ({ missing: codes.filter((c) => !EXCLUSION_NOTE[c]), notes: codes.filter((c) => EXCLUSION_NOTE[c]).map((c) => EXCLUSION_NOTE[c]) })
 export const NOTICE: Record<string, string> = {
   similar_not_found: 'I could not find that title in the libraries you can see, so I did not look for similar ones.',
   personal_needs_consent: 'Personal taste is off. Turn on personal suggestions in Personal Curator to use it here.',
@@ -69,7 +75,8 @@ export function AskHelix() {
         <section aria-label="Answer" style={{ marginTop: 22, maxWidth: 780 }}>
           <div role="status" style={{ fontSize: 16, lineHeight: 1.5 }}>{answer.summary}</div>
           {answer.understood.length > 0 && <div aria-label="What Helix understood" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0' }}>{answer.understood.map((c, i) => <span key={i} className="chip">{c.label}</span>)}</div>}
-          {answer.unsupported.length > 0 && <div className="muted" style={{ fontSize: 13, margin: '8px 0', lineHeight: 1.5 }}>Helix cannot answer by {answer.unsupported.map((u) => UNSUPPORTED_TEXT[u] ?? u).join(', ')}: the library does not store that. I ignored it rather than guess.</div>}
+          {splitUnsupported(answer.unsupported).missing.length > 0 && <div className="muted" style={{ fontSize: 13, margin: '8px 0', lineHeight: 1.5 }}>Helix cannot answer by {splitUnsupported(answer.unsupported).missing.map((u) => UNSUPPORTED_TEXT[u] ?? u).join(', ')}: the library does not store that. I ignored it rather than guess.</div>}
+          {splitUnsupported(answer.unsupported).notes.map((n) => <div key={n} role="note" className="muted" style={{ fontSize: 13, margin: '8px 0', lineHeight: 1.5 }}>{n}</div>)}
           {answer.notices.map((n) => <div key={n} className="muted" style={{ fontSize: 13, margin: '6px 0' }}>{NOTICE[n]}</div>)}
           {answer.relaxations.length > 0 && <div style={{ fontSize: 13, margin: '10px 0' }}>To see more: {answer.relaxations.map((r) => `drop ${r.drop} (${r.total})`).join(', or ')}.</div>}
           <ul style={{ listStyle: 'none', margin: '14px 0 0', padding: 0 }}>

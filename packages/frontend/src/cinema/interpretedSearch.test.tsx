@@ -105,6 +105,16 @@ describe('interpreted search: Search screen', () => {
     expect(ensure.mock.calls.at(-1)![0].adjust).toEqual({ yearFrom: 1985, yearTo: undefined })
   })
 
+  it('says when an exclusion could not be read and when titles could not be checked, in their own sentences', async () => {
+    const { s } = fake({ ...U, unsupported: ['exclusion', 'genre_gaps'] })
+    renderIt(s)
+    await type('grief films without clowns')
+    const notes = screen.getAllByRole('note').map((n) => n.textContent ?? '')
+    expect(notes.some((t) => /could not match part of what you asked to leave out/.test(t) && /no meaning-based results/.test(t))).toBe(true)
+    expect(notes.some((t) => /list no genre, so I left them out/.test(t))).toBe(true)
+    expect(notes.some((t) => /Not used:/.test(t))).toBe(false) // these are not "metadata the library lacks"
+  })
+
   it('can search the words instead, and hands the request to Ask Helix for a conversation', async () => {
     const { s, ensure } = fake(U)
     renderIt(s)

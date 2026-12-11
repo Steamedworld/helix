@@ -33,6 +33,7 @@ export function mergePlans(prev: Plan, next: Plan): Plan {
   out.personal = prev.personal || next.personal
   out.text = next.text || prev.text
   out.unsupported = uniq(prev.unsupported, next.unsupported)
+  out.unapplied = uniq(prev.unapplied ?? [], next.unapplied ?? []).slice(0, 4)
   return out
 }
 

@@ -75,6 +75,8 @@ export function planFilters(plan: Plan, userId: string, strictExclusions = false
   if (plan.excludeThemes.length) where.push(sql`NOT EXISTS (SELECT 1 FROM ${EFF} x WHERE x.item = mi.id AND x.theme IN (${inList(plan.excludeThemes)}))`)
   // Strict: a title not yet classified under the current taxonomy cannot be shown to be free of an excluded theme, so it is left out.
   if (plan.excludeThemes.length && strictExclusions) where.push(sql`EXISTS (SELECT 1 FROM intel_classified c WHERE c.media_item_id = mi.id AND c.taxonomy_version = ${TAXONOMY_VERSION})`)
+  // Strict: a title that lists no genre at all cannot be shown to be free of an excluded genre, so it is left out (and runPlan says so).
+  if (plan.excludeGenres.length && strictExclusions) where.push(sql`EXISTS (SELECT 1 FROM media_genres g0 WHERE g0.media_item_id = mi.id)`)
   if (plan.unwatched) where.push(sql`NOT EXISTS (SELECT 1 FROM watch_states w WHERE w.user_id = ${userId} AND w.media_item_id = mi.id AND w.completed = 1)`)
   return where
 }
@@ -109,12 +111,13 @@ function drops(p: Plan): Drop[] {
 }
 
 /**
- * `offset`, `maxLimit` and `strictExclusions` exist for interpreted ordinary search; Ask Helix leaves them unset and behaves as before.
+ * `offset` and `maxLimit` exist for interpreted ordinary search. Exclusions are strict everywhere by default (a title that cannot be checked
+ * against an excluded genre or theme is left out and the gap is disclosed); `strictExclusions: false` exists only for tests of the old behaviour.
  */
 export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan: Plan, opts: { limit?: number; mode?: 'basic' | 'assisted'; now?: number; offset?: number; maxLimit?: number; strictExclusions?: boolean } = {}): Promise<AskAnswer> {
   const limit = Math.max(1, Math.min(Math.min(opts.maxLimit ?? 24, 60), opts.limit ?? 12))
   const offset = Math.max(0, Math.min(CAND_CAP, opts.offset ?? 0))
-  const strict = opts.strictExclusions === true
+  const strict = opts.strictExclusions !== false
   const mode = opts.mode ?? 'basic'
   const notices: AskAnswer['notices'] = []
   if (planIsEmpty(plan)) {
@@ -141,6 +144,12 @@ export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan:
     lex = new Map(hits.map((h) => [h.mediaItemId, { score: h.score, terms: h.terms }]))
   }
   const { rows, total } = await candidates(db, scope, userId, plan, 200, { simIds, lex }, strict)
+  // Titles with no genre information cannot be checked against an excluded genre: said out loud, never silently included.
+  const unsupported = [...plan.unsupported]
+  if (strict && plan.excludeGenres.length) {
+    const gaps = db.get<{ n: number }>(sql`SELECT count(*) AS n FROM media_items mi WHERE ${sql.join([scopeSql(scope), sql`mi.kind IN ('movie', 'show')`, ...planFilters({ ...plan, excludeGenres: [] }, userId, true), sql`NOT EXISTS (SELECT 1 FROM media_genres g1 WHERE g1.media_item_id = mi.id)`], sql` AND `)}`)?.n ?? 0
+    if (gaps > 0 && !unsupported.includes('genre_gaps')) unsupported.push('genre_gaps')
+  }
 
   // taste: only with the member's consent, only their own profile
   let taste: { themes: Map<string, number>; genres: Map<string, number> } | null = null
@@ -212,5 +221,5 @@ export async function runPlan(db: DrizzleDB, scope: Scope, userId: string, plan:
   const summary = total > 0
     ? `${total === 1 ? '1 title matches' : `${total} titles match`}${what ? `: ${what}` : ''}.${total > matches.length ? ` Showing the best ${matches.length}.` : ''}`
     : `Nothing in the libraries you can see matches all of that${relaxations.length ? `. Closest: without ${relaxations[0].drop}, ${relaxations[0].total} ${relaxations[0].total === 1 ? 'title' : 'titles'}` : ''}.`
-  return { mode, summary, understood, unsupported: plan.unsupported, matches, total, relaxations, notices }
+  return { mode, summary, understood, unsupported, matches, total, relaxations, notices }
 }

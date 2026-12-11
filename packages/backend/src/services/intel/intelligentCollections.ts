@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import type { DrizzleDB } from '../../db/client'
 import { EFF } from './constellation'
 import { inList, scopeSql, type Scope } from './scope'
-import { THEMES_V1 } from './taxonomy'
+import { TAXONOMY_VERSION, THEMES_V1 } from './taxonomy'
 
 /**
  * Intelligent collections: a bounded, validated rule structure over the theme taxonomy plus a few catalogue filters,
@@ -70,6 +70,8 @@ export function evaluateIntelligent(db: DrizzleDB, scope: Scope, userId: string,
   const need = rules.match === 'all' ? rules.themes.length : 1
   const where: SQL[] = [scopeSql(scope), sql`mi.kind IN ('movie', 'show')`]
   if (rules.excludeThemes?.length) where.push(sql`NOT EXISTS (SELECT 1 FROM ${EFF} x WHERE x.item = mi.id AND x.theme IN (${inList(rules.excludeThemes)}))`)
+  // A title not yet classified under the current taxonomy cannot be shown to be free of an excluded theme, so it is left out.
+  if (rules.excludeThemes?.length) where.push(sql`EXISTS (SELECT 1 FROM intel_classified c WHERE c.media_item_id = mi.id AND c.taxonomy_version = ${TAXONOMY_VERSION})`)
   if (rules.genres?.length) where.push(sql`EXISTS (SELECT 1 FROM media_genres g WHERE g.media_item_id = mi.id AND lower(g.genre) IN (${inList(rules.genres.map((g) => g.toLowerCase()))}))`)
   if (rules.yearFrom !== undefined) where.push(sql`mi.year >= ${rules.yearFrom}`)
   if (rules.yearTo !== undefined) where.push(sql`mi.year <= ${rules.yearTo}`)

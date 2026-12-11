@@ -9,7 +9,7 @@ export interface AskAnswer {
   mode: 'basic' | 'assisted'
   summary: string
   understood: Array<{ kind: string; label: string }>
-  unsupported: Array<'mood' | 'country' | 'language' | 'cinematic_tradition' | 'narrative_structure' | 'awards'>
+  unsupported: Array<'mood' | 'country' | 'language' | 'cinematic_tradition' | 'narrative_structure' | 'awards' | 'exclusion' | 'genre_gaps'>
   matches: AskMatch[]
   total: number
   relaxations: Array<{ drop: string; total: number }>

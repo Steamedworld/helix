@@ -141,6 +141,13 @@ object IntelText {
         "mood" to "mood or feeling", "country" to "country of origin", "language" to "spoken language",
         "cinematic_tradition" to "cinematic tradition", "narrative_structure" to "narrative structure", "awards" to "awards",
     )
+    /** Codes about an exclusion, not about metadata the library lacks. Same wording as the web client. */
+    val exclusionNotes = mapOf(
+        "exclusion" to "I could not match part of what you asked to leave out to a genre or theme, so nothing was removed for it and I added no meaning-based results.",
+        "genre_gaps" to "Some titles list no genre, so I left them out rather than risk showing something you asked to exclude.",
+    )
+    fun missing(codes: List<String>) = codes.filter { it !in exclusionNotes }
+    fun exclusionLines(codes: List<String>) = codes.mapNotNull { exclusionNotes[it] }
     fun degraded(code: String?) = when (code) {
         null, "" -> null
         "semantic_unavailable" -> "Matching by meaning is not available right now, so these are word matches."

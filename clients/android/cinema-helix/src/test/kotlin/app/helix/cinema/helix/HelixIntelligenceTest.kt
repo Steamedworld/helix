@@ -108,6 +108,15 @@ class HelixIntelligenceTest {
         assertEquals("Added 40 days ago and never started. Matches Drama.", v.overlooked.single().reason); assertFalse(v.overlooked.single().inferred)
     }
 
+    @Test fun exclusionCodesGetTheirOwnSentencesAndAreNeverReportedAsMissingMetadata() {
+        val codes = listOf("mood", "exclusion", "genre_gaps")
+        assertEquals(listOf("mood"), IntelText.missing(codes))
+        assertEquals(2, IntelText.exclusionLines(codes).size)
+        assertTrue(IntelText.exclusionLines(codes)[0].contains("could not match part of what you asked to leave out"))
+        assertTrue(IntelText.exclusionLines(codes)[1].contains("list no genre"))
+        assertTrue(IntelText.exclusionLines(listOf("mood", "country")).isEmpty())
+    }
+
     @Test fun askMapsEverythingTheHomeSaidIncludingWhatItCannotAnswer() = runBlocking {
         server.enqueue(ok("""{"conversationId":"c1","turn":2,"mode":"basic","summary":"Found 1 of 4.","understood":[{"kind":"theme","label":"Grief"}],"unsupported":["mood","awards"],"matches":[{"mediaItemId":"m1","score":1,"why":[{"kind":"theme","text":"About grief","truth":"inferred","evidence":[{"field":"overview","snippet":"loss"}]},{"kind":"genre","text":"Drama","truth":"fact","evidence":[]}]}],"total":4,"relaxations":[{"drop":"under two hours","total":9}],"notices":["runtime_known_only"],"items":[{"id":"m1","kind":"movie","title":"A"}]}"""))
         val a = (intel().ask("sad dramas", "c1") as Intel.Ok).value

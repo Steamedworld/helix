@@ -175,7 +175,9 @@ fun AskScreen(wide: Boolean, prefill: String = "") {
         answer?.let { a ->
             CosText(a.summary, CosType.body(16, Cos.Text), Modifier.padding(top = 20.dp).semantics { contentDescription = a.summary })
             if (a.understood.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { a.understood.forEach { c -> IntelTag(c) } }
-            if (a.unsupported.isNotEmpty()) IntelNote("Helix cannot answer by ${a.unsupported.joinToString(", ") { IntelText.unsupported[it] ?: it }}: the library does not store it, so it was not guessed.", Modifier.padding(top = 6.dp))
+            val unusable = IntelText.missing(a.unsupported)
+            if (unusable.isNotEmpty()) IntelNote("Helix cannot answer by ${unusable.joinToString(", ") { IntelText.unsupported[it] ?: it }}: the library does not store it, so it was not guessed.", Modifier.padding(top = 6.dp))
+            IntelText.exclusionLines(a.unsupported).forEach { IntelNote(it, Modifier.padding(top = 6.dp)) }
             a.notices.forEach { n -> IntelText.askNotice[n]?.let { IntelNote(it) } }
             if (a.relaxations.isNotEmpty()) IntelNote("To see more: " + a.relaxations.joinToString(", or ") { "drop ${it.first} (${it.second})" } + ".")
             a.matches.forEach { m -> s.title(m.titleId)?.let { t ->

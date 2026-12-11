@@ -118,8 +118,10 @@ fun Understanding(u: SearchUnderstanding, onRemove: (String) -> Unit, onRestore:
             u.removed.forEach { id -> val name = id.substringAfter(':', id)
                 CosText("$name · put back", CosType.body(12, Cos.Accent, FontWeight.SemiBold), Modifier.heightIn(min = 32.dp).clickable(role = Role.Button) { onRestore(id) }.semantics { contentDescription = "Put back $name" }) }
         }
-        if (u.unsupported.isNotEmpty()) CosText("Not used: ${u.unsupported.joinToString(", ") { IntelText.unsupported[it] ?: it }}. Your libraries don’t record ${if (u.unsupported.size == 1) "this" else "these"}, so Helix doesn’t guess.",
+        val unusable = IntelText.missing(u.unsupported)
+        if (unusable.isNotEmpty()) CosText("Not used: ${unusable.joinToString(", ") { IntelText.unsupported[it] ?: it }}. Your libraries don’t record ${if (unusable.size == 1) "this" else "these"}, so Helix doesn’t guess.",
             CosType.body(13, Cos.Text), Modifier.padding(top = 10.dp))
+        IntelText.exclusionLines(u.unsupported).forEach { CosText(it, CosType.body(13, Cos.Text), Modifier.padding(top = 10.dp)) }
         u.notices.mapNotNull { IntelText.askNotice[it] }.forEach { IntelNote(it) }
         if (u.relaxations.isNotEmpty()) IntelNote("Closest: " + u.relaxations.joinToString(" · ") { (d, n) -> "without $d, $n ${if (n == 1) "title" else "titles"}" })
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
