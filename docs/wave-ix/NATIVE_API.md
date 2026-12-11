@@ -40,3 +40,7 @@ New findings appear in the existing findings API under the `libraries.*` rules (
 ## IX-D: backup and recovery (no new routes)
 
 Backups use the existing preview → approve → execute routes. New action types: `backup.register_destination`, `backup.unregister_destination`, `backup.create` (needs `secret`: the backup passphrase, at least 12 characters, sent only in the execute request body, never stored or logged), `backup.verify`, `backup.rehearse_restore` (needs `secret`), `backup.restore_to_directory` (needs `secret`; writes only into a new folder, never over a Home). A weak passphrase is rejected with `secret_invalid` (HTTP 400) before the approval is consumed. There is no action that deletes, prunes or uploads a backup, and no backup action can be scheduled except `backup.verify`. Findings appear under the `protection.*` rules.
+
+## IX-E: Trusted Home and playback diagnostics (no new routes)
+
+Findings appear under the `homes.*` rules (`peer_unreachable`, `peer_credentials`, `sync_failing`, `sync_stale`, `progress_backlog`, `revocation_undelivered`, `grants_changed`, `tombstone_reconciliation`, `clock_inconsistent`) and the `playback.*` rules (`peer_issue`, `session_errors`, `conversion_limit`, `files_unchecked`, `conversion_expected`, `session_replay`). They are derived only from records Helix already keeps; each finding states what the record says and what it cannot say (`uncertainty`). No finding carries a credential, token or peer address, and none proposes an automatic change. The health summary gains no new fields.

@@ -29,3 +29,17 @@ export function boundJson(v: unknown, max = MAX_FACTS_CHARS): string {
   if (s.length <= max) return s
   return canonical({ truncated: true, keys: v && typeof v === 'object' ? Object.keys(v as object).slice(0, 40) : [] })
 }
+
+/**
+ * Text that came from another Home or a failed request may quote an address, a header or a token. Diagnostics keep the shape of the
+ * message and drop anything that could be used to reach or impersonate: URLs, Authorization values, key=value secrets and long
+ * token-like runs.
+ */
+export function redactDiagnostic(v: unknown, max = 160): string {
+  const s = safeText(v, 1000)
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[address]')
+    .replace(/\b(authorization|bearer|basic)\b[:=\s]+\S+(\s+\S+)?/gi, '$1 [removed]')
+    .replace(/\b(token|secret|password|passphrase|key|credential|cookie|signature|sig)s?\b\s*[:=]\s*\S+/gi, '$1=[removed]')
+    .replace(/\b[A-Za-z0-9_\-+/=]{24,}\b/g, '[removed]')
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s
+}
