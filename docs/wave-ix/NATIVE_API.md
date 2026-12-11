@@ -36,3 +36,7 @@ An action is previewed, approved and executed in three separate administrator ca
 ## IX-C: library integrity (no new routes)
 
 New findings appear in the existing findings API under the `libraries.*` rules (`files_missing`, `files_unreadable`, `files_changed`, `files_flagged`, `stale_missing_flags`, `catalogue_inconsistent`, `duplicates_suggested`, `metadata_gaps`, `long_unmatched`, `hold_for_removal`). New action types: `library.scan`, `enrichment.retry_failed`, `search.rebuild`. A refused preview returns HTTP 409 with `details.reason` set to the action's own fixed reason code (for example `storage_suspect_unmounted`, `nothing_to_do`). `libraries.hold_for_removal` is a report only: it carries no action, and no action type can remove catalogue entries or media.
+
+## IX-D: backup and recovery (no new routes)
+
+Backups use the existing preview → approve → execute routes. New action types: `backup.register_destination`, `backup.unregister_destination`, `backup.create` (needs `secret`: the backup passphrase, at least 12 characters, sent only in the execute request body, never stored or logged), `backup.verify`, `backup.rehearse_restore` (needs `secret`), `backup.restore_to_directory` (needs `secret`; writes only into a new folder, never over a Home). A weak passphrase is rejected with `secret_invalid` (HTTP 400) before the approval is consumed. There is no action that deletes, prunes or uploads a backup, and no backup action can be scheduled except `backup.verify`. Findings appear under the `protection.*` rules.

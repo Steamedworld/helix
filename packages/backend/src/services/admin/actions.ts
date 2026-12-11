@@ -51,6 +51,10 @@ export interface RunHandle {
   secret?: string
   /** The preview the administrator approved. A run that recomputes its work must find the same fingerprint, or refuse. */
   approved: PreviewBody
+  /** The administrator who approved this run (null for a read-only run that needed no approval). */
+  actorUserId: string | null
+  /** The action record this run belongs to. */
+  actionRowId: string
 }
 
 export interface ActionDef<T = Record<string, unknown>> {
@@ -68,6 +72,8 @@ export interface ActionDef<T = Record<string, unknown>> {
   confirmPhrase?: string
   /** The execute request must carry a secret (a backup passphrase). It is held in memory for the run and never stored or logged. */
   needsSecret?: boolean
+  /** Checked BEFORE the approval is consumed, so a weak or malformed secret costs the administrator nothing. Returns a message when unacceptable. */
+  validateSecret?(secret: string): string | null
   /** Serialises actions that must not overlap (default: the action id). */
   lockGroup?: string
   parseTarget(raw: unknown): { ok: true; targetId: string; target: T } | { ok: false; message: string }
@@ -76,7 +82,7 @@ export interface ActionDef<T = Record<string, unknown>> {
   /** Reads the world to confirm the effect. It never trusts what run returned. */
   verify(ctx: AdminContext, target: T, outcome: Record<string, FactValue>): Promise<{ ok: boolean; detail: Record<string, FactValue> }>
   /** After a crash: did the interrupted run take effect? Absent or `unknown` → recorded as uncertain, never re-run. */
-  recover?(ctx: AdminContext, target: T): Promise<'applied' | 'not_applied' | 'unknown'>
+  recover?(ctx: AdminContext, target: T, rowId: string): Promise<'applied' | 'not_applied' | 'unknown'>
   cancel?(ctx: AdminContext, target: T): boolean
 }
 
@@ -208,7 +214,7 @@ export function approvePreview(ctx: AdminContext, who: Approver, previewId: stri
 export type ExecuteOutcome =
   | { ok: true; started: true; replayed: false; row: ActionRow }
   | { ok: true; started: false; replayed: true; row: ActionRow }
-  | { ok: false; code: 'not_found' | 'not_admin' | 'invalid_approval' | 'approval_expired' | 'wrong_context' | 'stale_approval' | 'busy' | 'secret_required'; message: string; row?: ActionRow }
+  | { ok: false; code: 'not_found' | 'not_admin' | 'invalid_approval' | 'approval_expired' | 'wrong_context' | 'stale_approval' | 'busy' | 'secret_required' | 'secret_invalid'; message: string; row?: ActionRow }
 
 interface ApprovalRow { id: string; preview_id: string; user_id: string; context_ref: string; action_id: string; preview_hash: string; target_id: string; target_fingerprint: string; token_hash: string; expires_at: string; used_at: string | null; invalidated_at: string | null }
 
@@ -245,6 +251,7 @@ export async function executeApproved(ctx: AdminContext, who: Approver, previewI
   if (row.status !== 'previewed') return { ok: false, code: 'invalid_approval', message: 'That preview is no longer open', row: toRow(row) }
   if (appr.action_id !== row.action_id || appr.preview_hash !== row.preview_hash || appr.target_id !== row.target_id || appr.target_fingerprint !== row.target_fingerprint) return reject('binding_mismatch', 'stale_approval', 'The approval does not match this preview')
   if (def.needsSecret && !extra.secret) return { ok: false, code: 'secret_required', message: 'A passphrase is required' }
+  if (def.needsSecret && extra.secret) { const bad = def.validateSecret?.(extra.secret); if (bad) return { ok: false, code: 'secret_invalid', message: safeText(bad, 200) } }
 
   // Time-of-check / time-of-use: recompute the preview from the LIVE target. Any change at all invalidates the approval.
   const target = jp<Record<string, unknown>>(row.target_json, {})
@@ -274,7 +281,7 @@ export async function executeApproved(ctx: AdminContext, who: Approver, previewI
     return { ok: true, started: false, replayed: true, row: getActionRow(ctx.db, previewId)! }
   }
   const abort = new AbortController()
-  const done = (async () => { await finish(ctx, def, previewId, parsed.target, { signal: abort.signal, secret: extra.secret, approved: fresh }) })()
+  const done = (async () => { await finish(ctx, def, previewId, parsed.target, { signal: abort.signal, secret: extra.secret, approved: fresh, actorUserId: who.userId, actionRowId: previewId }) })()
     .catch(() => undefined).finally(() => { locks.delete(lock); inflight.delete(previewId) })
   inflight.set(previewId, { done, abort })
   return { ok: true, started: true, replayed: false, row: getActionRow(ctx.db, previewId)! }
@@ -322,7 +329,7 @@ export async function recoverInterrupted(ctx: AdminContext): Promise<{ recovered
     if (inflight.has(r.id)) continue
     const def = getAction(r.action_id)
     let verdict: 'applied' | 'not_applied' | 'unknown' = 'unknown'
-    try { if (def?.recover) verdict = await def.recover(ctx, jp(r.target_json, {})) } catch { verdict = 'unknown' }
+    try { if (def?.recover) verdict = await def.recover(ctx, jp(r.target_json, {}), r.id) } catch { verdict = 'unknown' }
     const status: ActionStatus = verdict === 'applied' ? 'succeeded' : verdict === 'not_applied' ? 'failed' : 'uncertain'
     ctx.db.run(sql`UPDATE admin_actions SET status = ${status}, finished_at = ${ctx.now().toISOString()}, error_code = 'interrupted', verification_json = ${boundJson({ recovered: true, verdict })} WHERE id = ${r.id} AND status = 'executing'`)
     if (status === 'uncertain') uncertain++; else recovered++
@@ -348,7 +355,7 @@ export async function runReadOnly(ctx: AdminContext, actor: { userId: string } |
     VALUES (${id}, ${def.id}, 'read_only', 'executing', ${origin}, ${actor?.userId ?? null}, ${t.targetId}, ${boundJson(t.target, 4000)}, ${p.fingerprint}, ${boundJson(p, 16_000)}, ${previewHashOf(def, t.targetId, t.target, p)}, ${at}, ${at}, ${at}, ${at})`)
   locks.add(lock)
   const abort = new AbortController()
-  const done = finish(ctx, def, id, t.target, { signal: abort.signal, approved: p }).catch(() => undefined).finally(() => { locks.delete(lock); inflight.delete(id) })
+  const done = finish(ctx, def, id, t.target, { signal: abort.signal, approved: p, actorUserId: actor?.userId ?? null, actionRowId: id }).catch(() => undefined).finally(() => { locks.delete(lock); inflight.delete(id) })
   inflight.set(id, { done, abort })
   return { ok: true, row: getActionRow(ctx.db, id)! }
 }

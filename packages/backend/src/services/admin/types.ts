@@ -94,6 +94,7 @@ export interface AdminSettings {
     backupActionDays: number
     longUnmatchedDays: number
     holdForRemovalDays: number
+    rehearsalWarnDays: number
     metadataGapWarnPct: number
     missingFilesWarn: number
     peerStaleHours: number

@@ -19,7 +19,7 @@ export async function adminActionRoutes(app: FastifyInstance, opts: { db: Drizzl
   const requireAdmin = makeRequireAdmin(db)
   const ctx = () => makeContext(db, opts.dataDir, opts.localNodeId)
   const who = (req: FastifyRequest) => ({ userId: req.user!.id, contextRef: req.deviceSessionId ?? req.sessionId ?? 'none' })
-  const status = (code: string): number => ({ unknown_action: 404, invalid_target: 400, refused: 409, too_many_previews: 429, not_admin: 403, not_found: 404, not_previewed: 409, expired: 410, confirmation_required: 400, different_administrator: 403, read_only: 400, invalid_approval: 403, approval_expired: 410, wrong_context: 403, stale_approval: 409, busy: 409, secret_required: 400, needs_approval: 400 } as Record<string, number>)[code] ?? 400
+  const status = (code: string): number => ({ unknown_action: 404, invalid_target: 400, refused: 409, too_many_previews: 429, not_admin: 403, not_found: 404, not_previewed: 409, expired: 410, confirmation_required: 400, different_administrator: 403, read_only: 400, invalid_approval: 403, approval_expired: 410, wrong_context: 403, stale_approval: 409, busy: 409, secret_required: 400, secret_invalid: 400, needs_approval: 400 } as Record<string, number>)[code] ?? 400
 
   app.get('/admin/actions/registry', { preHandler: requireAdmin }, async () => ok({ actions: listActions() }))
 
