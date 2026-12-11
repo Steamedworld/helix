@@ -35,6 +35,8 @@ import { intelligenceRoutes } from './routes/intelligence'
 import { constellationRoutes } from './routes/constellation'
 import { curatorRoutes } from './routes/curator'
 import { askRoutes } from './routes/ask'
+import { adminHealthRoutes } from './routes/adminHealth'
+import { createAdminScheduler } from './services/admin/scheduler'
 import { getIntelRuntime } from './services/intel/runtime'
 import { enrichmentQueue } from './services/enrichmentQueue'
 import { createTrustedHomeSyncScheduler } from './services/federation/trustedHomeSyncScheduler'
@@ -283,6 +285,9 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     db,
   } as Parameters<typeof adminRoutes>[1] & { prefix: string })
 
+  // Wave IX administration: findings, health, storage, backup, maintenance (administrator-only)
+  app.register(adminHealthRoutes, { prefix: '/api/v1', db, localNodeId, dataDir: resolvedDataDir } as Parameters<typeof adminHealthRoutes>[1] & { prefix: string })
+
   // Enrichment queue routes + background runner
   app.register(enrichmentQueueRoutes, {
     prefix: '/api/v1/enrichment-queue',
@@ -331,8 +336,12 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     dataDir: resolvedDataDir,
   })
 
+  // Wave IX: bounded read-only health checks, retention and the weekly digest. Inert in tests unless started explicitly.
+  const adminScheduler = createAdminScheduler(db, resolvedDataDir, localNodeId)
+
   app.addHook('onReady', async () => {
     ensureSearchIndex(db)
+    adminScheduler.start()
     getIntelRuntime(db).reconfigure() // inert unless an administrator enabled intelligence
     remoteRevocationWorker.start()
     enrichmentQueue.start(db)
@@ -344,6 +353,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
   })
 
   app.addHook('onClose', async () => {
+    await adminScheduler.stop()
     getIntelRuntime(db).stop()
     enrichmentQueue.stop()
     await trustedHomeSyncScheduler.stop()

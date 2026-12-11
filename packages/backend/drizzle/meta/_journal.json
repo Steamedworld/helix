@@ -260,6 +260,13 @@
       "when": 1765036800000,
       "tag": "0036_intelligence_curator",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1765123200000,
+      "tag": "0037_administration",
+      "breakpoints": true
     }
   ]
 }
