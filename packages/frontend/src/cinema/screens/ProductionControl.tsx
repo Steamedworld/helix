@@ -26,7 +26,20 @@ const when = (v: number | string | null) => (v ? new Date(v).toLocaleString('en-
 const Dot = ({ c }: { c: string }) => <span className="dot" style={{ background: c, marginRight: 8 }} />
 const UNAVAILABLE = ['Metadata correction', 'Collections administration', 'Native device administration']
 
+/** True on a narrow window (phone browser): Control then stacks, with its sections as a scrolling strip instead of a fixed side column. */
+function useNarrow(): boolean {
+  const q = '(max-width: 720px)'
+  const [n, setN] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(q).matches)
+  useEffect(() => {
+    if (!window.matchMedia) return
+    const m = window.matchMedia(q); const on = () => setN(m.matches)
+    on(); m.addEventListener?.('change', on); return () => m.removeEventListener?.('change', on)
+  }, [])
+  return n
+}
+
 export function ProductionControl() {
+  const narrow = useNarrow()
   const go = useNavigate()
   const [sec, setSec] = useState<Sec>('overview')
   const [health, setHealth] = useState<HealthResponse | null>(null)
@@ -61,13 +74,15 @@ export function ProductionControl() {
     <div role="table" tabIndex={0} aria-label={head.filter(Boolean).join(', ') || 'Table'} style={{ overflow: 'auto' }}><div role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640 }}>{head.map((h) => <span key={h} role="columnheader" className="t-label" style={{ ...cell, fontSize: 10 }}>{h}</span>)}</div>
       {rows.map((r, i) => <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: cols, minWidth: 640, alignItems: 'center' }}>{r.map((c, j) => <span key={j} role="cell" style={cell}>{c}</span>)}</div>)}</div>)
   return (
-    <div data-screen-label="Helix Control" style={{ position: 'absolute', inset: 0, zIndex: 80, background: 'var(--c-bg)', display: 'flex' }}>
-      <nav aria-label="Helix Control sections" style={{ flex: 'none', width: 220, borderRight: '1px solid var(--c-line)', padding: '18px 12px' }}>
-        <div style={{ padding: '0 10px 18px' }}><Mark scale={.6} label="Helix Control" /></div>
-        {SECS.map(([k, l]) => <button key={k} onClick={() => setSec(k)} aria-current={sec === k ? 'page' : undefined} style={{ display: 'block', width: '100%', height: 40, padding: '0 10px', border: 0, borderLeft: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}`, background: sec === k ? 'rgba(255,255,255,.05)' : 'none', color: sec === k ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', textAlign: 'left' }}>{l}{k === 'attention' && summary && summary.summary.unresolved > 0 ? <span className="muted" style={{ marginLeft: 8, font: '400 12px var(--mono)' }} aria-label={`${summary.summary.unresolved} unresolved`}>{summary.summary.unresolved}</span> : null}</button>)}
-        <div style={{ marginTop: 18, padding: '0 10px' }}><Key variant="text" onClick={() => go('/')}>Leave Control</Key></div>
+    <div data-screen-label="Helix Control" style={{ position: 'absolute', inset: 0, zIndex: 80, background: 'var(--c-bg)', display: 'flex', flexDirection: narrow ? 'column' : 'row' }}>
+      <nav aria-label="Helix Control sections" style={narrow
+        ? { flex: 'none', display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', borderBottom: '1px solid var(--c-line)', padding: '6px 8px' }
+        : { flex: 'none', width: 220, borderRight: '1px solid var(--c-line)', padding: '18px 12px' }}>
+        {!narrow && <div style={{ padding: '0 10px 18px' }}><Mark scale={.6} label="Helix Control" /></div>}
+        {SECS.map(([k, l]) => <button key={k} onClick={() => setSec(k)} aria-current={sec === k ? 'page' : undefined} style={{ display: 'block', flex: 'none', width: narrow ? 'auto' : '100%', height: 40, padding: '0 10px', border: 0, whiteSpace: 'nowrap', ...(narrow ? { borderBottom: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}` } : { borderLeft: `2px solid ${sec === k ? 'var(--c-accent)' : 'transparent'}` }), background: sec === k ? 'rgba(255,255,255,.05)' : 'none', color: sec === k ? 'var(--c-text)' : 'var(--c-muted)', font: '600 13px var(--font)', textAlign: 'left' }}>{l}{k === 'attention' && summary && summary.summary.unresolved > 0 ? <span className="muted" style={{ marginLeft: 8, font: '400 12px var(--mono)' }} aria-label={`${summary.summary.unresolved} unresolved`}>{summary.summary.unresolved}</span> : null}</button>)}
+        <div style={narrow ? { flex: 'none', padding: '0 10px', whiteSpace: 'nowrap' } : { marginTop: 18, padding: '0 10px' }}><Key variant="text" onClick={() => go('/')}>Leave Control</Key></div>
       </nav>
-      <div tabIndex={0} aria-label="Helix Control content" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '22px 28px 60px' }}>
+      <div tabIndex={0} aria-label="Helix Control content" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: narrow ? '16px 14px 60px' : '22px 28px 60px' }}>
         {msg && <div role="status" className="banner" style={{ marginBottom: 14 }}>{msg}</div>}
         {err[sec] && <div role="alert" className="banner" style={{ marginBottom: 14 }}>{err[sec]}</div>}
         {sec === 'overview' && <>

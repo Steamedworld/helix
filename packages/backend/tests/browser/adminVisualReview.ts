@@ -41,7 +41,7 @@ async function main() {
   const base = `http://127.0.0.1:${webPort}`
   const axeSource = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8')
   const browser = await pw.chromium.launch()
-  const results: Array<{ shot: string; viewport: string; axe: Array<{ id: string; impact: string; nodes: number; targets: string[] }>; errors: string[] }> = []
+  const results: Array<{ shot: string; viewport: string; overflowPx: number; axe: Array<{ id: string; impact: string; nodes: number; targets: string[] }>; errors: string[] }> = []
   const settle = async (page: any) => {
     await page.waitForLoadState('networkidle')
     const ok = await page.evaluate(async () => {
@@ -71,8 +71,9 @@ async function main() {
         await page.evaluate(axeSource)
         const res = await page.evaluate(async () => (window as any).axe.run(document, { resultTypes: ['violations'] }))
         const axe = res.violations.filter((v: any) => v.impact === 'serious' || v.impact === 'critical').map((v: any) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, targets: v.nodes.slice(0, 4).map((n: any) => n.target.join(' ')) }))
-        results.push({ shot: file, viewport: vp.name, axe, errors: [...errors] }); errors.length = 0
-        console.log(`${axe.length ? 'AXE ' : 'ok  '} ${file}${axe.length ? ' ' + JSON.stringify(axe) : ''}`)
+        const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+        results.push({ shot: file, viewport: vp.name, overflowPx, axe, errors: [...errors] }); errors.length = 0
+        console.log(`${axe.length || overflowPx > 1 ? 'FAIL' : 'ok  '} ${file}${axe.length ? ' ' + JSON.stringify(axe) : ''}${overflowPx > 1 ? ` page scrolls sideways by ${overflowPx}px` : ''}`)
       }
       const section = async (label: RegExp, name: string) => { await page.getByRole('button', { name: label }).first().click(); await shoot(name) }
 
@@ -105,7 +106,7 @@ async function main() {
     await browser.close(); await new Promise((r) => server.httpServer.close(r)); await app.close()
   }
   writeFileSync(join(outDir, 'review.json'), JSON.stringify({ generatedAt: new Date().toISOString(), data: 'synthetic catalogue and queue; no real Home', results }, null, 2))
-  const bad = results.filter((r) => r.axe.length || r.errors.length)
+  const bad = results.filter((r) => r.axe.length || r.errors.length || r.overflowPx > 1)
   console.log(`\n${results.length} screens captured; ${bad.length} with serious/critical axe findings or page errors`)
   process.exit(bad.length ? 1 : 0)
 }
