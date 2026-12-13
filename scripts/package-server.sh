@@ -12,7 +12,11 @@ pnpm install --frozen-lockfile >/dev/null
 pnpm build >/dev/null
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 D="$STAGE/helix-server-$SHORT"; mkdir -p "$D/packages/backend" "$D/packages/frontend" "$D/packages/shared"
-cp -r packages/backend/dist packages/backend/drizzle packages/backend/package.json "$D/packages/backend/"
+# Ship only what the server runs: not the compiled benchmarks, qualification scripts or tests that the build also emits.
+mkdir -p "$D/packages/backend/dist/backend"
+cp -r packages/backend/dist/backend/src "$D/packages/backend/dist/backend/"
+cp -r packages/backend/dist/shared "$D/packages/backend/dist/"
+cp -r packages/backend/drizzle packages/backend/package.json "$D/packages/backend/"
 cp -r packages/frontend/dist "$D/packages/frontend/"; cp packages/frontend/package.json "$D/packages/frontend/"
 cp packages/shared/package.json "$D/packages/shared/"; cp -r packages/shared/dist "$D/packages/shared/" 2>/dev/null || true
 cp package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs LICENSE "$D/"

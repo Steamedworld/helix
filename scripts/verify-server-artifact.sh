@@ -9,6 +9,7 @@ W="$(mktemp -d)"; PID=""; cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null |
 scripts/package-server.sh "$W/a" >/dev/null; scripts/package-server.sh "$W/b" >/dev/null
 A="$(sha256sum "$W"/a/helix-server-*.tar.gz | cut -d' ' -f1)"; B="$(sha256sum "$W"/b/helix-server-*.tar.gz | cut -d' ' -f1)"
 [ "$A" = "$B" ] || { echo "FAIL: artifact is not reproducible ($A vs $B)"; exit 1; }
+if tar tzf "$W"/a/helix-server-*.tar.gz | grep -qE "/(bench|tests|scripts)/"; then echo "FAIL: artifact contains benchmark, test or qualification code"; exit 1; fi
 mkdir "$W/x"; tar xzf "$W"/a/helix-server-*.tar.gz -C "$W/x"; cd "$W"/x/helix-server-*
 pnpm install --prod --frozen-lockfile >/dev/null 2>&1 || { echo "FAIL: production install from the artifact's lockfile"; exit 1; }
 cd packages/backend
