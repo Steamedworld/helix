@@ -14,7 +14,9 @@ android {
     }
     buildTypes {
         // Integration builds coexist with the qualified Wave VI install: separate application id, never replaces app.helix.*.
-        debug { applicationIdSuffix = ".cinema"; versionNameSuffix = "-cinema" }
+        // Wave X: -PhelixQualSuffix=.xqual gives a qualification build its own application id, so it can sit beside every earlier install.
+        val qualSuffix = (project.findProperty("helixQualSuffix") as String?)?.takeIf { Regex("\\.[a-z][a-z0-9]{2,15}").matches(it) }
+        debug { applicationIdSuffix = qualSuffix ?: ".cinema"; versionNameSuffix = if (qualSuffix != null) "-qual" else "-cinema" }
         // No signing config here: development artifacts are debug-signed by the Android tooling's throw-away key.
         // Production signing keys are never created or stored in this repository.
         release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") }

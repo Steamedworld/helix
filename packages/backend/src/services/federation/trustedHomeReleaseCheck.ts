@@ -301,8 +301,27 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       const okPack = src.includes('BUILD_INFO.json') && src.includes('ALLOW_DIRTY')
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
+    // Wave X release-preparation gates (added in Wave X; the 50 earlier gates are unchanged). Software evidence on synthetic Homes only:
+    // none of these is evidence of physical device, real network, real drive or real-Home behaviour.
+    // Clean install, production configuration validation, backup before migration, upgrade from four prior schema levels, an interrupted
+    // upgrade that must leave the database untouched, rollback to the verified backup, and media/credential/permission continuity.
+    vt('release_install_upgrade', 'tests/releaseInstallUpgrade.test.ts')
+    // No signing material in the tree, an unsigned release variant, deterministic manifest, distinct application identities.
+    vt('release_hygiene_manifest', 'tests/releaseHygiene.test.ts')
+    // The server artifact for the committed revision builds twice to the same checksum, installs from its lockfile, boots in production mode and restarts.
+    {
+      const r = spawnSync('sh', ['-c', 'scripts/verify-server-artifact.sh'], { cwd: repoRoot, encoding: 'utf8', timeout: 900000 })
+      gates.push({ name: 'release_server_artifact', ok: r.status === 0, detail: r.status === 0 ? 'passed' : r.status === 2 ? 'refused: working tree is dirty' : `exit=${r.status ?? 'signal'}` })
+    }
+    // Release APKs carry none of the Cinema OS demonstration (debug APK is the positive control and must fail), and a qualification build
+    // (-PhelixQualSuffix) has an application id that differs from every earlier install.
+    {
+      const sdk = spawnSync('sh', ['-c', '[ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/platforms" ] || [ -d "$HOME/android-sdk/platforms" ]'], { cwd: repoRoot })
+      gates.push(sdk.status !== 0 ? { name: 'release_android_purity_identity', ok: true, skipped: true, detail: 'NOT_RUN: Android SDK unavailable' }
+        : runNativeCoreGate('release_android_purity_identity', repoRoot, 'sh', ['-c', 'export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"; clients/android/scripts/verify-release-apks.sh']))
+    }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'release_install_upgrade', 'release_hygiene_manifest', 'release_server_artifact', 'release_android_purity_identity', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
