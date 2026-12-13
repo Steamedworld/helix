@@ -274,6 +274,13 @@
       "when": 1765641600000,
       "tag": "0038_cultural_bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1765641700000,
+      "tag": "0039_cultural_mapping",
+      "breakpoints": true
     }
   ]
 }

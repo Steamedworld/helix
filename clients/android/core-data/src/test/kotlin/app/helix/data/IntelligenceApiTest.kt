@@ -62,6 +62,14 @@ class IntelligenceApiTest {
         assertEquals("after the funeral", c.edges.single().evidence.single().snippet); assertTrue(c.truncated); assertEquals(5, c.coverage.withThemes)
     }
 
+    @Test fun constellationFromANewerHomeWithCulturalEdgesStillDecodes() = runBlocking {
+        // Wave XI-B: the additive culturalEdges field and unknown relation/provenance strings must not break an older decoder.
+        server.enqueue(body("""{"focus":{"id":"m1","type":"title","label":"A"},"nodes":[],"edges":[{"id":"e","from":"m2","to":"m1","relation":"remake_of","provenance":"cultural"}],
+            "culturalEdges":[{"id":"c","from":"m2","to":"m1","relation":"remake_of","provenance":"cultural","workIds":{"from":"w2","to":"w1"},"source":{"generation":1,"asOf":null}}],"items":[],"futureField":{"x":1}}"""))
+        val c = api().constellation("title:m1")
+        assertEquals("cultural", c.edges.single().provenance); assertEquals("remake_of", c.edges.single().relation)
+    }
+
     @Test fun curatorConsentIsAnExplicitPutAndResetIsADelete() = runBlocking {
         server.enqueue(body("""{"consent":true}""")); server.enqueue(body("""{"reset":true}""")); server.enqueue(body("""{"consent":true,"profile":null}"""))
         assertTrue(api().setCuratorConsent(true).consent)

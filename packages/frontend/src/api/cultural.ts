@@ -1,7 +1,7 @@
 import { apiFetch } from './client'
 
 /** Wave XI-A Cultural Bridge: administrator-only status. Every change goes through the maintenance actions (`cultural.*`). */
-export type CulturalAvailability = 'DISABLED' | 'UNINITIALISED' | 'AVAILABLE' | 'EXPIRED' | 'RECONCILIATION_REQUIRED'
+export type CulturalAvailability = 'DISABLED' | 'UNINITIALISED' | 'AVAILABLE' | 'EXPIRED' | 'RECONCILIATION_REQUIRED' | 'PROFILE_REFUSED'
 export interface CulturalBridgeStatus {
   enabled: boolean
   profile: { label: string; reason: string; productionPackagesAdmitted: false }
@@ -20,3 +20,10 @@ export interface CulturalBridgeStatus {
 export interface CulturalInboxEntry { name: string; kind: 'directory' | 'archive' | 'json' | 'other' }
 export const getCulturalStatus = () => apiFetch<{ bridge: CulturalBridgeStatus }>('/api/v1/admin/cultural/status')
 export const getCulturalInbox = () => apiFetch<{ entries: CulturalInboxEntry[] }>('/api/v1/admin/cultural/inbox')
+
+/** Wave XI-B identity decisions and proposals (administrator only). Proposals are never confirmed automatically. */
+export interface CulturalMappingView { workId: string; effectiveWorkId: string | null; mediaItemId: string; title: string | null; workTitle: string | null; state: 'active' | 'redirected' | 'withheld' | 'item_missing' | 'conflict' | string; decidedAt: string }
+export interface CulturalCandidate { workId: string; title: string; year: number | null; family: string; signals: string[]; yearDelta: number | null; concerns: string[] }
+export interface CulturalProposal { itemId: string; title: string; year: number | null; kind: string; status: 'candidate' | 'needs_review' | string; reason: string; candidates: CulturalCandidate[] }
+export const getCulturalMappings = () => apiFetch<{ available: boolean; confirmed: CulturalMappingView[]; rejected: Array<{ workId: string; mediaItemId: string; title: string | null; decidedAt: string }> }>('/api/v1/admin/cultural/mappings')
+export const getCulturalReview = (limit = 50) => apiFetch<{ available: boolean; proposals: CulturalProposal[]; scanned: number }>(`/api/v1/admin/cultural/review?limit=${limit}`)

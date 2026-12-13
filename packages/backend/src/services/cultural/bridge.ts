@@ -290,14 +290,30 @@ export function loadGeneration(c: BridgeCtx, g: number): VerifiedPackage | null 
   const dir = genDir(c, g, gr.manifest_sha256)
   if (!existsSync(dir)) return null
   try {
+    // Re-verification is deterministic for the same bytes, trust root and profile, so a verified generation is memoised
+    // under a key that changes whenever any file's size or modification time changes (no member data is involved).
+    const env = profileOf(c).environment
+    const key = [dir, gr.manifest_sha256, gr.file_digests_json, canonical(row.trustRoot), env, fileStamp(dir)].join('|')
+    const hit = verified.get(key)
+    if (hit) return hit
     const files = readPackagePath(dir)
-    const v = verifyPackage(files, { trustRoot: row.trustRoot, now: c.now(), environment: profileOf(c).environment, allowExpired: true })
+    const v = verifyPackage(files, { trustRoot: row.trustRoot, now: c.now(), environment: env, allowExpired: true })
     if (!v.ok || !v.pkg || v.pkg.manifestSha256 !== gr.manifest_sha256 || canonical(v.pkg.fileDigests) !== gr.file_digests_json) return null
+    verified.set(key, v.pkg)
+    while (verified.size > 4) verified.delete(verified.keys().next().value as string)
     return v.pkg
   } catch { return null }
 }
+const verified = new Map<string, VerifiedPackage>()
+function fileStamp(dir: string): string {
+  const out: string[] = []
+  const walk = (d: string) => { for (const n of readdirSync(d).sort()) { const p = join(d, n); const s = lstatSync(p); if (s.isDirectory()) walk(p); else out.push(`${p.slice(dir.length)}:${s.size}:${s.mtimeMs}:${s.ino}`) } }
+  walk(dir)
+  return out.join(',')
+}
 
-export interface BridgeAvailability extends AvailabilityReport { anchorReadable: boolean }
+/** PROFILE_REFUSED: development content pinned on this Home while the process runs with the production profile; it is withheld, not lost. */
+export interface BridgeAvailability extends Omit<AvailabilityReport, 'status'> { status: AvailabilityReport['status'] | 'PROFILE_REFUSED'; anchorReadable: boolean }
 
 export function bridgeAvailability(c: BridgeCtx): BridgeAvailability {
   const row = readBridge(c.db)
@@ -305,6 +321,7 @@ export function bridgeAvailability(c: BridgeCtx): BridgeAvailability {
   const a = readAnchor(pathsOf(c).anchor)
   if (row.stateError) return { status: 'RECONCILIATION_REQUIRED', cultureAvailable: false, hostUnaffected: true, reason: 'the stored cultural state is unreadable', restore: { status: 'LEDGER_DIVERGED', reason: row.stateError }, anchorReadable: a.ok }
   if (!a.ok) return { status: 'RECONCILIATION_REQUIRED', cultureAvailable: false, hostUnaffected: true, reason: 'the ledger anchor is unreadable, so the current revocation state cannot be established', restore: { status: 'LEDGER_DIVERGED', reason: 'anchor unreadable' }, anchorReadable: false }
+  if (row.trustRoot?.environment === 'development' && profileOf(c).environment === 'production') return { status: 'PROFILE_REFUSED', cultureAvailable: false, hostUnaffected: true, reason: 'development cultural content is withheld because this process runs with the production profile', restore: { status: 'CURRENT', reason: 'nothing to reconcile; start the Home in an isolated qualification profile to use development packages' }, anchorReadable: a.ok }
   const gr = s.activeGeneration ? c.db.get<GenRow>(sql`SELECT * FROM cultural_generations WHERE generation = ${s.activeGeneration}`) : undefined
   const intact = s.activeGeneration ? !!loadGeneration(c, s.activeGeneration) : false
   const active = gr && intact ? { generation: gr.generation, publishedAt: gr.published_at, ...(gr.expires_at ? { expiresAt: gr.expires_at } : {}) } : (s.activeGeneration ? { generation: -1, publishedAt: '' } : undefined)
@@ -383,7 +400,7 @@ export function bridgeStatus(c: BridgeCtx): BridgeStatus {
     lastSuccessfulImport: last ? { at: last.at, generation: last.generation, manifestSha256: last.manifest_sha256 } : null,
     expiration: active ? { expiresAt: active.expiresAt, expired: !!active.expiresAt && Date.parse(active.expiresAt) <= c.now().getTime() } : null,
     revocations: { total: s ? Object.keys(s.ledger.revocations).length : 0, reinstatements: s ? Object.keys(s.ledger.reinstatements).length : 0, awaitingAcknowledgement: s ? pendingAcknowledgements(s).map((p) => ({ reinstatementId: p.reinstatementId, reasonClass: p.reasonClass, subjectKind: p.subjectKind })) : [] },
-    availability: av ? { status: av.status, reason: av.reason, restore: av.restore.status, asOf: av.freshness?.asOfPublishedAt ?? null } : { status: 'DISABLED', reason: 'The Cultural Bridge is disabled. Ordinary Helix functionality is unaffected.', restore: 'CURRENT', asOf: null },
+    availability: av ? { status: av.status, reason: av.reason, restore: av.restore.status === 'CURRENT' ? av.restore.reason === 'disabled' ? 'Nothing to restore' : av.restore.reason : `${av.restore.status.replace(/_/g, ' ').toLowerCase()}: ${av.restore.reason}`, asOf: av.freshness?.asOfPublishedAt ?? null } : { status: 'DISABLED', reason: 'The Cultural Bridge is disabled. Ordinary Helix functionality is unaffected.', restore: 'CURRENT', asOf: null },
     rotationProposal: row.rotationProposal ? { toKeyId: row.rotationProposal.toKeyId, toFingerprint: row.rotationProposal.toFingerprint, fromKeyId: row.rotationProposal.fromKeyId, generation: row.rotationProposal.generation, proposedAt: row.rotationProposal.proposedAt } : null,
     recentFailures: failures,
   }

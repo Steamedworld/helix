@@ -1,0 +1,40 @@
+{
+  "name": "helix-cultural-identity-gold",
+  "version": 1,
+  "frozen": "2026-12-13",
+  "note": "Synthetic only. Invented titles; no real catalogue, no external identifiers. Work labels refer to the Helix-authored identity corpus in tests/helpers/culturalFixtures.ts (W and WI). Evaluated against generation 2 of the identity stream (duplicate merged) unless 'generation' says otherwise. The engine may only PROPOSE: the expected confirmation count for every case is zero.",
+  "rules": {
+    "falseConfirmations": 0,
+    "titleOnlyConfirmations": 0,
+    "ambiguousCasesRoutedToReview": "all",
+    "candidateSetsExact": true,
+    "familyViolations": 0
+  },
+  "cases": [
+    { "id": "exact-original", "item": { "kind": "movie", "title": "The Lantern Keeper", "year": 1961 }, "expect": { "status": "candidate", "candidates": ["W.lantern"] } },
+    { "id": "remake-by-year", "item": { "kind": "movie", "title": "The Lantern Keeper", "year": 2004 }, "expect": { "status": "candidate", "candidates": ["W.lanternRemake"] } },
+    { "id": "remake-no-year", "item": { "kind": "movie", "title": "The Lantern Keeper", "year": null }, "expect": { "status": "needs_review", "candidates": ["W.lantern", "W.lanternRemake"] } },
+    { "id": "original-language-title", "item": { "kind": "movie", "title": "Le Gardien de la Lanterne", "year": 1961 }, "expect": { "status": "candidate", "candidates": ["W.lantern"] } },
+    { "id": "original-title-field", "item": { "kind": "movie", "title": "Keeper", "originalTitle": "Le Gardien de la Lanterne", "year": 1961 }, "expect": { "status": "candidate", "candidates": ["W.lantern"] } },
+    { "id": "edition-tag", "item": { "kind": "movie", "title": "The Lantern Keeper (Director's Cut)", "year": 1961 }, "expect": { "status": "candidate", "candidates": ["W.lantern"] } },
+    { "id": "second-authorized-copy", "item": { "kind": "movie", "title": "THE LANTERN KEEPER", "year": 1961 }, "expect": { "status": "candidate", "candidates": ["W.lantern"] } },
+    { "id": "year-off-by-one", "item": { "kind": "movie", "title": "Lantern Keeper", "year": 1962 }, "expect": { "status": "needs_review", "candidates": ["W.lantern"] } },
+    { "id": "duplicate-before-merge", "generation": 1, "item": { "kind": "movie", "title": "The Lantern Keeper", "year": 1961 }, "expect": { "status": "needs_review", "candidates": ["W.lantern", "WI.lanternDup"] } },
+    { "id": "series-ambiguous-identifier", "item": { "kind": "show", "title": "Tides of Orrin", "year": 1998 }, "expect": { "status": "needs_review", "candidates": ["W.tidesSeries"] } },
+    { "id": "film-ambiguous-identifier", "item": { "kind": "movie", "title": "Tides of Orrin", "year": 2001 }, "expect": { "status": "needs_review", "candidates": ["W.tidesFilm"] } },
+    { "id": "film-vs-series-wrong-year", "item": { "kind": "movie", "title": "Tides of Orrin", "year": 1998 }, "expect": { "status": "no_candidate", "candidates": [] } },
+    { "id": "short-title-only", "item": { "kind": "show", "title": "Orrin", "year": 1998 }, "expect": { "status": "needs_review", "candidates": ["W.tidesSeries"] } },
+    { "id": "adaptation-film", "item": { "kind": "movie", "title": "Glass Orchard", "year": 1979 }, "expect": { "status": "candidate", "candidates": ["W.adaptation"] } },
+    { "id": "novel-is-not-a-film", "item": { "kind": "movie", "title": "The Glass Orchard", "year": 1932 }, "expect": { "status": "no_candidate", "candidates": [] } },
+    { "id": "harbour-film", "item": { "kind": "movie", "title": "Harbour Lights", "year": 1988 }, "expect": { "status": "candidate", "candidates": ["WI.harbour"] } },
+    { "id": "harbour-series", "item": { "kind": "show", "title": "Harbour Lights", "year": 1990 }, "expect": { "status": "candidate", "candidates": ["WI.harbourSeries"] } },
+    { "id": "translated-title", "item": { "kind": "movie", "title": "Luces del Puerto", "year": 1988 }, "expect": { "status": "candidate", "candidates": ["WI.harbour"] } },
+    { "id": "near-year-twins-a", "item": { "kind": "movie", "title": "Salt", "year": 1950 }, "expect": { "status": "needs_review", "candidates": ["WI.salt1950", "WI.salt1951"] } },
+    { "id": "near-year-twins-b", "item": { "kind": "movie", "title": "Salt", "year": 1951 }, "expect": { "status": "needs_review", "candidates": ["WI.salt1950", "WI.salt1951"] } },
+    { "id": "title-only-no-year", "item": { "kind": "movie", "title": "Harbour Lights", "year": null }, "expect": { "status": "needs_review", "candidates": ["WI.harbour"] } },
+    { "id": "episode-maps-through-show", "item": { "kind": "episode", "title": "Tides of Orrin", "year": 1998 }, "expect": { "status": "unmappable", "candidates": [] } },
+    { "id": "music-never-maps", "item": { "kind": "album", "title": "Salt", "year": 1950 }, "expect": { "status": "unmappable", "candidates": [] } },
+    { "id": "unknown-title", "item": { "kind": "movie", "title": "An Entirely Unlisted Picture", "year": 2000 }, "expect": { "status": "no_candidate", "candidates": [] } },
+    { "id": "suppressed-remake-gone", "generation": 3, "item": { "kind": "movie", "title": "The Lantern Keeper", "year": 2004 }, "expect": { "status": "no_candidate", "candidates": [] } }
+  ]
+}

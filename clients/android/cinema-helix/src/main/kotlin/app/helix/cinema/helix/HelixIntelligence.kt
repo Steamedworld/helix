@@ -92,7 +92,8 @@ class HelixIntelligence(
         val ids = resolve(d.items)
         // Title nodes use the media item id as their node id; the card id resolves to the Cinema title (an episode to its show).
         fun node(n: GraphNode): ConstNode = ConstNode(n.id, n.type, n.label, n.year, n.count, n.definition, if (n.type == "title") ids[n.id] else null)
-        fun prov(p: String) = when (p) { "verified" -> Provenance.Fact; "similarity" -> Provenance.Similarity; "admin" -> Provenance.Admin; else -> Provenance.Inferred }
+        // An unknown value (a newer Home, e.g. a cultural relationship) is Unknown, never silently relabelled as inferred or fact.
+        fun prov(p: String) = when (p) { "verified" -> Provenance.Fact; "inferred" -> Provenance.Inferred; "similarity" -> Provenance.Similarity; "admin" -> Provenance.Admin; else -> Provenance.Unknown }
         Intel.Ok(ConstellationView(
             node(d.focus), d.nodes.map(::node),
             d.edges.map { e -> ConstEdge(e.id, e.from, e.to, e.relation, prov(e.provenance), e.band, e.strength, e.explanation, e.evidence.map { Evidence(it.field, it.snippet) }) },

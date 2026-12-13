@@ -19,6 +19,13 @@ export const PROVENANCE_LABEL: Record<Provenance, { short: string; long: string 
   similarity: { short: 'SIMILARITY', long: 'A similarity score from the local model. It suggests, it does not state a fact.' },
   admin: { short: 'ADMIN-CONFIRMED', long: 'An administrator reviewed and confirmed this connection.' },
 }
+/**
+ * Wave XI-B compatibility: a Home newer than this client may send relation or provenance values it does not know.
+ * They are shown plainly and never claimed as a fact, instead of failing the screen.
+ */
+const UNKNOWN_PROVENANCE = { short: 'UNRECOGNISED', long: 'This client does not recognise how this connection was made, so it makes no claim about it.' }
+export const relationLabel = (r: string): string => (RELATION_LABEL as Record<string, string>)[r] ?? (r.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) || 'Related')
+export const provenanceLabel = (p: string): { short: string; long: string } => (PROVENANCE_LABEL as Record<string, { short: string; long: string }>)[p] ?? UNKNOWN_PROVENANCE
 const NOTICE: Record<string, string> = {
   sparse_metadata: 'This title has little description or genre data, so few connections can be drawn. Helix does not guess to fill the gap.',
   index_warming: 'Helix is still reading part of your library. More connections may appear shortly.',
@@ -112,7 +119,7 @@ function Graph({ focus, back }: { focus: string; back: string }) {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '16px 0' }}>
           <div role="group" aria-label="Filter connections" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {present.map((r) => <Key key={r} pressed={!off.has(r)} style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(r)) n.delete(r); else n.add(r); return n })}>{RELATION_LABEL[r]}</Key>)}</div>
+            {present.map((r) => <Key key={r} pressed={!off.has(r)} style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(r)) n.delete(r); else n.add(r); return n })}>{relationLabel(r)}</Key>)}</div>
           <span style={{ flex: 1 }} />
           <div role="group" aria-label="View" style={{ display: 'flex', gap: 6 }}>
             <Key pressed={view === 'map'} aria-label="Map view" style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setView('map')}><ShareNetwork aria-hidden />Map</Key>
@@ -131,7 +138,7 @@ function Graph({ focus, back }: { focus: string; back: string }) {
 /** Accessible alternative to the map and the primary view on small or reduced-motion screens: grouped, keyboard-friendly rows. */
 function NodeList({ data, nodes, byNode, selected, onSelect }: { data: ConstellationData; nodes: GraphNode[]; byNode: Map<string, GraphEdge[]>; selected: string | null; onSelect: (id: string) => void }) {
   const groups = new Map<string, GraphNode[]>()
-  for (const n of nodes) { const e = (byNode.get(n.id) ?? [])[0]; const g = e ? RELATION_LABEL[e.relation] : 'Related'; groups.set(g, [...(groups.get(g) ?? []), n]) }
+  for (const n of nodes) { const e = (byNode.get(n.id) ?? [])[0]; const g = e ? relationLabel(e.relation) : 'Related'; groups.set(g, [...(groups.get(g) ?? []), n]) }
   return (
     <div>{[...groups.entries()].map(([g, ns]) => (
       <section key={g} aria-label={g} style={{ marginBottom: 18 }}>
@@ -139,7 +146,7 @@ function NodeList({ data, nodes, byNode, selected, onSelect }: { data: Constella
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{ns.map((n) => { const e = (byNode.get(n.id) ?? [])[0]; return (
           <li key={n.id}><button onClick={() => onSelect(n.id)} aria-pressed={selected === n.id} style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'baseline', padding: '10px 6px', border: 0, borderBottom: '1px solid rgba(255,255,255,.06)', background: selected === n.id ? 'rgba(217,209,193,.1)' : 'none', color: 'var(--c-text)', textAlign: 'left', font: '500 15px var(--font)' }}>
             <span style={{ flex: '1 1 160px', minWidth: 0 }}>{n.label}{n.year ? <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>{n.year}</span> : null}</span>
-            {e && <><span className="chip" style={{ fontSize: 10 }}>{PROVENANCE_LABEL[e.provenance].short}</span><span className="muted" style={{ fontSize: 12, minWidth: 64, textAlign: 'right' }}>{e.band}</span></>}
+            {e && <><span className="chip" style={{ fontSize: 10 }}>{provenanceLabel(e.provenance).short}</span><span className="muted" style={{ fontSize: 12, minWidth: 64, textAlign: 'right' }}>{e.band}</span></>}
           </button></li>) })}</ul></section>))}
       <span className="muted" style={{ fontSize: 12 }}>{data.nodes.length - 1} connected</span></div>)
 }
@@ -186,10 +193,10 @@ export function Inspector({ focus, node, edges, onClose, onExplore }: { focus: G
         {node.definition && <p className="muted" style={{ fontSize: 13, margin: '0 0 8px' }}>{node.definition}</p>}
         {edges.length === 0 && <p className="muted" style={{ fontSize: 13 }}>No connection to show with the current filters.</p>}
         {edges.map((e) => (
-          <section key={e.id} style={{ borderTop: '1px solid var(--c-line)', marginTop: 12, paddingTop: 12 }} aria-label={`${RELATION_LABEL[e.relation]} connection`}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ font: '600 13px var(--font)' }}>{RELATION_LABEL[e.relation]}</span><span className="chip" style={{ fontSize: 10 }}>{PROVENANCE_LABEL[e.provenance].short}</span><span className="muted" style={{ fontSize: 12, marginLeft: 'auto' }}>{e.band} evidence</span></div>
+          <section key={e.id} style={{ borderTop: '1px solid var(--c-line)', marginTop: 12, paddingTop: 12 }} aria-label={`${relationLabel(e.relation)} connection`}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ font: '600 13px var(--font)' }}>{relationLabel(e.relation)}</span><span className="chip" style={{ fontSize: 10 }}>{provenanceLabel(e.provenance).short}</span><span className="muted" style={{ fontSize: 12, marginLeft: 'auto' }}>{e.band} evidence</span></div>
             <p style={{ fontSize: 14, lineHeight: 1.5, margin: '8px 0' }}>{e.explanation}</p>
-            <p className="muted" style={{ fontSize: 12, lineHeight: 1.5, margin: '0 0 8px' }}>{PROVENANCE_LABEL[e.provenance].long}</p>
+            <p className="muted" style={{ fontSize: 12, lineHeight: 1.5, margin: '0 0 8px' }}>{provenanceLabel(e.provenance).long}</p>
             {e.evidence.length > 0 && <div><div className="t-label" style={{ fontSize: 10, marginBottom: 4 }}>EVIDENCE</div>
               {e.evidence.slice(0, 4).map((ev, i) => <blockquote key={i} style={{ margin: '0 0 6px', padding: '4px 0 4px 10px', borderLeft: '2px solid var(--c-line)', fontSize: 13, lineHeight: 1.45 }}><span className="muted" style={{ fontSize: 11, display: 'block' }}>{FIELD[ev.field] ?? ev.field}</span>{ev.snippet}</blockquote>)}</div>}
           </section>))}

@@ -224,3 +224,37 @@ export function tar(entries: Array<{ name: string; data: Uint8Array; type?: stri
   return new Uint8Array(Buffer.concat(chunks))
 }
 export const tarOf = (files: PackageFiles) => tar([...files.keys()].sort().map((name) => ({ name, data: files.get(name)! })))
+
+// ---- Wave XI-B identity corpus (synthetic, invented titles) ---------------------------------------------------------------
+export const WI = {
+  lanternDup: uid('work:lantern-keeper-duplicate'), harbour: uid('work:harbour-lights-film'), harbourSeries: uid('work:harbour-lights-series'),
+  salt1950: uid('work:salt-1950'), salt1951: uid('work:salt-1951'),
+}
+export const REV_MERGE = uid('rev:merge-lantern-duplicate')
+/** Generation 1 of the identity stream: the base corpus plus remakes, film/series twins, translated titles, near-year twins and a duplicate. */
+export function identitySets(): Sets {
+  const s = baseSets()
+  const f = () => ({ rights: 'FACTUAL', prov: [P_REC] })
+  const work = (id: string, title: string, format: string, year: number): Rec => ({ id, workType: { family: 'FILM_TV', format }, title, year, meta: { workType: f(), title: f(), year: f() } })
+  s.works.push(
+    work(WI.lanternDup, 'Lantern Keeper', 'feature_film', 1961),
+    work(WI.harbour, 'Harbour Lights', 'feature_film', 1988), work(WI.harbourSeries, 'Harbour Lights', 'television_series', 1990),
+    work(WI.salt1950, 'Salt', 'feature_film', 1950), work(WI.salt1951, 'Salt', 'feature_film', 1951),
+  )
+  s['alternate-titles'].push({ id: uid('alt:harbour-es'), workId: WI.harbour, text: 'Luces del Puerto', aliasType: 'TRANSLATED_TITLE', language: 'es', meta: { text: f(), language: f(), assertion: f() } })
+  return s
+}
+/** Generation 2: the duplicate record is merged into the canonical work (MERGED → REDIRECT). */
+export function identityMerged(prev: Sets): Sets {
+  const s = structuredClone(prev)
+  s.works = s.works.filter((w) => w.id !== WI.lanternDup)
+  s.revocations = [{ id: REV_MERGE, subjectKind: 'work', subjectId: WI.lanternDup, reasonClass: 'MERGED', effectiveGeneration: 2, consumerAction: 'REDIRECT', supersededBy: W.lantern }]
+  return s
+}
+export function identityStream(k: DevKey) {
+  const g1 = buildPackage({ key: k, generation: 1, sets: identitySets() })
+  const g2 = buildPackage({ key: k, generation: 2, previousSha: g1.manifestSha256, publishedAt: '2026-12-02T00:00:00Z', sets: identityMerged(identitySets()) })
+  const g3sets = suppressed(identityMerged(identitySets())); g3sets.revocations = [...identityMerged(identitySets()).revocations, ...g3sets.revocations]
+  const g3 = buildPackage({ key: k, generation: 3, previousSha: g2.manifestSha256, publishedAt: '2026-12-03T00:00:00Z', sets: g3sets })
+  return { g1, g2, g3 }
+}

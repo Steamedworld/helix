@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Key } from '../../components/Key'
 import { ActionFlow } from './ActionFlow'
-import { getCulturalInbox, getCulturalStatus, type CulturalBridgeStatus, type CulturalInboxEntry } from '../../../api/cultural'
+import { getCulturalInbox, getCulturalMappings, getCulturalReview, getCulturalStatus, type CulturalBridgeStatus, type CulturalInboxEntry, type CulturalMappingView, type CulturalProposal } from '../../../api/cultural'
 
 /**
  * Wave XI-A Cultural Bridge in Helix Control. Admin-only, read from the Home's own records: nothing is estimated and nothing is
@@ -19,6 +19,7 @@ const AVAIL: Record<string, string> = {
   AVAILABLE: 'Available from the active generation.',
   EXPIRED: 'The active package has expired, so its content is withheld until a newer one is imported.',
   RECONCILIATION_REQUIRED: 'Withheld: the revocation record could not be confirmed as current. Ordinary Helix is unaffected.',
+  PROFILE_REFUSED: 'Withheld: development content is never shown by a Home running in production mode. Ordinary Helix is unaffected.',
 }
 type Flow = { actionId: string; target: unknown; title: string } | null
 
@@ -34,10 +35,14 @@ export function CulturalSection() {
   const [inbox, setInbox] = useState<CulturalInboxEntry[] | null>(null)
   const [err, setErr] = useState('')
   const [flow, setFlow] = useState<Flow>(null)
+  const [links, setLinks] = useState<CulturalMappingView[] | null>(null)
+  const [review, setReview] = useState<CulturalProposal[] | null>(null)
   const load = useCallback(async () => {
-    const [a, b] = await Promise.all([getCulturalStatus(), getCulturalInbox()])
+    const [a, b, m, r] = await Promise.all([getCulturalStatus(), getCulturalInbox(), getCulturalMappings(), getCulturalReview()])
     if (a.ok) { setS(a.data.bridge); setErr('') } else setErr(a.error ?? 'Could not read the Cultural Bridge.')
     if (b.ok) setInbox(b.data.entries)
+    if (m.ok) setLinks(m.data.confirmed)
+    if (r.ok) setReview(r.data.available ? r.data.proposals : [])
   }, [])
   useEffect(() => { void load() }, [load])
   const done = (changed: boolean) => { setFlow(null); if (changed) void load() }
@@ -54,7 +59,7 @@ export function CulturalSection() {
         ['Bridge', s.enabled ? 'on' : 'off'],
         ['Environment', `${s.profile.label} · ${s.profile.reason}`],
         ['Availability', <span data-testid="cultural-availability">{av!.status} · {AVAIL[av!.status] ?? av!.reason}</span>],
-        ...(av && av.status === 'RECONCILIATION_REQUIRED' ? [['Why', av.reason], ['To restore', av.restore]] : []),
+        ...(av && (av.status === 'RECONCILIATION_REQUIRED' || av.status === 'PROFILE_REFUSED') ? [['Why', av.reason], ['To restore', av.restore]] : []),
         ['Active generation', s.activeGeneration === null ? 'none' : `${s.activeGeneration}${s.highestSeenGeneration !== null && s.highestSeenGeneration !== s.activeGeneration ? ` (newest seen ${s.highestSeenGeneration})` : ''}`],
         ['Verification', s.verification === 'verified' ? 'signature and files verified' : s.verification === 'unverifiable' ? 'retained files could not be verified' : 'nothing imported'],
         ['Last successful import', s.lastSuccessfulImport ? `${dt(s.lastSuccessfulImport.at)} · generation ${s.lastSuccessfulImport.generation ?? '—'}` : 'never'],
@@ -90,6 +95,18 @@ export function CulturalSection() {
         : <Table head={['ENTRY', 'KIND', '']} cols="1fr 110px 170px" rows={inbox.map((e) => [e.name, e.kind,
           e.kind === 'json' ? <Key style={small} disabled={!!s.trustRoot} onClick={() => setFlow({ actionId: 'cultural.pin_trust_root', target: { entry: e.name }, title: `Pin the trust root in ${e.name}` })}>Pin trust root…</Key>
             : e.kind === 'other' ? '—' : <Key style={small} onClick={() => setFlow({ actionId: 'cultural.import_package', target: { entry: e.name }, title: `Import ${e.name}` })}>Import…</Key>])} />}
+
+      <div className="t-label" style={lab}>IDENTITY LINKS</div>
+      <p className="muted" style={{ fontSize: 12, maxWidth: 720, margin: '0 0 8px' }}>A link says a catalogue title is a copy of a cultural work. Only you make one; titles and years only suggest. A link grants nobody access to anything, and a link to a work the publisher withdrew stays recorded but shows nothing.</p>
+      {links === null ? <div className="muted">Reading…</div> : links.length === 0 ? <div className="muted" style={{ fontSize: 14 }}>No titles are linked.</div>
+        : <Table head={['TITLE', 'CULTURAL WORK', 'STATE', '']} cols="1fr 1fr 120px 130px" rows={links.map((m) => [m.title ?? m.mediaItemId, m.workTitle ?? m.workId, m.state,
+          <Key style={small} onClick={() => setFlow({ actionId: 'cultural.remove_mapping', target: { workId: m.workId, mediaItemId: m.mediaItemId }, title: 'Remove this link' })}>Remove…</Key>])} />}
+      <div className="t-label" style={lab}>PROPOSED LINKS TO REVIEW</div>
+      {review === null ? <div className="muted">Reading…</div> : review.length === 0 ? <div className="muted" style={{ fontSize: 14 }}>Nothing to review.</div>
+        : <Table head={['TITLE', 'CANDIDATE WORK', 'WHY UNCERTAIN', '']} cols="1fr 1fr 1fr 230px" rows={review.flatMap((p) => p.candidates.map((c) => [`${p.title}${p.year ? ` (${p.year})` : ''}`, `${c.title}${c.year ? ` (${c.year})` : ''}`,
+          c.concerns.length ? c.concerns.join(', ').replace(/_/g, ' ') : 'one plausible work',
+          <span style={{ display: 'flex', gap: 6 }}><Key style={small} onClick={() => setFlow({ actionId: 'cultural.confirm_mapping', target: { workId: c.workId, mediaItemId: p.itemId }, title: `Link ${p.title} to ${c.title}` })}>Link…</Key>
+            <Key variant="text" style={small} onClick={() => setFlow({ actionId: 'cultural.reject_mapping', target: { workId: c.workId, mediaItemId: p.itemId }, title: `Not ${c.title}` })}>Not this…</Key></span>]))} />}
 
       <div className="t-label" style={lab}>RECENT IMPORT FAILURES</div>
       {s.recentFailures.length === 0 ? <div className="muted" style={{ fontSize: 14 }}>None recorded.</div>

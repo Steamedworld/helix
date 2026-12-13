@@ -65,6 +65,19 @@ describe('Cinema Media Constellations', () => {
     expect(within(insp).getByText(/It can be wrong/)).toBeTruthy()
   })
 
+  it('a newer Home\'s unknown relation and provenance values, and the additive culturalEdges field, do not break the screen (Wave XI-B)', async () => {
+    const d = data({ culturalEdges: [{ id: 'cultural:remake_of:t2:t1', from: 't2', to: 't1', relation: 'remake_of', provenance: 'cultural', workIds: { from: 'w2', to: 'w1' }, source: { generation: 3, asOf: null } }] })
+    ;(d.data.edges as Array<Record<string, unknown>>)[1] = { ...(d.data.edges as Array<Record<string, unknown>>)[1], relation: 'remake_of', provenance: 'cultural' }
+    api.getConstellation.mockResolvedValue(d)
+    renderIt(source(true))
+    await openList()
+    const r = screen.getByRole('region', { name: 'Remake of' })
+    expect(within(r).getByText('UNRECOGNISED')).toBeTruthy()
+    expect(within(r).queryByText('FACT')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Lluvia de Marzo/ }))
+    expect(within(screen.getByRole('complementary', { name: 'Inspector' })).getByText(/does not recognise how this connection was made/)).toBeTruthy()
+  })
+
   it('relation filters hide connections, and re-enabling restores them', async () => {
     api.getConstellation.mockResolvedValue(data())
     renderIt(source(true))

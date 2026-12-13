@@ -326,6 +326,7 @@ describe('key rotation, expiry and profiles', () => {
     await imp('g1', st.g1.files)
     delete process.env.HELIX_CULTURAL_PROFILE
     expect(activeCulturalView(bctx()).view).toBeNull()
+    expect(status().availability).toMatchObject({ status: 'PROFILE_REFUSED', reason: expect.stringMatching(/production profile/) })
     expect((await imp('g2', st.g2.files)).ok).toBe(false)
   })
 })

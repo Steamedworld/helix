@@ -15,7 +15,10 @@ export interface ConstellationData {
   unavailable: string[]
   truncated: boolean
   taxonomyVersion: number
+  /** Wave XI-B: cultural relationships from a verified cultural package, in their own channel. Absent while the Cultural Bridge is off. Not displayed yet. */
+  culturalEdges?: CulturalEdge[]
 }
+export interface CulturalEdge { id: string; from: string; to: string; relation: string; provenance: 'cultural'; workIds: { from: string; to: string }; note?: string; source: { generation: number; asOf: string | null } }
 export interface ThemeEntry { id: string; label: string; definition: string; count: number }
 
 export function getConstellation(focus: string, relations?: Relation[]) {

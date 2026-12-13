@@ -7,6 +7,8 @@ import {
 } from '../cultural/bridge'
 import { readBridge, stateJson } from '../cultural/store'
 import { pendingAcknowledgements } from '../cultural/contract'
+import { activeCulturalView } from '../cultural/bridge'
+import { decide, effectiveMappings, indexView, itemFamily, itemRef, listMappings, propose, removeDecision, resolveWork, workFamily } from '../cultural/mapping'
 
 /**
  * Wave XI-A Cultural Bridge actions. Every change to cultural state goes through the Wave IX preview → approve →
@@ -191,4 +193,84 @@ export function registerCulturalActions(): void {
     verify: async (ctx, t) => ({ ok: readBridge(ctx.db).state?.activeGeneration === t.generation, detail: { activeGeneration: readBridge(ctx.db).state?.activeGeneration ?? 0 } }),
     recover: async (ctx, t) => (readBridge(ctx.db).state?.activeGeneration === t.generation ? 'applied' : 'not_applied'),
   })
+
+  // ---- Wave XI-B identity decisions: an administrator links a cultural work to a catalogue entry, or rejects a proposal ----
+  const pairTarget = (raw: unknown) => {
+    const r = raw as { workId?: unknown; mediaItemId?: unknown } | null
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+    return typeof r?.workId === 'string' && uuid.test(r.workId) && typeof r.mediaItemId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(r.mediaItemId)
+      ? { ok: true as const, targetId: `cultural-mapping:${r.workId}:${r.mediaItemId}`, target: { workId: r.workId, mediaItemId: r.mediaItemId } }
+      : { ok: false as const, message: 'A cultural work id and a catalogue item id are required' }
+  }
+  const pairState = (ctx: AdminContext, t: { workId: string; mediaItemId: string }) =>
+    hashOf({ item: listMappings(ctx.db, { mediaItemId: t.mediaItemId }).map((m) => [m.workId, m.decision]), work: listMappings(ctx.db, { workId: t.workId }).map((m) => [m.mediaItemId, m.decision]) })
+
+  registerAction<{ workId: string; mediaItemId: string }>({
+    id: 'cultural.confirm_mapping', version: 1, title: 'Link a catalogue title to a cultural work', class: 'maintenance', schedulable: false, jobClass: 'admin.config', touches: ['cultural.mappings'], lockGroup: 'cultural.mappings',
+    parseTarget: pairTarget,
+    preview: (ctx, t): PreviewResult => {
+      const a = activeCulturalView(bridgeCtx(ctx))
+      if (!a.view) return { refuse: { code: 'culture_unavailable', message: 'Cultural content is off or withheld, so nothing can be linked now' } }
+      const ix = indexView(a.view)
+      const item = itemRef(ctx.db, t.mediaItemId)
+      if (!item) return { refuse: { code: 'item_missing', message: 'That catalogue entry does not exist' } }
+      const fam = itemFamily(item.kind)
+      if (!fam) return { refuse: { code: 'item_not_mappable', message: 'Only films and series link to cultural works; seasons and episodes link through their show' } }
+      const r = resolveWork(ix, t.workId)
+      if (!r) return { refuse: { code: 'work_unavailable', message: 'That work is not in the active package, or it was revoked or is withheld' } }
+      if (r.redirectedFrom) return { refuse: { code: 'work_redirected', message: `That work was merged into ${r.workId}; link to that work instead` } }
+      const w = ix.works.get(r.workId)!
+      if (workFamily(w) !== fam) return { refuse: { code: 'kind_mismatch', message: `A ${item.kind} cannot be linked to a ${(w.workType as { format: string }).format}` } }
+      const other = effectiveMappings(ctx.db, ix).filter((m) => m.mediaItemId === t.mediaItemId && m.effectiveWorkId && m.effectiveWorkId !== r.workId)
+      if (other.length) return { refuse: { code: 'item_already_linked', message: 'That catalogue entry is already linked to another work; remove that link first' } }
+      const cand = propose(ix, item).candidates.find((c) => c.workId === r.workId)
+      const concerns = cand ? cand.concerns : ['no_title_evidence']
+      return body({
+        effects: [`Links "${item.title}"${item.year ? ` (${item.year})` : ''} to the cultural work "${w.title as string}"${typeof w.year === 'number' ? ` (${w.year})` : ''}.`,
+          'Members who can already see this title may see public cultural information about the work. Nobody gains access to anything.'],
+        sideEffects: [cand ? `Title evidence: ${cand.signals.join(', ')}${cand.yearDelta !== null ? `; year difference ${cand.yearDelta}` : ''}` : 'There is no title evidence for this link: confirm it only from a trusted source',
+          ...(concerns.length ? [`Check before approving: ${concerns.join(', ').replace(/_/g, ' ')}`] : []), 'Playback, downloads and which copies count as the same title are unchanged'],
+        recovery: ['Remove the link with the matching action at any time'],
+        fingerprint: hashOf({ pair: pairState(ctx, t), work: canonicalWork(w), item }),
+        affected: [{ work: w.title as string, workId: r.workId, title: item.title, mediaItemId: item.id }], affectedCount: 1,
+      })
+    },
+    run: async (ctx, t, h) => {
+      const item = itemRef(ctx.db, t.mediaItemId)
+      decide(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId, decision: 'confirmed', by: h.actorUserId, at: ctx.now().toISOString(), evidence: { basis: 'administrator', title: item?.title ?? null, year: item?.year ?? null } })
+      return { workId: t.workId, mediaItemId: t.mediaItemId }
+    },
+    verify: async (ctx, t) => { const m = listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId })[0]; return { ok: m?.decision === 'confirmed', detail: { decision: m?.decision ?? null } } },
+    recover: async (ctx, t) => (listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId })[0]?.decision === 'confirmed' ? 'applied' : 'not_applied'),
+  })
+
+  registerAction<{ workId: string; mediaItemId: string }>({
+    id: 'cultural.reject_mapping', version: 1, title: 'Reject a proposed cultural link', class: 'maintenance', schedulable: false, jobClass: 'admin.config', touches: ['cultural.mappings'], lockGroup: 'cultural.mappings',
+    parseTarget: pairTarget,
+    preview: (ctx, t): PreviewResult => {
+      const item = itemRef(ctx.db, t.mediaItemId)
+      if (!item) return { refuse: { code: 'item_missing', message: 'That catalogue entry does not exist' } }
+      return body({ effects: [`Records that "${item.title}" is NOT the cultural work ${t.workId}; it is no longer proposed.`], recovery: ['Remove the decision to have it proposed again'],
+        fingerprint: hashOf({ pair: pairState(ctx, t) }), affected: [{ title: item.title, mediaItemId: item.id, workId: t.workId }], affectedCount: 1 })
+    },
+    run: async (ctx, t, h) => { decide(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId, decision: 'rejected', by: h.actorUserId, at: ctx.now().toISOString(), evidence: { basis: 'administrator' } }); return { workId: t.workId } },
+    verify: async (ctx, t) => ({ ok: listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId })[0]?.decision === 'rejected', detail: {} }),
+    recover: async (ctx, t) => (listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId })[0]?.decision === 'rejected' ? 'applied' : 'not_applied'),
+  })
+
+  registerAction<{ workId: string; mediaItemId: string }>({
+    id: 'cultural.remove_mapping', version: 1, title: 'Remove a cultural link decision', class: 'maintenance', schedulable: false, jobClass: 'admin.config', touches: ['cultural.mappings'], lockGroup: 'cultural.mappings',
+    parseTarget: pairTarget,
+    preview: (ctx, t): PreviewResult => {
+      const m = listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId })[0]
+      if (!m) return { refuse: { code: 'no_decision', message: 'There is no decision for that pair' } }
+      return body({ effects: [`Removes the ${m.decision} decision between work ${t.workId} and catalogue entry ${t.mediaItemId}.`], recovery: ['Decide again with the confirm or reject action'],
+        fingerprint: hashOf({ pair: pairState(ctx, t) }), affected: [{ workId: t.workId, mediaItemId: t.mediaItemId, decision: m.decision }], affectedCount: 1 })
+    },
+    run: async (ctx, t) => ({ removed: removeDecision(ctx.db, t.workId, t.mediaItemId) }),
+    verify: async (ctx, t) => ({ ok: listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId }).length === 0, detail: {} }),
+    recover: async (ctx, t) => (listMappings(ctx.db, { workId: t.workId, mediaItemId: t.mediaItemId }).length === 0 ? 'applied' : 'not_applied'),
+  })
 }
+
+const canonicalWork = (w: Record<string, unknown>) => hashOf(w)

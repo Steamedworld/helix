@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ getCulturalStatus: vi.fn(), getCulturalInbox: vi.fn() }))
+const api = vi.hoisted(() => ({ getCulturalStatus: vi.fn(), getCulturalInbox: vi.fn(), getCulturalMappings: vi.fn(), getCulturalReview: vi.fn() }))
 const flow = vi.hoisted(() => ({ calls: [] as Array<{ actionId: string; target: unknown }> }))
 vi.mock('../api/cultural', () => api)
 vi.mock('./screens/admin/ActionFlow', () => ({ ActionFlow: (p: { actionId: string; target: unknown; title: string }) => { flow.calls.push({ actionId: p.actionId, target: p.target }); return <div role="dialog">{p.title}</div> } }))
@@ -13,7 +13,7 @@ const base = {
   availability: { status: 'DISABLED', reason: 'off', restore: '', asOf: null }, rotationProposal: null, recentFailures: [],
 }
 const ok = (data: unknown) => ({ ok: true, data })
-beforeEach(() => { api.getCulturalStatus.mockReset(); api.getCulturalInbox.mockReset(); flow.calls = []; api.getCulturalInbox.mockResolvedValue(ok({ entries: [] })) })
+beforeEach(() => { Object.values(api).forEach((f) => f.mockReset()); flow.calls = []; api.getCulturalInbox.mockResolvedValue(ok({ entries: [] })); api.getCulturalMappings.mockResolvedValue(ok({ available: false, confirmed: [], rejected: [] })); api.getCulturalReview.mockResolvedValue(ok({ available: false, proposals: [], scanned: 0 })) })
 
 describe('Cultural Bridge in Helix Control', () => {
   it('off by default shows DISABLED and no fabricated figures', async () => {
@@ -47,5 +47,22 @@ describe('Cultural Bridge in Helix Control', () => {
     fireEvent.click(screen.getByText('Acknowledge…'))
     fireEvent.click(screen.getByText('Import…'))
     expect(flow.calls.map((c) => c.actionId)).toEqual(['cultural.approve_key_rotation', 'cultural.acknowledge_reinstatement', 'cultural.import_package'])
+  })
+  it('identity links and proposals: nothing is linked without the approval dialog, and uncertainty is spelled out', async () => {
+    api.getCulturalStatus.mockResolvedValue(ok({ bridge: { ...base, enabled: true, availability: { status: 'AVAILABLE', reason: '', restore: '', asOf: null } } }))
+    api.getCulturalMappings.mockResolvedValue(ok({ available: true, confirmed: [{ workId: 'w1', effectiveWorkId: null, mediaItemId: 'm9', title: 'Old Copy', workTitle: null, state: 'withheld', decidedAt: '' }], rejected: [] }))
+    api.getCulturalReview.mockResolvedValue(ok({ available: true, scanned: 3, proposals: [{ itemId: 'm1', title: 'Salt', year: 1950, kind: 'movie', status: 'needs_review', reason: 'x', candidates: [
+      { workId: 'w2', title: 'Salt', year: 1950, family: 'film', signals: ['title'], yearDelta: 0, concerns: ['several_candidates'] }, { workId: 'w3', title: 'Salt', year: 1951, family: 'film', signals: ['title'], yearDelta: 1, concerns: ['several_candidates', 'year_differs'] }] }] }))
+    render(<CulturalSection />)
+    expect(await screen.findByText('withheld')).toBeTruthy()
+    expect(screen.getByText('several candidates, year differs')).toBeTruthy()
+    fireEvent.click(screen.getAllByText('Link…')[1])
+    fireEvent.click(screen.getAllByText('Not this…')[0])
+    fireEvent.click(screen.getByText('Remove…'))
+    expect(flow.calls).toEqual([
+      { actionId: 'cultural.confirm_mapping', target: { workId: 'w3', mediaItemId: 'm1' } },
+      { actionId: 'cultural.reject_mapping', target: { workId: 'w2', mediaItemId: 'm1' } },
+      { actionId: 'cultural.remove_mapping', target: { workId: 'w1', mediaItemId: 'm9' } },
+    ])
   })
 })
