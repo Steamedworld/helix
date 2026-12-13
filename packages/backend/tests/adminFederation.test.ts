@@ -31,7 +31,7 @@ afterAll(async () => { await app.close(); rmSync(dir, { recursive: true, force: 
 beforeEach(() => {
   clock = new Date('2026-12-12T10:00:00.000Z')
   ctx = makeContext(db, dir, nodeId, { now: () => clock, uptimeSec: () => 7200, busy: () => false })
-  for (const t of ['admin_findings', 'admin_rule_state', 'admin_state', 'admin_job_runs', 'federated_progress_outbox', 'catalog_tombstones', 'peer_library_grants', 'pending_remote_revocations', 'trusted_home_audit_events', 'playback_sessions', 'device_sessions']) db.run(sql.raw(`DELETE FROM ${t}`))
+  for (const t of ['sessions', 'admin_findings', 'admin_rule_state', 'admin_state', 'admin_job_runs', 'federated_progress_outbox', 'catalog_tombstones', 'peer_library_grants', 'pending_remote_revocations', 'trusted_home_audit_events', 'playback_sessions', 'device_sessions']) db.run(sql.raw(`DELETE FROM ${t}`))
   db.run(sql`DELETE FROM nodes WHERE kind = 'remote'`)
 })
 

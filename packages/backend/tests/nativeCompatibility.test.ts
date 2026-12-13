@@ -38,8 +38,11 @@ describe.skipIf(!ok)('native compatibility matrix', () => {
     alice = await createUser(db, app, 'alice'); await grant(db, lib, (await import('../src/db/schema')).users && (await db.select().from((await import('../src/db/schema')).users)).find((u: any) => u.username === 'alice').id)
   }, 180_000)
   afterAll(async () => {
-    mkdirSync(join(__dirname, '../../../docs/wave-iv/evidence'), { recursive: true })
-    writeFileSync(join(__dirname, '../../../docs/wave-iv/evidence/native-compat-matrix.json'), JSON.stringify({ generatedAt: new Date().toISOString(), scope: 'Home playback decisions for synthetic ffmpeg fixtures; device decoding NOT_RUN', matrix }, null, 2) + '\n')
+    // The tracked evidence file is rewritten only when asked (HELIX_WRITE_EVIDENCE=1); an ordinary test run must not dirty the tree,
+    // because exact-revision artifact gates refuse a dirty tree. Otherwise the same content goes to the temp directory.
+    const evidenceDir = process.env.HELIX_WRITE_EVIDENCE === '1' ? join(__dirname, '../../../docs/wave-iv/evidence') : join(dir, 'evidence')
+    mkdirSync(evidenceDir, { recursive: true })
+    writeFileSync(join(evidenceDir, 'native-compat-matrix.json'), JSON.stringify({ generatedAt: new Date().toISOString(), scope: 'Home playback decisions for synthetic ffmpeg fixtures; device decoding NOT_RUN', matrix }, null, 2) + '\n')
     await app.close(); rmSync(dir, { recursive: true, force: true })
   })
 
