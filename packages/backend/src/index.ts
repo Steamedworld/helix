@@ -1,8 +1,9 @@
 import { mkdirSync } from 'fs'
-import { dirname } from 'path'
+import { dirname, join } from 'path'
 import { config, isLoopbackUrl } from './config'
 import { createDb } from './db/client'
 import { runMigrations, getMigrationsFolder } from './db/migrate'
+import { backupBeforeMigration } from './db/preUpgradeBackup'
 import { bootstrap } from './bootstrap'
 import { buildServer } from './server'
 
@@ -28,11 +29,15 @@ async function main() {
   mkdirSync(dirname(config.dbPath), { recursive: true })
   mkdirSync(config.metadataCacheDir, { recursive: true })
 
+  // Back up an existing database before any schema change; if the backup cannot be made and verified, do not migrate.
+  const migrationsFolder = getMigrationsFolder()
+  const pre = backupBeforeMigration(config.dbPath, migrationsFolder, join(config.dataDir, 'pre-upgrade-backups'))
+  if (pre.reason === 'backed_up') console.log(`[helix] ${pre.pending} migration(s) pending; verified pre-upgrade backup written to the data directory (pre-upgrade-backups/).`)
+
   // Create DB
   const db = createDb(config.dbPath)
 
   // Run migrations
-  const migrationsFolder = getMigrationsFolder()
   runMigrations(db, migrationsFolder)
 
   // Bootstrap (create local node and admin user if needed)
