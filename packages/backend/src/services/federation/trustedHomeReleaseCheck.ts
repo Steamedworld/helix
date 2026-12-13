@@ -287,6 +287,16 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push(r.status === 3 ? { name: 'admin_control_browser_review', ok: true, skipped: true, detail: 'NOT_RUN: Playwright/Chromium unavailable' }
         : { name: 'admin_control_browser_review', ok: r.status === 0, detail: r.status === 0 ? 'passed' : `exit=${r.status ?? 'signal'}` })
     }
+    // Wave XI-A Cultural Bridge. Layer 1 runs on Helix-authored synthetic packages only (no private repository needed).
+    vt('cultural_self_qualification', 'tests/culturalContract.test.ts', 'tests/culturalBridge.test.ts')
+    // Layer 2 interoperability needs a separately obtained, hash-pinned copy of the frozen Aravien fixtures OUTSIDE this
+    // repository (HELIX_CULTURAL_FIXTURES_DIR). Without it the gate is NOT_RUN, never PASS: Layer 1 alone is not cross-product conformance.
+    {
+      const fx = process.env.HELIX_CULTURAL_FIXTURES_DIR
+      if (!fx || !existsSync(join(fx, 'cultural-package-v1')) || !existsSync(join(fx, 'cultural-package-v1-extension-001'))) {
+        gates.push({ name: 'cultural_contract_conformance', ok: true, skipped: true, detail: 'NOT_RUN: frozen Aravien fixtures not supplied (HELIX_CULTURAL_FIXTURES_DIR)' })
+      } else vt('cultural_contract_conformance', 'tests/culturalConformance.test.ts')
+    }
     gates.push(runAndroidGate('native_admin_adapter', repoRoot, ':cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixAdministrationTest'))
     {
       const wp = join(repoRoot, 'clients/android/gradle/wrapper/gradle-wrapper.properties')
@@ -302,7 +312,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs', 'cultural_self_qualification', 'cultural_contract_conformance']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }

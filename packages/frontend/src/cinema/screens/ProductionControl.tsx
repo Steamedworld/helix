@@ -4,6 +4,7 @@ import { Mark } from '../components/Mark'
 import { Key } from '../components/Key'
 import { Dialog } from '../components/Overlay'
 import { IntelligencePanel } from './IntelligencePanel'
+import { CulturalSection } from './admin/Cultural'
 import { AreaSection, AttentionSection, HomesExtra, MaintenanceSection, OverviewHealth, ProtectionSection } from './admin/Sections'
 import { getHealthSummary, type HealthSummary } from '../../api/administration'
 import { getHealth, type HealthResponse } from '../../api/health'
@@ -18,8 +19,8 @@ import type { Library } from '@helix/shared'
  * without backend support is listed as unavailable rather than filled with sample data. Admin-only (see AdminOnly);
  * the server enforces the same on every call.
  */
-type Sec = 'overview' | 'attention' | 'libraries' | 'storage' | 'devices' | 'playback' | 'homes' | 'protection' | 'maintenance' | 'intelligence' | 'activity'
-const SECS: Array<[Sec, string]> = [['overview', 'Overview'], ['attention', 'Attention'], ['libraries', 'Libraries'], ['storage', 'Storage'], ['playback', 'Playback'], ['devices', 'Devices'], ['homes', 'Trusted Homes'], ['protection', 'Protection'], ['maintenance', 'Maintenance'], ['intelligence', 'Intelligence'], ['activity', 'Activity']]
+type Sec = 'overview' | 'attention' | 'libraries' | 'storage' | 'devices' | 'playback' | 'homes' | 'protection' | 'maintenance' | 'intelligence' | 'cultural' | 'activity'
+const SECS: Array<[Sec, string]> = [['overview', 'Overview'], ['attention', 'Attention'], ['libraries', 'Libraries'], ['storage', 'Storage'], ['playback', 'Playback'], ['devices', 'Devices'], ['homes', 'Trusted Homes'], ['protection', 'Protection'], ['maintenance', 'Maintenance'], ['intelligence', 'Intelligence'], ['cultural', 'Cultural Bridge'], ['activity', 'Activity']]
 const MONO = '400 13px var(--mono)'
 const cell: React.CSSProperties = { padding: '9px 10px', borderBottom: '1px solid rgba(255,255,255,.06)', font: MONO, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }
 const when = (v: number | string | null) => (v ? new Date(v).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—')
@@ -106,6 +107,7 @@ export function ProductionControl() {
         {sec === 'playback' && <AreaSection title="Playback" area="playback" summary={summary} onChanged={() => void loadSummary()} blurb="What this Home can play and convert, how recent playback sessions went, and what the library would need on a default web browser. Figures that Helix did not record are not shown.">
           {caps ? table(['CAPABILITY', 'STATE'], [['ffmpeg', caps.ffmpeg.available ? caps.ffmpeg.version ?? 'available' : 'missing'], ['ffprobe', caps.ffprobe.available ? caps.ffprobe.version ?? 'available' : 'missing'], ['Remux', caps.canRemux ? 'yes' : 'no'], ['Transcode', caps.canTranscode ? 'yes' : 'no'], ['Active video encoder', caps.activeVideoEncoder ?? 'none'], ['Software encoders', caps.software.qualification.replace('_', ' ')], ['Concurrent conversions', String(caps.maxConcurrentTranscodes)], ...caps.hardware.map((h) => [`Hardware · ${h.label}`, `${h.detected ? 'detected' : 'not detected'} · ${h.qualification.replace('_', ' ')}`])], '260px 1fr') : <div className="muted">Reading…</div>}</AreaSection>}
         {sec === 'intelligence' && <IntelligencePanel />}
+        {sec === 'cultural' && <CulturalSection />}
         {sec === 'activity' && <><h1 style={{ font: '300 28px var(--font)', letterSpacing: '-.03em', margin: '0 0 16px' }}>Activity</h1>
           {events === null ? <div className="muted">Reading…</div> : events.length === 0 ? <div className="muted">No recorded activity.</div> : table(['WHEN', 'ACTION', 'RESULT', 'REASON'], events.map((e) => [when(e.occurredAt), e.action, e.result, e.reasonCode ?? '—']), '150px 1fr 100px 1fr')}</>}
       </div>

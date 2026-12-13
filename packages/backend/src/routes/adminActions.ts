@@ -7,6 +7,7 @@ import { makeContext } from '../services/admin/context'
 import { approvePreview, cancelAction, createPreview, executeApproved, getActionRow, listActionRows, listActions, runReadOnly } from '../services/admin/actions'
 import '../services/admin/registry'
 import { adminAutomationRoutes } from './adminAutomation'
+import { adminCulturalRoutes } from './adminCultural'
 
 /**
  * Maintenance authorization API. Preview, approve and execute are three separate administrator calls; the server
@@ -18,6 +19,7 @@ export async function adminActionRoutes(app: FastifyInstance, opts: { db: Drizzl
   sealAdministration()
   const { db } = opts
   await app.register(adminAutomationRoutes, { db, localNodeId: opts.localNodeId, dataDir: opts.dataDir })
+  await app.register(adminCulturalRoutes, { db, dataDir: opts.dataDir })
   const requireAdmin = makeRequireAdmin(db)
   const ctx = () => makeContext(db, opts.dataDir, opts.localNodeId)
   const who = (req: FastifyRequest) => ({ userId: req.user!.id, contextRef: req.deviceSessionId ?? req.sessionId ?? 'none' })

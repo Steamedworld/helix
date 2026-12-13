@@ -267,6 +267,13 @@
       "when": 1765123200000,
       "tag": "0037_administration",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1765641600000,
+      "tag": "0038_cultural_bridge",
+      "breakpoints": true
     }
   ]
 }

@@ -28,3 +28,6 @@ packages/backend/node_modules/.vite/
 .gitnexus
 packages/backend/bench/out/
 __pycache__/
+
+# Wave XI: external Aravien interoperability fixtures are never committed (hash-pinned local copy only)
+/qualification/external/
