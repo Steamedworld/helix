@@ -5,6 +5,10 @@
 import type { FastifyInstance } from 'fastify'
 import type { DrizzleDB } from '../../src/db/client'
 import { COOKIE_NAME } from '../../src/middleware/auth'
+import { setupTokenRequired, provisionSetupToken } from '../../src/services/auth/setupToken'
+import { mkdtempSync, readFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 
 const TEST_USERNAME = 'testadmin'
 const TEST_PASSWORD = 'testpassword123'
@@ -16,10 +20,18 @@ const TEST_PASSWORD = 'testpassword123'
 export async function setupAuth(
   app: FastifyInstance
 ): Promise<string> {
+  // Some harnesses flip NODE_ENV to production in-process (a frontend build does); setup then needs the operator's token, like a real Home.
+  let setupToken: string | undefined
+  if (setupTokenRequired()) {
+    const d = mkdtempSync(join(tmpdir(), 'helix-setup-token-'))
+    const t = provisionSetupToken(d)
+    setupToken = t?.file ? readFileSync(t.file, 'utf8').trim() : process.env.HELIX_SETUP_TOKEN
+  }
   const res = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/setup',
     payload: {
+      ...(setupToken ? { setupToken } : {}),
       username: TEST_USERNAME,
       password: TEST_PASSWORD,
       displayName: 'Test Admin',
