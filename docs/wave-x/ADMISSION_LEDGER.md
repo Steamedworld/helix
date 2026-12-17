@@ -7,7 +7,7 @@ Single source of truth for revisions, qualification, security findings, owner de
 |---|---|---|---|---|
 | Helix server + web + phone/tablet (Wave X line) | **GO** @ gated source in §2 | not yet: needs device authorization and the physical matrix | not yet: needs isolated environment authorization | **NO_GO** |
 | Helix TV | GO (software) | NOT_ADMITTED (no TV hardware tests) | — | NO_GO |
-| Helix cultural bridge (Wave XI) | GO for synthetic interop (XI-A/B only) | — | — | NO_GO (real content and publication disabled) |
+| Helix cultural bridge (Wave XI) | GO for synthetic interop (XI-A through XI-G, software-qualified at 43a12ce7) | — | — | NO_GO (real content and publication disabled) |
 | Aravien Studio cultural publication | GO (synthetic, frozen contract) | — | — | NO_GO (licensing, key custody, dependency security) |
 | Combined convergence candidate | **does not exist yet**; created only after Waves X and XI both complete; the union of all gates must then pass on it | | | |
 
@@ -17,7 +17,7 @@ Single source of truth for revisions, qualification, security findings, owner de
 |---|---|---|---|---|---|
 | Wave IX-Q (accepted) | `integration/helix-administration` | b60eee39 | 6c7694d1 | 50/50, browser 30/30 | unchanged since; baseline for X and XI |
 | **Wave X** | `integration/helix-release-preparation` | **80d23edf** (55/55; previous baseline 49ecad8d, 54/54, accepted by owner) | edfff4e7 pushed earlier; later heads recorded in §8 | 55/55, browser 30/30 | setup token included |
-| Wave XI | `integration/helix-cultural-bridge` | XI-A b7255a66 (52/52); XI-B cf7c7fc9 (54/54) | 5970e30b pushed, remote-verified | browser 30/30 | XI-C..G in progress |
+| Wave XI | `integration/helix-cultural-bridge` | **43a12ce7** (XI-C..G complete; 58/58 = 54 + 4 cultural gates, first run). Earlier: XI-A b7255a66 (52/52), XI-B cf7c7fc9 (54/54) | docs head 129fd435, pushed non-force and remote-verified | browser 30/30, backend 2007 (+8 skipped), frontend 213, member cultural browser review 14 screens 0 findings; Layer 2 conformance passed against hash-pinned frozen fixtures | synthetic only; adds migration 0040 (Wave X has none beyond 0037: no collision, but numbers 0038–0040 must be checked at convergence); report /mnt/project-files/wave-xi/WAVE_XI_CG_REPORT.md; bundle sha256 39ef86c3…8b4b |
 ### Aravien Studio (`Steamedworld/aravien-studio`)
 Frozen contract 50428f0 (accepted, synthetic only); feature checkpoint 0572ad9 (pushed); master c7a605b after PR #18 merge (owner-authorized 2026-12-17 14:52Z, per the producer thread's merge log); PRs #16 and #17 pending sequential owner-authorized merges; PR #13 / phase-37 untouched. Details: `aravien-cultural-package/RELEASE_BLOCKING_LEDGER.md` (authoritative for Aravien; summarized in §5).
 ### Artifacts (Wave X, built from 80d23edf; development builds, not for distribution)
@@ -30,7 +30,7 @@ Earlier preservation: Wave VII, VIII-R, IX-Q age archives and bundles (see §6).
 | b60eee39 | 50/50, browser 30/30, backend 1880 (+1 root-only skip passes as unprivileged user), frontend 196, native 375 | wave-ix-q report |
 | 49ecad8d | 54/54, browser 30/30; backend 1903 (+1 skip, 27/27 as unprivileged user), frontend 196 | wave-x report |
 | 80d23edf (setup token) | **55/55**, browser 30/30. History disclosed: the first gate run at f1dd7573 failed browser_qualification 22/23 because the harness's in-process frontend build flips NODE_ENV to production and test setup (correctly) needed the token; helper fixed, no product code; then 55/55 | `evidence-80d23edf/release-gates-80d23edf.txt` |
-Known cross-branch item: Wave XI moved the `adminFederation` test clock to 2030; Wave X clears the harness session instead (same wall-clock defect). Convergence must reconcile the two.
+Wave XI qualification does not count for the combined candidate. Known cross-branch items: migration numbering; the 4 Wave XI gates join the union (target union 55 + 4 = 59 plus any gates both added under different names); Wave XI’s browser review and the Wave X setup-token test helper must coexist; Wave XI moved the `adminFederation` test clock to 2030; Wave X clears the harness session instead (same wall-clock defect). Convergence must reconcile the two.
 
 ## 4. Outstanding qualification (all owned by Wave X unless marked)
 Full register with procedures: `OUTSTANDING_OBLIGATIONS.md`. Summary: **physical** phone/tablet matrix (Fire KFRASWI first; Lenovo and Samsung when availability is confirmed), Android TV, release-build and offline device checks; **operational** external-drive backup/restore, multi-Home TLS/federation/DR rehearsal, 24-hour soak (HOLD), FFmpeg contention (quiet machine only), real-Home upgrade rehearsal on a copy (not requested). All NOT_RUN at this ledger date.
@@ -58,4 +58,4 @@ Verified by Claude (read-back in-session): git bundles listed in the project fol
 Escalation list (owner only): device/host/drive authorization, signing keys, legal/licensing, merges, deployment.
 
 ## 8. Change log
-2026-12-17 ledger created. 2026-12-17 setup token qualified at 80d23edf (55/55). Wave XI status folded in from its thread (5970e30b). Aravien PR #18 merged by owner authorization (master c7a605b).
+2026-12-17 Wave XI C–G software-qualified at 43a12ce7 recorded (58/58). 2026-12-17 ledger created. 2026-12-17 setup token qualified at 80d23edf (55/55). Wave XI status folded in from its thread (5970e30b). Aravien PR #18 merged by owner authorization (master c7a605b).
