@@ -13,6 +13,7 @@ import {
 import { revokeDeviceSession, revokeAllDeviceSessionsForUser } from '../services/auth/deviceSessions'
 import { getCurrentUser, COOKIE_NAME, makeRequireAuth } from '../middleware/auth'
 import type { AuthUser } from '../middleware/auth'
+import { checkSetupToken, consumeSetupToken, setupTokenRequired } from '../services/auth/setupToken'
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]{3,32}$/
 
@@ -41,6 +42,7 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
 
     return ok({
       setupRequired,
+      setupTokenRequired: setupRequired && setupTokenRequired(),
       authenticated: !!result,
       user: result
         ? ({
@@ -55,7 +57,7 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
 
   // POST /api/v1/auth/setup
   app.post<{
-    Body: { username: string; password: string; displayName?: string }
+    Body: { username: string; password: string; displayName?: string; setupToken?: string }
   }>('/setup', async (req, reply) => {
     const { username, password, displayName } = req.body ?? {}
 
@@ -66,6 +68,12 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
       reply.status(409)
       return err('Setup already complete')
     }
+
+    // Production: the operator's one-time setup token comes before anything else is examined.
+    const tokenCheck = checkSetupToken(req.body?.setupToken ?? req.headers['x-helix-setup-token'])
+    if (tokenCheck === 'throttled') { reply.status(429); return err('Too many wrong setup tokens. Wait and try again.') }
+    if (tokenCheck === 'unprovisioned') { reply.status(403); return err('Setup is locked: this server has no setup token. Restart it so one is created.') }
+    if (tokenCheck === 'missing' || tokenCheck === 'wrong') { reply.status(403); return err('A valid setup token is required. The operator can find it in the server\'s data directory (setup-token) or in HELIX_SETUP_TOKEN.') }
 
     // Validate
     if (!username || !USERNAME_REGEX.test(username)) {
@@ -121,6 +129,7 @@ export async function authRoutes(app: FastifyInstance, opts: { db: DrizzleDB }) 
       return err('Setup failed')
     }
 
+    consumeSetupToken()
     const rawToken = await createSession(db, userId, req.headers['user-agent'])
     reply.setCookie(COOKIE_NAME, rawToken, cookieOpts(isProduction))
 

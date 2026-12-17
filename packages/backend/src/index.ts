@@ -1,10 +1,12 @@
-import { mkdirSync } from 'fs'
+import { mkdirSync, rmSync } from 'fs'
 import { dirname, join } from 'path'
 import { config, isLoopbackUrl } from './config'
 import { createDb } from './db/client'
 import { runMigrations, getMigrationsFolder } from './db/migrate'
 import { backupBeforeMigration } from './db/preUpgradeBackup'
 import { bootstrap } from './bootstrap'
+import { provisionSetupToken } from './services/auth/setupToken'
+import { users } from './db/schema'
 import { buildServer } from './server'
 
 function emitBaseUrlWarnings(port: number) {
@@ -42,6 +44,14 @@ async function main() {
 
   // Bootstrap (create local node and admin user if needed)
   const localNodeId = await bootstrap(db, config.dataDir)
+
+  // First-run protection: while no account has a password, production setup needs the operator's one-time token.
+  const setupPending = (await db.select().from(users)).every((u) => !u.password_hash)
+  if (setupPending) {
+    const t = provisionSetupToken(config.dataDir)
+    if (t?.source === 'file') console.log(`[helix] First-run setup needs a one-time token. Read it from ${t.file} (owner-only file; it is deleted when setup completes).`)
+    else if (t?.source === 'env') console.log('[helix] First-run setup needs the token you set in HELIX_SETUP_TOKEN.')
+  } else rmSync(join(config.dataDir, 'setup-token'), { force: true })
 
   // Resolve effective base URL: use configured BASE_URL if set, otherwise
   // fall back to a localhost URL constructed from host/port.

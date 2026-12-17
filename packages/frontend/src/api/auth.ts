@@ -9,6 +9,8 @@ export interface AuthUser {
 
 export interface AuthStatus {
   setupRequired: boolean
+  /** Production servers need the operator's one-time setup token for first-run setup. */
+  setupTokenRequired?: boolean
   authenticated: boolean
   user?: AuthUser
 }
@@ -31,10 +33,10 @@ export function getAuthStatus() {
   return withUser(apiFetch<AuthStatus>('/api/v1/auth/status'))
 }
 
-export function setupAdmin(username: string, password: string) {
+export function setupAdmin(username: string, password: string, setupToken?: string) {
   return withUser(apiFetch<{ user: AuthUser }>('/api/v1/auth/setup', {
     method: 'POST',
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, ...(setupToken ? { setupToken: setupToken.trim() } : {}) }),
     credentials: 'include',
   }))
 }

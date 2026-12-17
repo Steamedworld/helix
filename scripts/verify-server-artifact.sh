@@ -18,7 +18,17 @@ export NODE_ENV=production HOST=127.0.0.1 PORT DATA_DIR="$W/data" DB_PATH="$W/da
 export MEDIA_TOKEN_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 boot() { node dist/backend/src/index.js >"$W/log" 2>&1 & PID=$!; for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
 boot || { echo "FAIL: first boot"; tail -5 "$W/log"; exit 1; }
+# First-run protection (D-5): setup is locked without the one-time token, opens with it, and the token file is then gone.
+API="http://127.0.0.1:$PORT/api/v1/auth/setup"; TF="$W/data/setup-token"
+[ -f "$TF" ] && [ "$(stat -c %a "$TF")" = 600 ] || { echo "FAIL: setup token file missing or not owner-only"; exit 1; }
+TOK="$(tr -d '\n' < "$TF")"; grep -q "$TOK" "$W/log" && { echo "FAIL: setup token in log"; exit 1; }
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"username":"owner","password":"a-good-passphrase"}' "$API")"
+[ "$CODE" = 403 ] || { echo "FAIL: setup without token returned $CODE"; exit 1; }
+CODE="$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"username\":\"owner\",\"password\":\"a-good-passphrase\",\"setupToken\":\"$TOK\"}" "$API")"
+[ "$CODE" = 200 ] || { echo "FAIL: setup with token returned $CODE"; exit 1; }
+[ ! -e "$TF" ] || { echo "FAIL: setup token file survived setup"; exit 1; }
 kill "$PID"; wait "$PID" 2>/dev/null || true
 boot || { echo "FAIL: restart on existing data"; tail -5 "$W/log"; exit 1; }
 grep -qiE "$MEDIA_TOKEN_SECRET" "$W/log" && { echo "FAIL: secret in log"; exit 1; }
-echo "PASS: reproducible ($A), installs, boots in production mode, restarts"
+[ ! -e "$TF" ] || { echo "FAIL: token file recreated after setup"; exit 1; }
+echo "PASS: reproducible ($A), installs, boots in production mode, locks first-run setup behind a one-time token, restarts"

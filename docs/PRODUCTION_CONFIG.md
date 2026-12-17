@@ -7,7 +7,12 @@
 | `NODE_ENV` | Yes | Set to `production` for production deployments |
 | `DB_PATH` | Recommended | Path to the SQLite database file (default: `./data/helix.db`) |
 | `DATA_DIR` | Recommended | Path to the data directory (default: `./data`) |
+| `HELIX_SETUP_TOKEN` | Optional | One-time first-run setup token you choose (at least 24 characters). If unset, production generates one and writes it to `<DATA_DIR>/setup-token` (owner-only); the log names the file, never the value. See *First-run setup* below. |
 | `BASE_URL` | Recommended | Public-facing base URL (e.g. `https://media.example.com`) — required for Trusted Home direct playback |
+
+## First-run setup (one-time token)
+
+In production, creating the first administrator needs a one-time setup token, so nobody who merely reaches a fresh Home can claim it. Read the token from `<DATA_DIR>/setup-token` (or use the value you set in `HELIX_SETUP_TOKEN`), enter it on the setup page (or send it as `setupToken` / the `X-Helix-Setup-Token` header). It works once; a successful setup deletes the file. Five wrong tokens lock setup for ten minutes. If the server has no token (for example it was never restarted after a config change), setup stays locked: restart it. Development and test runs are unaffected unless `HELIX_REQUIRE_SETUP_TOKEN=1`.
 
 ## Secrets
 
@@ -88,6 +93,7 @@ Old opaque rows written under the previous key are never reversible and simply a
 - [ ] `MEDIA_TOKEN_SECRET` set to a strong random value
 - [ ] `TRUSTED_HOME_PLAYBACK_REFRESH_SECRET` set to a strong random value (explicit isolation)
 - [ ] `TRUSTED_HOME_VIEWER_IDENTITY_SECRET` set if per-user identity will be enabled on any connection
+- [ ] First-run setup completed with the one-time token before the Home was reachable from untrusted networks
 - [ ] `BASE_URL` set to the public HTTPS URL (required for Trusted Home direct playback)
 - [ ] Admin diagnostics show every `secretsHealth` entry as `explicit_secret` (or knowingly `derived_fallback`)
 - [ ] `TRUSTED_HOME_AUDIT_RETENTION_DAYS` reviewed for your retention policy (default 90)

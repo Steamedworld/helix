@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { setupAdmin } from '../api/auth'
+import { useEffect, useState } from 'react'
+import { getAuthStatus, setupAdmin } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import { HelixMark } from '../components/HelixMark'
 
@@ -10,6 +10,10 @@ export function Setup() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [tokenRequired, setTokenRequired] = useState(false)
+  const [setupToken, setSetupToken] = useState('')
+
+  useEffect(() => { getAuthStatus().then((r) => { if (r.ok) setTokenRequired(!!r.data.setupTokenRequired) }) }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -25,7 +29,7 @@ export function Setup() {
     }
 
     setSubmitting(true)
-    const res = await setupAdmin(username, password)
+    const res = await setupAdmin(username, password, tokenRequired ? setupToken : undefined)
     if (!res.ok) {
       setError(res.error ?? 'Setup failed')
       setSubmitting(false)
@@ -109,6 +113,25 @@ export function Setup() {
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {tokenRequired && (
+            <div>
+              <label className="field-label" htmlFor="Setup-field-0">Setup token</label>
+              <input id="Setup-field-0"
+                className="input"
+                type="password"
+                value={setupToken}
+                onChange={(e) => setSetupToken(e.target.value)}
+                required
+                autoFocus
+                autoComplete="off"
+                placeholder="From the server's data directory"
+              />
+              <p style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>
+                This server is locked until its operator confirms it. Read the token from the <code>setup-token</code> file in the server's data folder, or use the value set in <code>HELIX_SETUP_TOKEN</code>.
+              </p>
+            </div>
+          )}
+
           <div>
             <label className="field-label" htmlFor="Setup-field-1">Username</label>
             <input id="Setup-field-1"
@@ -117,7 +140,7 @@ export function Setup() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
-              autoFocus
+              autoFocus={!tokenRequired}
               autoComplete="username"
               placeholder="admin"
             />
