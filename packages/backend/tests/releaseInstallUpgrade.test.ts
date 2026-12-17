@@ -18,6 +18,7 @@ const root = join(tmpdir(), `helix-xb-${crypto.randomUUID()}`)
 mkdirSync(root, { recursive: true })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 const REAL = join(__dirname, '../drizzle')
+const TOTAL = (JSON.parse(readFileSync(join(REAL, 'meta/_journal.json'), 'utf8')).entries as unknown[]).length
 const NOW = new Date().toISOString()
 type Db = ReturnType<typeof createDb>
 
@@ -111,7 +112,7 @@ describe('production configuration validation', () => {
   })
 })
 
-describe.each([{ label: 'schema 0026', idx: 26 }, { label: 'schema 0031', idx: 31 }, { label: 'schema 0033', idx: 33 }, { label: 'schema 0036', idx: 36 }])('upgrade from $label with backup, interruption and rollback', ({ idx }) => {
+describe.each([{ label: 'schema 0026', idx: 26 }, { label: 'schema 0031', idx: 31 }, { label: 'schema 0033', idx: 33 }, { label: 'schema 0036', idx: 36 }, { label: 'schema 0037 (Wave IX)', idx: 37 }])('upgrade from $label with backup, interruption and rollback', ({ idx }) => {
   const home = join(root, `home-${idx}`); const dbPath = join(home, 'helix.db'); const pre = join(home, 'pre-upgrade-backups'); const media = join(home, 'media.mp4')
   it('backs up first, upgrades, keeps rows, credentials, permissions and the media file byte-identical', () => {
     mkdirSync(home, { recursive: true }); writeFileSync(media, MEDIA_BYTES)
@@ -120,7 +121,7 @@ describe.each([{ label: 'schema 0026', idx: 26 }, { label: 'schema 0031', idx: 3
     runMigrations(db, migrationsUpTo(idx)); populate(db, media)
     const before = snap(db)
     const r = backupBeforeMigration(dbPath, REAL, pre)
-    expect(r.reason).toBe('backed_up'); expect(r.pending).toBe(38 - (idx + 1))
+    expect(r.reason).toBe('backed_up'); expect(r.pending).toBe(TOTAL - (idx + 1))
     expect(statSync(r.path!).mode & 0o077).toBe(0) // owner-only
     runMigrations(db, REAL)
     const after = snap(db)
@@ -141,7 +142,7 @@ describe.each([{ label: 'schema 0026', idx: 26 }, { label: 'schema 0031', idx: 3
     const db = createDb(p)
     runMigrations(db, migrationsUpTo(idx)); populate(db, m)
     const before = snap(db)
-    const broken = migrationsUpTo(36, { tag: '0099_broken', sql: 'CREATE TABLE half_done (id text);--> statement-breakpoint\nINSERT INTO no_such_table VALUES (1);' })
+    const broken = migrationsUpTo(TOTAL - 1, { tag: '0099_broken', sql: 'CREATE TABLE half_done (id text);--> statement-breakpoint\nINSERT INTO no_such_table VALUES (1);' })
     const b = backupBeforeMigration(p, broken, join(dir, 'pre'))
     expect(b.reason).toBe('backed_up')
     expect(() => runMigrations(db, broken)).toThrow()

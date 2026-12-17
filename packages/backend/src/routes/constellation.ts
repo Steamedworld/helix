@@ -8,6 +8,8 @@ import { unifyIds } from '../services/library/unify'
 import { makeScope } from '../services/intel/scope'
 import { getIntelRuntime } from '../services/intel/runtime'
 import { constellationCached, listThemes, warmScope, type FocusRef, type Relation, type GraphEdge } from '../services/intel/constellation'
+import { culturalContext, culturalEdgesFor } from '../services/cultural/member'
+import { culturalNodesFor, memberScope } from '../services/cultural/experience'
 
 const RELATIONS: Relation[] = ['theme', 'creator', 'shared_theme', 'shared_creator', 'collaboration', 'similar', 'contrast', 'co_theme']
 
@@ -28,7 +30,7 @@ export function parseFocus(raw: unknown): FocusRef | null {
  * Media Constellations, member-facing. Everything is computed inside the member's authorised libraries;
  * a title the member cannot see is reported exactly like a missing one.
  */
-export async function constellationRoutes(app: FastifyInstance, opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null }) {
+export async function constellationRoutes(app: FastifyInstance, opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null; dataDir?: string }) {
   const { db, localNodeId } = opts
   const baseUrl = opts.baseUrl ?? null
   const requireAuth = makeRequireAuth(db)
@@ -72,6 +74,23 @@ export async function constellationRoutes(app: FastifyInstance, opts: { db: Driz
     }
     const keepIds = [...nodes.values()].filter((n) => n.type === 'title').map((n) => n.id)
     const cards = await buildItemCards(db, keepIds, user.id, baseUrl, localNodeId, unified.alsoOn)
-    return ok({ ...result, focus: nodes.get(rep(result.focus.id)) ?? result.focus, nodes: [...nodes.values()], edges: [...edges.values()], items: cards })
+    // Wave XI-B: cultural relationships travel in their own additive field, never mixed into `edges` or their scores. The
+    // field is absent while the Cultural Bridge is off or withheld, so the response is then exactly the Wave IX one.
+    const cctx = opts.dataDir ? culturalContext({ db, dataDir: opts.dataDir, now: () => new Date() }) : null
+    let cultural = {}
+    if (cctx) {
+      const repOf = (id: string) => unifyIds(db, [id], localNodeId, viewable).repOf.get(id) ?? id
+      const inner = culturalEdgesFor(db, cctx, new Set(keepIds), viewable, repOf)
+      // Wave XI-D: public works outside the member's libraries, connected to a title on the map. Plain nodes, no Helix card.
+      const ms = memberScope(db, cctx, viewable)
+      const nodeWorks = new Map<string, string[]>()
+      for (const [work, items] of ms.linked) {
+        const ns = [...new Set(items.map((i) => (keepIds.includes(i) ? i : repOf(i))).filter((n) => keepIds.includes(n)))]
+        if (ns.length) nodeWorks.set(work, ns)
+      }
+      const outer = culturalNodesFor(cctx, ms, nodeWorks)
+      cultural = { culturalEdges: [...inner, ...outer.edges].sort((a, b) => a.id.localeCompare(b.id)), culturalNodes: outer.nodes }
+    }
+    return ok({ ...result, focus: nodes.get(rep(result.focus.id)) ?? result.focus, nodes: [...nodes.values()], edges: [...edges.values()], items: cards, ...cultural })
   })
 }

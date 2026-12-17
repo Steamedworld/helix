@@ -9,6 +9,7 @@ import { Explore, Search, Library } from './screens/Browse'
 import { Detail } from './screens/Detail'
 import { Constellation } from './screens/Constellation'
 import { Curator } from './screens/Curator'
+import { CulturalEntity, PathwayView, Pathways } from './screens/Pathways'
 import { AskHelix } from './screens/AskHelix'
 import { ProductionSettings } from './screens/ProductionSettings'
 import { ProductionMembers } from './screens/ProductionEntry'
@@ -32,6 +33,9 @@ export function ProductionApp({ source, session }: { source: CinemaSource; sessi
             <Route path="title/:id" element={<Detail />} />
             <Route path="constellation" element={<Constellation />} />
             <Route path="curator" element={<Curator />} />
+            <Route path="pathways" element={<Pathways />} />
+            <Route path="pathways/:id" element={<PathwayView />} />
+            <Route path="culture/:id" element={<CulturalEntity />} />
             <Route path="ask" element={<AskHelix />} />
             <Route path="watch/:id" element={<ProductionScreening />} />
             <Route path="media/:id" element={<MediaLink />} />

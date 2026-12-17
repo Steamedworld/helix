@@ -43,6 +43,9 @@ sealed interface PhoneRoute {
     data class Constellation(val focus: String) : PhoneRoute
     data object Themes : PhoneRoute
     data object Curator : PhoneRoute
+    data object Pathways : PhoneRoute
+    data class Pathway(val id: String) : PhoneRoute
+    data class CultureEntity(val id: String) : PhoneRoute
     /** [prefill] is a request handed over from Explore's search, shown in the box and never sent automatically. */
     data class Ask(val prefill: String = "") : PhoneRoute
     data class Detail(val id: String, val sheet: String? = null) : PhoneRoute
@@ -77,7 +80,7 @@ private val TABS = listOf(
 internal fun navTabs() = TABS.map { listOf(it.key, it.label, it.icon, it.route) }.map { Quad(it[0] as String, it[1] as String, it[2] as ImageVector, it[3] as PhoneRoute) }
 internal data class Quad(val key: String, val label: String, val icon: ImageVector, val route: PhoneRoute)
 private fun tabOf(r: PhoneRoute) = when (r) {
-    is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore, is PhoneRoute.Themes, is PhoneRoute.Curator, is PhoneRoute.Ask, is PhoneRoute.Constellation -> "explore"; is PhoneRoute.Library -> "library"
+    is PhoneRoute.Ambient -> "home"; is PhoneRoute.Explore, is PhoneRoute.Themes, is PhoneRoute.Curator, is PhoneRoute.Ask, is PhoneRoute.Constellation, is PhoneRoute.Pathways, is PhoneRoute.Pathway, is PhoneRoute.CultureEntity -> "explore"; is PhoneRoute.Library -> "library"
     is PhoneRoute.Downloads -> "offline"; is PhoneRoute.You, is PhoneRoute.Devices, is PhoneRoute.TrustedHomes, is PhoneRoute.HomeHealth -> "you"; else -> null
 }
 
@@ -188,6 +191,9 @@ private fun Route(r: PhoneRoute, wide: Boolean, tick: Int, bump: () -> Unit) {
         is PhoneRoute.Constellation -> ConstellationScreen(r, wide)
         is PhoneRoute.Themes -> ThemesScreen(wide)
         is PhoneRoute.Curator -> CuratorScreen(wide)
+        is PhoneRoute.Pathways -> PathwaysScreen(wide)
+        is PhoneRoute.Pathway -> PathwayScreen(r, wide)
+        is PhoneRoute.CultureEntity -> CultureEntityScreen(r, wide)
         is PhoneRoute.Ask -> AskScreen(wide, r.prefill)
         is PhoneRoute.Devices -> ConnectScreen(wide)
         is PhoneRoute.TrustedHomes -> TrustedHomesScreen(wide)

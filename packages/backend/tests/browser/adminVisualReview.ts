@@ -32,6 +32,31 @@ async function main() {
   const ids = seedItems(h.db, Array.from({ length: 600 }, (_, i) => ({ library: lib, title: `Synthetic film ${i}` })))
   const t = Date.now() - 30 * 3600_000
   for (const id of ids) h.db.run(sql`INSERT INTO enrichment_jobs (id, media_item_id, status, attempts, max_attempts, created_at, updated_at) VALUES (${crypto.randomUUID()}, ${id}, 'pending', 0, 3, ${t}, ${t})`)
+  // Wave XI: a synthetic Cultural Bridge in the isolated qualification profile (Helix-authored package, disposable key),
+  // with two generations, a pending reinstatement and unreviewed identity proposals, so the section shows real states.
+  process.env.HELIX_CULTURAL_PROFILE = 'development-qualification'
+  {
+    const cf = await import('../helpers/culturalFixtures')
+    const br = await import('../../src/services/cultural/bridge')
+    const { bridgePaths } = await import('../../src/services/cultural/store')
+    const c = { db: h.db, dataDir: h.testDir, now: () => new Date('2026-12-10T00:00:00Z') }
+    const k1 = cf.devKey(), k2 = cf.devKey()
+    const st = cf.standardStream(k1, k2)
+    const inbox = bridgePaths(h.testDir).inbox
+    mkdirSync(inbox, { recursive: true })
+    writeFileSync(join(inbox, 'synthetic-trust-root.json'), JSON.stringify(cf.trustRoot([{ k: k1 }])))
+    br.setEnabled(c, true)
+    const tp = br.previewPinTrustRoot(c, 'synthetic-trust-root.json'); if ('refuse' in tp) throw new Error(tp.refuse.code)
+    br.pinTrustRoot(c, tp, null)
+    for (const [n, g] of [['synthetic-g1', st.g1], ['synthetic-g3', st.g3], ['synthetic-g4', st.g4]] as const) {
+      cf.writePackage(join(inbox, n), g.files)
+      const p = br.previewImport(c, n, null); if ('refuse' in p) throw new Error(p.refuse.code)
+      br.stageImport(c, g.files, p.fingerprint)
+      const r = br.executeImport(c, n, p.fingerprint, null); if (!r.ok) throw new Error(r.code)
+    }
+    cf.writePackage(join(inbox, 'synthetic-g5-new-key'), st.g5.files)
+    seedItems(h.db, [{ library: lib, title: 'The Lantern Keeper', year: 1961 }, { library: lib, kind: 'show', title: 'Tides of Orrin', year: 1998 }, { library: lib, title: 'Glass Orchard', year: 1979 }])
+  }
   const app = buildServer(h.db, h.localNodeId, `http://127.0.0.1:${apiPort}`, h.testDir)
   await app.listen({ port: apiPort, host: '127.0.0.1' })
   const frontendRoot = join(repoRoot, 'packages/frontend')
@@ -39,6 +64,9 @@ async function main() {
   const webPort = await freePort()
   const server = await vite.preview({ root: frontendRoot, configFile: false, preview: { port: webPort, host: '127.0.0.1', strictPort: true, proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true } } } })
   const base = `http://127.0.0.1:${webPort}`
+  // vite.preview sets NODE_ENV=production for this whole process; the Home under review is a qualification Home, so restore it.
+  // Section 14 below switches it back on purpose to record what a production process shows for the same data.
+  const nodeEnv = process.env.NODE_ENV; process.env.NODE_ENV = 'test'
   const axeSource = readFileSync(req.resolve('axe-core/axe.min.js'), 'utf8')
   const browser = await pw.chromium.launch()
   const results: Array<{ shot: string; viewport: string; overflowPx: number; axe: Array<{ id: string; impact: string; nodes: number; targets: string[] }>; errors: string[] }> = []
@@ -100,10 +128,12 @@ async function main() {
       await page.goto(`${base}/control`)
       await section(/^Intelligence/, '11-intelligence')
       await section(/^Activity/, '12-activity')
+      await section(/^Cultural Bridge/, '13-cultural-bridge')
+      if (vp.name === 'desktop') { process.env.NODE_ENV = 'production'; await page.goto(`${base}/control`); await section(/^Cultural Bridge/, '14-cultural-bridge-production-process'); process.env.NODE_ENV = 'test' }
       await ctx.close()
     }
   } finally {
-    await browser.close(); await new Promise((r) => server.httpServer.close(r)); await app.close()
+    await browser.close(); await new Promise((r) => server.httpServer.close(r)); await app.close(); process.env.NODE_ENV = nodeEnv
   }
   writeFileSync(join(outDir, 'review.json'), JSON.stringify({ generatedAt: new Date().toISOString(), data: 'synthetic catalogue and queue; no real Home', results }, null, 2))
   const bad = results.filter((r) => r.axe.length || r.errors.length || r.overflowPx > 1)

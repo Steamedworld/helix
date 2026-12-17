@@ -45,17 +45,22 @@ data class SearchEdits(val drop: List<String> = emptyList(), val yearFrom: Int? 
 
 data class ThemeInfo(val id: String, val label: String, val definition: String, val count: Int)
 
-enum class Provenance { Fact, Inferred, Similarity, Admin }
+/** Unknown: a value from a newer Home this client does not recognise (Wave XI-B). Shown plainly; never treated as a fact. */
+enum class Provenance { Fact, Inferred, Similarity, Admin, Unknown }
 data class Evidence(val field: String, val snippet: String)
 data class ConstNode(val id: String, val type: String, val label: String, val year: Int?, val count: Int?, val definition: String?, val titleId: String?)
 data class ConstEdge(val id: String, val from: String, val to: String, val relation: String, val provenance: Provenance, val band: String, val strength: Double, val explanation: String, val evidence: List<Evidence>)
 data class ConstellationView(
     val focus: ConstNode, val nodes: List<ConstNode>, val edges: List<ConstEdge>, val notices: List<String>, val unavailable: List<String>,
     val truncated: Boolean, val titlesInScope: Int, val withThemes: Int,
+    /** Wave XI-D: published works outside the member's libraries. Listed only, never drawn as titles; they open nothing. */
+    val published: List<PublishedWork> = emptyList(),
 )
+/** A public work outside the member's libraries named by a published relationship to a title on the map. */
+data class PublishedWork(val label: String, val year: Int?, val family: String, val availability: CulturalAvailability, val relation: String, val toTitle: String)
 
-data class Pick(val titleId: String, val reason: String, val inferred: Boolean, val evidence: List<Evidence>)
-data class CuratorView(val consent: Boolean, val basis: String, val notices: List<String>, val picks: List<Pick>, val overlooked: List<Pick>)
+data class Pick(val titleId: String, val reason: String, val inferred: Boolean, val evidence: List<Evidence>, val published: List<String> = emptyList())
+data class CuratorView(val consent: Boolean, val basis: String, val notices: List<String>, val picks: List<Pick>, val overlooked: List<Pick>, val publishedBy: String? = null)
 data class Weighted(val label: String, val weight: Double)
 data class ProfileView(val themes: List<Weighted>, val genres: List<Weighted>, val creators: List<Weighted>, val basedOnTitles: Int)
 data class ProgrammeEntry(val titleId: String, val minutes: Int)
@@ -111,12 +116,13 @@ object IntelText {
         "similar" to "Similar meaning", "contrast" to "Different treatment", "co_theme" to "Appears with",
     )
     fun relationLabel(code: String) = relation[code] ?: code.replace('_', ' ').replaceFirstChar { it.uppercase() }
-    fun provenance(p: Provenance) = when (p) { Provenance.Fact -> "FACT"; Provenance.Inferred -> "INFERRED"; Provenance.Similarity -> "SIMILARITY"; Provenance.Admin -> "ADMIN-CONFIRMED" }
+    fun provenance(p: Provenance) = when (p) { Provenance.Fact -> "FACT"; Provenance.Inferred -> "INFERRED"; Provenance.Similarity -> "SIMILARITY"; Provenance.Admin -> "ADMIN-CONFIRMED"; Provenance.Unknown -> "UNRECOGNISED" }
     fun provenanceLong(p: Provenance) = when (p) {
         Provenance.Fact -> "Catalogue fact: read directly from stored credits."
         Provenance.Inferred -> "Inferred from wording in the stored metadata. It can be wrong; the evidence is what it rests on."
         Provenance.Similarity -> "A similarity score from the local model. It suggests; it does not state a fact."
         Provenance.Admin -> "An administrator reviewed and confirmed this connection."
+        Provenance.Unknown -> "This app does not recognise how this connection was made, so it makes no claim about it."
     }
     val constellationNotice = mapOf(
         "sparse_metadata" to "This title has little description or genre data, so few connections can be drawn. Helix does not guess to fill the gap.",

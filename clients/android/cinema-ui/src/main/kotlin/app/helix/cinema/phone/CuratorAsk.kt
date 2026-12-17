@@ -64,6 +64,7 @@ fun CuratorScreen(wide: Boolean) {
                     }
                 }
             }
+            CulturalSuggestionSwitch(d.publishedBy) { nonce++ }
             d.notices.forEach { n -> IntelText.curatorNotice[n]?.let { IntelNote(it) } }
             if (d.picks.isNotEmpty()) { Label(if (d.basis == "history") "Picked for you" else "Starting points", Modifier.padding(top = 8.dp, bottom = 4.dp)); d.picks.forEach { PickRow(it) } }
             if (d.overlooked.isNotEmpty()) { Label("Overlooked in your library", Modifier.padding(top = 20.dp, bottom = 4.dp)); d.overlooked.forEach { PickRow(it) } }
@@ -80,6 +81,11 @@ private fun PickRow(p: Pick) {
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ProvenanceChip(if (p.inferred) "INFERRED" else "FACT")
             CosText(p.reason, CosType.body(12, Cos.Muted), Modifier.weight(1f))
+        }
+        p.published.forEach { line ->
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProvenanceChip("PUBLISHED"); CosText(line, CosType.body(12, Cos.Muted), Modifier.weight(1f))
+            }
         }
         EvidenceDisclosure(p.evidence, "Why Helix thinks so")
     }

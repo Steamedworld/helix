@@ -10,6 +10,7 @@ import java.net.URLEncoder
 /** Typed access to the Home's existing APIs. Recommendations and permissions are decided by the Home, never here. */
 class HelixApi(private val http: HelixHttp) {
     private fun id(s: String) = URLEncoder.encode(s, "UTF-8")
+    private companion object { val LANG = Regex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$") }
 
     suspend fun home(): HomeFeed = http.get("api/v1/home", HomeFeed.serializer())
     suspend fun libraries(): List<LibraryInfo> = http.get("api/v1/libraries", ListSerializer(LibraryInfo.serializer()))
@@ -30,6 +31,18 @@ class HelixApi(private val http: HelixHttp) {
     // ── Wave IX: read-only Home health for administrators (docs/wave-ix/NATIVE_API.md). Two GET calls and nothing else: writes are web-only. ──
     suspend fun adminHealthSummary(): AdminHealthSummary = http.get("api/v1/admin/health/summary", AdminHealthSummary.serializer())
     suspend fun adminFindings(limit: Int = 50): AdminFindingList = http.get("api/v1/admin/health/findings", AdminFindingList.serializer(), mapOf("status" to "unresolved", "limit" to limit.toString()))
+
+    // ── Wave XI-C..F: member cultural experiences (docs/wave-xi/NATIVE_API.md). Every route answers 404 while the Bridge is off. ──
+    suspend fun culturalStatus(): CulturalStatusDto = http.get("api/v1/cultural/status", CulturalStatusDto.serializer())
+    suspend fun pathways(): PathwayListDto = http.get("api/v1/cultural/pathways", PathwayListDto.serializer())
+    suspend fun pathway(pathwayId: String): PathwayDto = http.get("api/v1/cultural/pathways/${id(pathwayId)}", PathwayDto.serializer())
+    /** [lang] only orders the published alternate titles; it goes to the member's own Home and nowhere else. */
+    suspend fun titleContext(itemId: String, lang: String? = null): TitleContextDto =
+        http.get("api/v1/cultural/items/${id(itemId)}/context", TitleContextDto.serializer(), lang?.takeIf { LANG.matches(it) }?.let { mapOf("lang" to it) } ?: emptyMap())
+    suspend fun culturalEntity(entityId: String): CulturalEntityDto = http.get("api/v1/cultural/entities/${id(entityId)}", CulturalEntityDto.serializer())
+    suspend fun culturalPreferences(): CulturalPreferencesDto = http.get("api/v1/cultural/preferences", CulturalPreferencesDto.serializer())
+    suspend fun setCulturalPreferences(useInSuggestions: Boolean): CulturalPreferencesDto =
+        http.put("api/v1/cultural/preferences", HelixJson.encodeToString(CulturalPreferencesDto.serializer(), CulturalPreferencesDto(useInSuggestions)), CulturalPreferencesDto.serializer())
 
     // ── Wave VIII-Q: Helix Intelligence (docs/wave-viii/NATIVE_API.md). The Home answers 404 on every route below while the engine is off. ──
     suspend fun discoveryCaps(): DiscoveryCaps = http.get("api/v1/discover/capabilities", DiscoveryCaps.serializer())

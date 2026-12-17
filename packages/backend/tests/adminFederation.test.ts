@@ -19,7 +19,7 @@ import { DEFAULT_ADMIN_SETTINGS } from '../src/services/admin/settings'
 import type { AdminContext } from '../src/services/admin/types'
 
 let app: TestApp, db: TestDb, dir: string, nodeId: string
-let clock = new Date('2026-12-12T10:00:00.000Z')
+let clock = new Date('2030-01-01T10:00:00.000Z') // after the wall clock: the Home's own sessions are created at real time and must not look future-dated
 let ctx: AdminContext
 const HOUR = 3_600_000, DAY = 86_400_000
 const iso = (offsetMs: number) => new Date(clock.getTime() + offsetMs).toISOString()
@@ -29,7 +29,7 @@ const ONLY = ['peers', 'playback']
 beforeAll(async () => { const h = await createTestApp('adminfed'); app = h.app; db = h.db; dir = h.testDir; nodeId = h.localNodeId })
 afterAll(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }) })
 beforeEach(() => {
-  clock = new Date('2026-12-12T10:00:00.000Z')
+  clock = new Date('2030-01-01T10:00:00.000Z')
   ctx = makeContext(db, dir, nodeId, { now: () => clock, uptimeSec: () => 7200, busy: () => false })
   for (const t of ['sessions', 'admin_findings', 'admin_rule_state', 'admin_state', 'admin_job_runs', 'federated_progress_outbox', 'catalog_tombstones', 'peer_library_grants', 'pending_remote_revocations', 'trusted_home_audit_events', 'playback_sessions', 'device_sessions']) db.run(sql.raw(`DELETE FROM ${t}`))
   db.run(sql`DELETE FROM nodes WHERE kind = 'remote'`)

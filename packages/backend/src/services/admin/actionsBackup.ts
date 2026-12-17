@@ -233,9 +233,9 @@ const backupCreate: ActionDef<{ destinationId: string }> = {
         format: FORMAT, backupId, name, createdAt: ctx.now().toISOString(), appRevision: appRevision(), schemaRevision: currentSchemaRevision(ctx.db), nodeId: ctx.localNodeId,
         kdf: { alg: 'scrypt', N: KDF.N, r: KDF.r, p: KDF.p, salt: salt.toString('base64') }, chunkSize: CHUNK, files,
         classes: {
-          authoritative: DATA_CLASSES.filter((c) => c.kind === 'authoritative' && (c.id !== 'home.encryption_key' || keyIncluded)).map((c) => c.id),
+          authoritative: DATA_CLASSES.filter((c) => c.kind === 'authoritative' && c.backup !== 'outside_backup' && (c.id !== 'home.encryption_key' || keyIncluded)).map((c) => c.id),
           derivedInSnapshot: DATA_CLASSES.filter((c) => c.kind === 'derived' && c.location === 'database').map((c) => c.id),
-          excluded: DATA_CLASSES.filter((c) => c.backup === 'exclude' || (c.id === 'home.encryption_key' && !keyIncluded)).map((c) => c.id),
+          excluded: DATA_CLASSES.filter((c) => c.backup === 'exclude' || c.backup === 'outside_backup' || (c.id === 'home.encryption_key' && !keyIncluded)).map((c) => c.id),
         },
         snapshotCheck: 'ok',
       }

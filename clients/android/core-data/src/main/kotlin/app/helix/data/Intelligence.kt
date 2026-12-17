@@ -59,6 +59,9 @@ import kotlinx.serialization.Serializable
     val focus: GraphNode, val nodes: List<GraphNode> = emptyList(), val edges: List<GraphEdge> = emptyList(), val items: List<ItemCard> = emptyList(),
     val coverage: Coverage = Coverage(), val notices: List<String> = emptyList(), val unavailable: List<String> = emptyList(),
     val truncated: Boolean = false, val taxonomyVersion: Int = 0,
+    /** Wave XI-D: published works outside the member's libraries, linked only through culturalEdges. */
+    val culturalNodes: List<CulturalNodeDto> = emptyList(),
+    val culturalEdges: List<CulturalEdgeDto> = emptyList(),
 )
 @Serializable data class ThemeEntry(val id: String, val label: String, val definition: String = "", val count: Int = 0)
 @Serializable data class ThemesDto(val themes: List<ThemeEntry> = emptyList())
@@ -69,10 +72,13 @@ import kotlinx.serialization.Serializable
     val kind: String, val themeId: String? = null, val themeLabel: String? = null, val name: String? = null, val genre: String? = null,
     val becauseTitles: List<BecauseTitle> = emptyList(), val addedDaysAgo: Int? = null, val matched: String? = null,
 )
-@Serializable data class PickDto(val mediaItemId: String, val score: Double = 0.0, val reason: PickReasonDto, val truth: String = "inferred", val evidence: List<EdgeEvidence> = emptyList())
+@Serializable data class PickDto(val mediaItemId: String, val score: Double = 0.0, val reason: PickReasonDto, val truth: String = "inferred", val evidence: List<EdgeEvidence> = emptyList(),
+    /** Wave XI-E: published reasons, present only while the Bridge and the member's switch are on. */
+    val published: List<PublishedReasonDto> = emptyList())
 @Serializable data class CuratorDto(
     val consent: Boolean = false, val basis: String = "catalog", val notices: List<String> = emptyList(),
     val picks: List<PickDto> = emptyList(), val overlooked: List<PickDto> = emptyList(), val items: List<ItemCard> = emptyList(),
+    val publishedBy: String? = null,
 )
 @Serializable data class WeightedTheme(val id: String, val label: String, val weight: Double = 0.0)
 @Serializable data class WeightedName(val name: String, val weight: Double = 0.0)

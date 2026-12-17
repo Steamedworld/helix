@@ -100,3 +100,5 @@ import { registerBackupActions } from './actionsBackup'
 registerBackupActions()
 import { registerScheduleActions } from './schedules'
 registerScheduleActions()
+import { registerCulturalActions } from './actionsCultural'
+registerCulturalActions()

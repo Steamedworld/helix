@@ -33,6 +33,7 @@ import { trustedHomeInviteRoutes, acceptInviteRoutes } from './routes/trustedHom
 import { adminRoutes } from './routes/admin'
 import { intelligenceRoutes } from './routes/intelligence'
 import { constellationRoutes } from './routes/constellation'
+import { culturalRoutes } from './routes/cultural'
 import { curatorRoutes } from './routes/curator'
 import { askRoutes } from './routes/ask'
 import { adminHealthRoutes } from './routes/adminHealth'
@@ -156,11 +157,21 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1',
     db,
     localNodeId,
+    dataDir: resolvedDataDir,
   } as Parameters<typeof constellationRoutes>[1] & { prefix: string })
+  // Wave XI-B: cultural works (read-only, member scope); answers like an unknown id while the Cultural Bridge is off.
+  app.register(culturalRoutes, {
+    prefix: '/api/v1',
+    db,
+    localNodeId,
+    dataDir: resolvedDataDir,
+    baseUrl,
+  } as Parameters<typeof culturalRoutes>[1] & { prefix: string })
   app.register(curatorRoutes, {
     prefix: '/api/v1',
     db,
     localNodeId,
+    dataDir: resolvedDataDir,
   } as Parameters<typeof curatorRoutes>[1] & { prefix: string })
   app.register(askRoutes, {
     prefix: '/api/v1',

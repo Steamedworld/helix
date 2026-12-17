@@ -8,6 +8,7 @@ import { EmptyState, LoadingGrid } from '../components/States'
 import { Thread } from '../components/Thread'
 import type { CinemaTitle, Collection, LibraryQuery, SearchUnderstanding } from '../data/types'
 import { NOTICE, UNSUPPORTED_TEXT, splitUnsupported } from './AskHelix'
+import { useCulturalHome } from './Pathways'
 
 type Adjust = NonNullable<LibraryQuery['adjust']>
 const chipStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 4px 0 10px', border: '1px solid var(--c-line)', borderRadius: 2, background: 'var(--c-fill)', font: '500 13px var(--font)' }
@@ -73,6 +74,7 @@ function CollectionCard({ c, onClick, h = 96 }: { c: Collection; onClick: () => 
 
 export function Explore() {
   const s = useSource(); const nav = useNavigate()
+  const culture = useCulturalHome(s.kind === 'helix')
   const hs = s.homeState()
   useStage(undefined)
   useEffect(() => { s.ensureCollections?.() }, [s])
@@ -84,7 +86,8 @@ export function Explore() {
   return (
     <div data-screen-label="Explore" style={page('rgba(5,5,6,.88)')}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}><h1 className="t-title" style={{ font: '300 30px var(--font)', letterSpacing: '-.03em', margin: 0 }}>Explore</h1><span className="t-label">{s.titles().length} titles · {genres.length} genres · {s.collections().length} collections</span></div>
-      {(s.discovery?.().curator || s.discovery?.().constellations || s.discovery?.().ask) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 0' }}>
+      {(s.discovery?.().curator || s.discovery?.().constellations || s.discovery?.().ask || !!culture?.pathways) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 0' }}>
+        {!!culture?.pathways && <Key onClick={() => nav('/pathways')}>Pathways</Key>}
         {s.discovery?.().constellations && <Key onClick={() => nav('/constellation')}>Themes and connections</Key>}
         {s.discovery?.().curator && <Key onClick={() => nav('/curator')}>Personal Curator</Key>}
         {s.discovery?.().ask && <Key onClick={() => nav('/ask')}>Ask Helix</Key>}

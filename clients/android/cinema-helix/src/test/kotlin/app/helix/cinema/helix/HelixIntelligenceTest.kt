@@ -99,6 +99,19 @@ class HelixIntelligenceTest {
         assertEquals("loss", v.edges[0].evidence.single().snippet)
     }
 
+    @Test fun unknownProvenanceAndRelationFromANewerHomeAreShownAsUnrecognised() = runBlocking {
+        // Wave XI-B: a newer Home may send a cultural relationship ("remake_of", "cultural") and a separate culturalEdges field.
+        server.enqueue(ok("""{"focus":{"id":"m1","type":"title","label":"Night Bus"},"nodes":[{"id":"m1","type":"title","label":"Night Bus"},{"id":"m2","type":"title","label":"Night Bus"}],
+            "edges":[{"id":"a","from":"m2","to":"m1","relation":"remake_of","provenance":"cultural","strength":1,"band":"strong","explanation":"x","evidence":[]},
+                     {"id":"b","from":"m2","to":"m1","relation":"theme","provenance":"inferred","strength":0.5,"band":"weak","explanation":"y","evidence":[]}],
+            "culturalEdges":[{"id":"cultural:remake_of:m2:m1","from":"m2","to":"m1","relation":"remake_of","provenance":"cultural","workIds":{"from":"w2","to":"w1"},"source":{"generation":3,"asOf":null}}],
+            "items":[{"id":"m1","kind":"movie","title":"Night Bus"},{"id":"m2","kind":"movie","title":"Night Bus"}],"coverage":{},"notices":[],"unavailable":[],"truncated":false}"""))
+        val v = (intel().constellation("title:m1") as Intel.Ok).value
+        assertEquals(Provenance.Unknown, v.edges[0].provenance); assertEquals(Provenance.Inferred, v.edges[1].provenance)
+        assertEquals("UNRECOGNISED", IntelText.provenance(v.edges[0].provenance))
+        assertEquals("Remake of", IntelText.relationLabel(v.edges[0].relation))
+    }
+
     @Test fun curatorReasonsAreBuiltFromTheHomesFactsOnly() = runBlocking {
         server.enqueue(ok("""{"consent":true,"basis":"history","notices":["index_warming"],"picks":[{"mediaItemId":"m1","reason":{"kind":"theme","themeLabel":"Grief","becauseTitles":[{"id":"x","title":"Seen One"},{"id":"y","title":"Seen Two"}]},"truth":"inferred","evidence":[{"field":"overview","snippet":"loss"}]},{"mediaItemId":"gone","reason":{"kind":"genre","genre":"Drama"},"truth":"fact","evidence":[]}],
             "overlooked":[{"mediaItemId":"m3","reason":{"kind":"overlooked","addedDaysAgo":40,"matched":"Drama"},"truth":"fact","evidence":[]}],"items":[{"id":"m1","kind":"movie","title":"A"},{"id":"m3","kind":"movie","title":"C"}]}"""))

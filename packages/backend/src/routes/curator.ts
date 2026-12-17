@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { ok, err } from '../lib/response'
 import type { DrizzleDB } from '../db/client'
@@ -8,13 +9,15 @@ import { unifyIds } from '../services/library/unify'
 import { updatePreferences } from '../services/viewer/preferences'
 import { makeScope } from '../services/intel/scope'
 import { getIntelRuntime } from '../services/intel/runtime'
+import { culturalContext, visibleItemIds } from '../services/cultural/member'
+import { publishedReasons, usesCultureInSuggestions } from '../services/cultural/experience'
 import { curate, ensureProfile, getConsent, profileSummary, programme, resetProfile, CURATOR_PREF, type Pick } from '../services/intel/curator'
 
 /**
  * Personal Curator, member-facing. Reads only the signed-in member's own signals, only inside their libraries, and only
  * uses viewing history after they opt in. Off entirely while Helix Intelligence is off.
  */
-export async function curatorRoutes(app: FastifyInstance, opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null }) {
+export async function curatorRoutes(app: FastifyInstance, opts: { db: DrizzleDB; localNodeId: string; baseUrl?: string | null; dataDir?: string }) {
   const { db, localNodeId } = opts
   const baseUrl = opts.baseUrl ?? null
   const requireAuth = makeRequireAuth(db)
@@ -37,6 +40,20 @@ export async function curatorRoutes(app: FastifyInstance, opts: { db: DrizzleDB;
     const picks = unify<Pick>(r.picks, viewable)
     const over = unify<Pick>(r.overlooked.filter((o) => !picks.rows.some((p) => p.mediaItemId === o.mediaItemId)), viewable)
     const cards = await buildItemCards(db, [...picks.rows, ...over.rows].map((p) => p.mediaItemId), user.id, baseUrl, localNodeId, new Map([...picks.alsoOn, ...over.alsoOn]))
+    // Wave XI-E: published context as extra, labelled reasons on picks already made (never a re-ranking). Absent while the
+    // Cultural Bridge is off or withheld, or when the member turned it off; the response is then exactly the Wave IX one.
+    const cctx = opts.dataDir ? culturalContext({ db, dataDir: opts.dataDir, now: () => new Date() }) : null
+    if (cctx && usesCultureInSuggestions(db, user.id)) {
+      const seen = new Set<string>()
+      if (r.consent) {
+        const done = db.all<{ id: string }>(sql`SELECT media_item_id AS id FROM watch_states WHERE user_id = ${user.id} AND completed = 1`).map((x) => x.id)
+        const vis = visibleItemIds(db, done.filter((i) => cctx.itemWork.has(i)), viewable)
+        for (const i of vis) seen.add(cctx.itemWork.get(i)!)
+      }
+      const pr = publishedReasons(cctx, [...picks.rows, ...over.rows].map((p) => p.mediaItemId), seen)
+      const tag = <T extends { mediaItemId: string }>(rows: T[]) => rows.map((p) => (pr.has(p.mediaItemId) ? { ...p, published: pr.get(p.mediaItemId) } : p))
+      return ok({ consent: r.consent, basis: r.basis, notices: r.notices, picks: tag(picks.rows), overlooked: tag(over.rows), items: cards, publishedBy: { name: (cctx.attribution as { producerName: string }).producerName, asOf: cctx.asOf } })
+    }
     return ok({ consent: r.consent, basis: r.basis, notices: r.notices, picks: picks.rows, overlooked: over.rows, items: cards })
   })
 

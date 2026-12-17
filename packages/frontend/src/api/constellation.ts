@@ -15,7 +15,13 @@ export interface ConstellationData {
   unavailable: string[]
   truncated: boolean
   taxonomyVersion: number
+  /** Wave XI-B: cultural relationships from a verified cultural package, in their own channel. Absent while the Cultural Bridge is off. */
+  culturalEdges?: CulturalEdge[]
+  /** Wave XI-D: public works outside the member's libraries that a published relationship connects to a title here. No Helix card. */
+  culturalNodes?: CulturalNode[]
 }
+export interface CulturalEdge { id: string; from: string; to: string; relation: string; provenance: 'cultural'; workIds: { from: string; to: string }; note?: string; source: { generation: number; asOf: string | null } }
+export interface CulturalNode { id: string; workId: string; label: string; year?: number; family: string; availability: 'not_in_libraries' | 'unknown' | string }
 export interface ThemeEntry { id: string; label: string; definition: string; count: number }
 
 export function getConstellation(focus: string, relations?: Relation[]) {
