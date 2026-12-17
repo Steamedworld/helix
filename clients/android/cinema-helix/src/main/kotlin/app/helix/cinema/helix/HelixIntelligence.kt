@@ -98,19 +98,32 @@ class HelixIntelligence(
             node(d.focus), d.nodes.map(::node),
             d.edges.map { e -> ConstEdge(e.id, e.from, e.to, e.relation, prov(e.provenance), e.band, e.strength, e.explanation, e.evidence.map { Evidence(it.field, it.snippet) }) },
             d.notices, d.unavailable, d.truncated, d.coverage.titlesInScope, d.coverage.withThemes,
+            published(d),
         ))
+    }
+
+    /** Wave XI-D: outside works, each named with the published relationship and the title on the map it connects to. */
+    private fun published(d: ConstellationDto): List<PublishedWork> {
+        if (d.culturalNodes.isEmpty()) return emptyList()
+        val labels = (d.nodes + d.focus).associate { it.id to it.label }
+        return d.culturalNodes.flatMap { n ->
+            d.culturalEdges.filter { it.from == n.id || it.to == n.id }.mapNotNull { e ->
+                val other = if (e.from == n.id) e.to else e.from
+                labels[other]?.let { PublishedWork(n.label, n.year, n.family, CulturalAvailability.of(n.availability), e.relation, it) }
+            }
+        }
     }
 
     private fun pick(p: PickDto, ids: Map<String, String>): Pick? {
         val id = ids[p.mediaItemId] ?: return null
         val r = p.reason
-        return Pick(id, IntelText.pickReason(r.kind, r.themeLabel, r.name, r.genre, r.becauseTitles.map { it.title }, r.addedDaysAgo, r.matched), p.truth != "fact", p.evidence.map { Evidence(it.field, it.snippet) })
+        return Pick(id, IntelText.pickReason(r.kind, r.themeLabel, r.name, r.genre, r.becauseTitles.map { it.title }, r.addedDaysAgo, r.matched), p.truth != "fact", p.evidence.map { Evidence(it.field, it.snippet) }, p.published.map { it.text }.filter { it.isNotBlank() })
     }
 
     override suspend fun curator() = call {
         val d = api.curator()
         val ids = resolve(d.items)
-        Intel.Ok(CuratorView(d.consent, d.basis, d.notices, d.picks.mapNotNull { pick(it, ids) }, d.overlooked.mapNotNull { pick(it, ids) }))
+        Intel.Ok(CuratorView(d.consent, d.basis, d.notices, d.picks.mapNotNull { pick(it, ids) }, d.overlooked.mapNotNull { pick(it, ids) }, d.publishedBy))
     }
 
     override suspend fun setCuratorConsent(enabled: Boolean) = call { Intel.Ok(api.setCuratorConsent(enabled).consent) }

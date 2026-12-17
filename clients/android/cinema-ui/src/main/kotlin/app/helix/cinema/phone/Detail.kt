@@ -147,6 +147,8 @@ fun DetailScreen(r: PhoneRoute.Detail, wide: Boolean) {
                     Key("Explore connections", { nav.push(PhoneRoute.Constellation("title:${t.id}")) }, Modifier.padding(top = 24.dp).fillMaxWidth())
                 }
                 SimilarTitles(t.id) { nav.push(PhoneRoute.Detail(it)) }
+                // Wave XI-D: published Cultural context; renders nothing unless the Home answers with it.
+                CulturalContextSection(t.id, nav)
     }
     Box(Modifier.fillMaxSize()) {
         if (split) Row(Modifier.fillMaxSize()) {

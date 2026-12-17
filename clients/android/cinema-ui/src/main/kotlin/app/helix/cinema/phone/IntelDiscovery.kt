@@ -159,6 +159,8 @@ fun SimilarTitles(titleId: String, onOpen: (String) -> Unit) {
 @Composable
 fun IntelShortcuts(nav: PhoneNav) {
     val caps = LocalIntelCaps.current
+    // Wave XI-C: Pathways come from a verified cultural package, independently of Helix Intelligence.
+    CulturalShortcut(nav)
     if (!caps.enabled) return
     Column(Modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (caps.ask) Shortcut("Ask Helix", "Describe what you want. Answers come from your own library.") { nav.push(PhoneRoute.Ask()) }

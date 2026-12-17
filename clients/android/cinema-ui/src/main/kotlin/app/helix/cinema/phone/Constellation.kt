@@ -100,13 +100,13 @@ private fun ConstellationBody(v: ConstellationView, wide: Boolean) {
     }
     val sel = shownEdges.firstOrNull { e -> other(e)?.id == selected }
     @Composable fun mainView() = if (view == "map") ConstellationMap(v, shownEdges, selected) { selected = it } else ConnectionList(v, shownEdges, ::other, selected) { selected = it }
-    if (v.edges.isEmpty()) { header(); return }
+    if (v.edges.isEmpty()) { header(); PublishedGroup(v); return }
     // Wide screens: the map is the stage. Context on the left, the Inspector on the right, nothing pushes the map below the fold.
     if (split) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(Modifier.width(300.dp)) { header(); controls() }
+        Column(Modifier.width(300.dp)) { header(); controls(); PublishedGroup(v) }
         Column(Modifier.weight(1f)) { mainView() }
         Column(Modifier.width(320.dp)) { Inspector(sel, sel?.let(::other), v, s, nav) { selected = null } }
-    } else Column { header(); controls(); Column(Modifier.padding(top = 14.dp)) { mainView(); Inspector(sel, sel?.let(::other), v, s, nav) { selected = null } } }
+    } else Column { header(); controls(); Column(Modifier.padding(top = 14.dp)) { mainView(); Inspector(sel, sel?.let(::other), v, s, nav) { selected = null }; PublishedGroup(v) } }
 }
 
 /** The accessible list alternative: grouped by relation, every connection with its provenance and explanation. */

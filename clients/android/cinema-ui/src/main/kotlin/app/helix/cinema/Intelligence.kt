@@ -53,10 +53,14 @@ data class ConstEdge(val id: String, val from: String, val to: String, val relat
 data class ConstellationView(
     val focus: ConstNode, val nodes: List<ConstNode>, val edges: List<ConstEdge>, val notices: List<String>, val unavailable: List<String>,
     val truncated: Boolean, val titlesInScope: Int, val withThemes: Int,
+    /** Wave XI-D: published works outside the member's libraries. Listed only, never drawn as titles; they open nothing. */
+    val published: List<PublishedWork> = emptyList(),
 )
+/** A public work outside the member's libraries named by a published relationship to a title on the map. */
+data class PublishedWork(val label: String, val year: Int?, val family: String, val availability: CulturalAvailability, val relation: String, val toTitle: String)
 
-data class Pick(val titleId: String, val reason: String, val inferred: Boolean, val evidence: List<Evidence>)
-data class CuratorView(val consent: Boolean, val basis: String, val notices: List<String>, val picks: List<Pick>, val overlooked: List<Pick>)
+data class Pick(val titleId: String, val reason: String, val inferred: Boolean, val evidence: List<Evidence>, val published: List<String> = emptyList())
+data class CuratorView(val consent: Boolean, val basis: String, val notices: List<String>, val picks: List<Pick>, val overlooked: List<Pick>, val publishedBy: String? = null)
 data class Weighted(val label: String, val weight: Double)
 data class ProfileView(val themes: List<Weighted>, val genres: List<Weighted>, val creators: List<Weighted>, val basedOnTitles: Int)
 data class ProgrammeEntry(val titleId: String, val minutes: Int)

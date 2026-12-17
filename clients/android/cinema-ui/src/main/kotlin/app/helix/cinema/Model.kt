@@ -75,6 +75,8 @@ interface CinemaSource {
 
     /** Wave VIII-Q: Helix Intelligence. Review builds without a Home answer honestly with [NoIntelligence]; nothing is fabricated. */
     val intelligence: IntelligenceSource get() = NoIntelligence
+    /** Wave XI-C..F: member cultural experiences. Off unless a Home with the Cultural Bridge is behind this source. */
+    val cultural: CulturalSource get() = NoCulture
 
     /** Wave IX: read-only Home health for administrators. Writes are web-only. */
     val administration: AdministrationSource get() = NoAdministration

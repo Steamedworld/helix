@@ -58,6 +58,13 @@ class HelixCinemaSource(
         bump(); out
     }
 
+    /** Wave XI-C..F: member cultural experiences. Cards resolve into titles the same way as intelligence results. */
+    override val cultural: CulturalSource = HelixCultural(api) { cards ->
+        val out = HashMap<String, String>()
+        pool(cards.distinctBy { it.id }) { c -> titleIdFor(c)?.let { out[c.id] = it } }
+        bump(); out
+    }
+
     /** Wave IX: read-only Home health for administrators (phone and tablet). */
     override val administration: AdministrationSource = HelixAdministration(api)
 
