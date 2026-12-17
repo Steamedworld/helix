@@ -22,3 +22,4 @@ Every item below is NOT_RUN. Each has one procedure and one owner authorization 
 | 16 | IX | Governor activation on a real Home | Veto-only, default OFF accepted; activation only on an owner-approved Home | Owner decision when wanted |
 | 17 | IX-Q/VIII | Age archive decryption verification (IX-Q); new archive for Wave X | `scripts/preserve-wave-ix-q.sh --verify` | Owner runs verification; recipient for new archive |
 | 18 | VII | Rebuild APKs from the admitted revision before beta | Done per revision in the evidence folder | none |
+| 19 | XI | Physical capture of the Android cultural screens (compiled and unit-tested only) | Add to each phone/tablet run sheet: open the cultural screens with the bridge off and with synthetic data on | Same device authorization as item 1 |
