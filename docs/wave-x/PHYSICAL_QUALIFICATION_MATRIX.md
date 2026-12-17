@@ -31,6 +31,10 @@ Every row starts **NOT_RUN**. A row becomes PASS only when a person ran it on th
 | C13 | Home unreachable | Stop the Home / airplane mode | "Couldn't reach" state, never "all clear"; retry works | admin adapter tests | NOT_RUN |
 | C14 | Upgrade in place | Install a later `.xqual` build over the earlier `.xqual` (never over any other id) | Sign-in and downloads persist | — | NOT_RUN |
 | C15 | Cold start / resources | Cold start time, memory during playback | Recorded, no crash | — | NOT_RUN |
+| C16 | Release build on device | Install the owner-signed (or, before signing exists, the release-unsigned build via the owner's chosen route) `.xqual`-suffixed equivalent; repeat C1, C8, C9 | Same results as the debug build; no demonstration content visible; release purity gate already passed in software | purity gate | NOT_RUN (needs signing decision, D-4) |
+| C17 | Offline limits | With downloads present: let a lease expire (administrator shortens it on the synthetic Home), fill storage to the app's limit, drop the network mid-download | Expired lease stops authorizing offline play; storage limit reported without data loss; interrupted download resumes or fails cleanly | download/lease tests | NOT_RUN (Wave VI outstanding) |
+
+Per-device run sheets: Fire KFRASWI (first), Lenovo, Samsung. The same 17 rows apply to each device; a device is admitted only for its own passing rows. Lenovo and Samsung are not scheduled until the owner confirms the devices exist and authorizes them individually.
 
 ## Evidence
 For each row: device model/serial label, OS version, APK SHA-256, tester, date, PASS/FAIL, a screenshot or screen recording stored outside the repository (gitignored `data/`), failures kept. Findings go to a defect list, not into silent retries.

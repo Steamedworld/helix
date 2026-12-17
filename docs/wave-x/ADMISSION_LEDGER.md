@@ -1,0 +1,61 @@
+# Helix and Aravien — authoritative admission ledger
+
+Single source of truth for revisions, qualification, security findings, owner decisions, preservation and admission. Created 2026-12-17 under the owner's consolidation directive; maintained by the Wave X thread. Evidence types are never merged: software gates, physical device results, operational results and owner decisions are recorded separately. **Nothing counts as passed unless it ran on the named revision.** Production is NO_GO everywhere.
+
+## 1. Admission summary
+| Scope | Development | Supervised beta | Staging | Production |
+|---|---|---|---|---|
+| Helix server + web + phone/tablet (Wave X line) | **GO** @ gated source in §2 | not yet: needs device authorization and the physical matrix | not yet: needs isolated environment authorization | **NO_GO** |
+| Helix TV | GO (software) | NOT_ADMITTED (no TV hardware tests) | — | NO_GO |
+| Helix cultural bridge (Wave XI) | GO for synthetic interop (XI-A/B only) | — | — | NO_GO (real content and publication disabled) |
+| Aravien Studio cultural publication | GO (synthetic, frozen contract) | — | — | NO_GO (licensing, key custody, dependency security) |
+| Combined convergence candidate | **does not exist yet**; created only after Waves X and XI both complete; the union of all gates must then pass on it | | | |
+
+## 2. Repository and artifact revisions
+### Helix (`Steamedworld/helix`)
+| Line | Branch | Gated source | Head | Gates | Notes |
+|---|---|---|---|---|---|
+| Wave IX-Q (accepted) | `integration/helix-administration` | b60eee39 | 6c7694d1 | 50/50, browser 30/30 | unchanged since; baseline for X and XI |
+| **Wave X** | `integration/helix-release-preparation` | **80d23edf** (55/55; previous baseline 49ecad8d, 54/54, accepted by owner) | edfff4e7 pushed earlier; later heads recorded in §8 | 55/55, browser 30/30 | setup token included |
+| Wave XI | `integration/helix-cultural-bridge` | XI-A b7255a66 (52/52); XI-B cf7c7fc9 (54/54) | 5970e30b pushed, remote-verified | browser 30/30 | XI-C..G in progress |
+### Aravien Studio (`Steamedworld/aravien-studio`)
+Frozen contract 50428f0 (accepted, synthetic only); feature checkpoint 0572ad9 (pushed); master c7a605b after PR #18 merge (owner-authorized 2026-12-17 14:52Z, per the producer thread's merge log); PRs #16 and #17 pending sequential owner-authorized merges; PR #13 / phase-37 untouched. Details: `aravien-cultural-package/RELEASE_BLOCKING_LEDGER.md` (authoritative for Aravien; summarized in §5).
+### Artifacts (Wave X, built from 80d23edf; development builds, not for distribution)
+Server tarball `helix-server-80d23edf.tar.gz` sha256 372455b09688b39555adf90d55fc91ea9a9a206f2d2f5da8c526b31a13697eb4. APKs (sha256), unchanged from 49ecad8d because no Android source changed: mobile debug 844bc483…c8db, mobile release-unsigned 389d37c5…ced0, TV debug 1d95ee3a…75b7, TV release-unsigned 0d874385…5f74; qualification builds (`.xqual`) mobile 7a3cae92…c861, TV bc1bd5b6…5e99b. Manifest, checksums, gate log: `/mnt/project-files/wave-x/evidence-80d23edf/`. Device tests use these artifacts and no others. The earlier `evidence/` folder (49ecad8d) is superseded for the server tarball only.
+Earlier preservation: Wave VII, VIII-R, IX-Q age archives and bundles (see §6).
+
+## 3. Software qualification
+| Revision | Result | Evidence |
+|---|---|---|
+| b60eee39 | 50/50, browser 30/30, backend 1880 (+1 root-only skip passes as unprivileged user), frontend 196, native 375 | wave-ix-q report |
+| 49ecad8d | 54/54, browser 30/30; backend 1903 (+1 skip, 27/27 as unprivileged user), frontend 196 | wave-x report |
+| 80d23edf (setup token) | **55/55**, browser 30/30. History disclosed: the first gate run at f1dd7573 failed browser_qualification 22/23 because the harness's in-process frontend build flips NODE_ENV to production and test setup (correctly) needed the token; helper fixed, no product code; then 55/55 | `evidence-80d23edf/release-gates-80d23edf.txt` |
+Known cross-branch item: Wave XI moved the `adminFederation` test clock to 2030; Wave X clears the harness session instead (same wall-clock defect). Convergence must reconcile the two.
+
+## 4. Outstanding qualification (all owned by Wave X unless marked)
+Full register with procedures: `OUTSTANDING_OBLIGATIONS.md`. Summary: **physical** phone/tablet matrix (Fire KFRASWI first; Lenovo and Samsung when availability is confirmed), Android TV, release-build and offline device checks; **operational** external-drive backup/restore, multi-Home TLS/federation/DR rehearsal, 24-hour soak (HOLD), FFmpeg contention (quiet machine only), real-Home upgrade rehearsal on a copy (not requested). All NOT_RUN at this ledger date.
+
+## 5. Security findings and blockers
+| ID | Finding | Status |
+|---|---|---|
+| D-5 | First-run setup unauthenticated | **Fixed and qualified** at 80d23edf (token required in production, one use, throttled, never logged; proven on the packaged artifact in production mode; 55/55) |
+| X-1 | Server tarball shipped compiled benchmarks, qualification scripts, tests and the real-library export tool | Fixed in 49ecad8d |
+| X-2 | Pre-upgrade backups unencrypted, never pruned | Accepted development risk; operators copy them into the encrypted backup (D-11) |
+| X-3 | Server does not serve the web build; no deployment tooling | Open: deployment rehearsal produces the proxy/service configuration |
+| X-4 | GitNexus impact/detect-changes unavailable in cloud sessions | Disclosed each wave; blast radius assessed by reading callers |
+| W-VIII | E5 model NOT_ADMITTED; campaign closed; deterministic intelligence accepted; governor veto-only, default OFF | Closed (owner 2026-12-17) |
+| A-L1…L6 | Aravien licensing (content licence, third-party ids, descriptions/artwork, public-domain standard, takedown process, attribution) | OPEN, owner/counsel; block Aravien production |
+| A-O1…O8, K1 | Key custody, publication authority, expiry ≤ 90 days, revocation ledger scaling, publication UI | OPEN/HOLD; no production key exists anywhere |
+| A-DEP | Aravien dependency audit: 59 advisories, 10 in the production graph | OPEN; blocks any Aravien deployment |
+| A-GOV | Aravien master not platform-protected (GitHub Free); owner-process governance; phase-37/PR #13 legacy exception | Reported as unverified; nothing weakened |
+Helix dependency audit: not yet run on the Helix tree in this wave; scheduled as part of the convergence security review.
+
+## 6. Preservation and recovery
+Verified by Claude (read-back in-session): git bundles listed in the project folders (`git bundle verify`), manifests and checksums. **Owner-reported only, not verified by Claude:** decryption and Drive/Seagate copies for the Wave VII and Wave VIII-R archives. **Unverified:** decryption of the Wave IX-Q archive (needs the owner's `--verify` run); no Drive/Seagate claim exists for Wave IX-Q or Wave X. Wave X has no age archive yet: build one (owner recipient) at convergence.
+
+## 7. Owner decisions on record (selected, dated)
+2026-12-13 Wave IX-Q accepted; Wave X directive; XI-A/B authorized. 2026-12-13 22:01Z push of the Wave X branch authorized. 2026-12-17 consolidation directive: Wave VIII closed (E5 closed; governor veto-only, default OFF); Wave IX accepted at b60eee39 with physical/operational transferred to Wave X; Studio is the initial signed cultural package producer on synthetic content (static architecture); setup token implement and qualify; XI-A/B accepted, XI-C..G continue; Aravien PR merge order #18, #16, #17 with per-merge authorization; GitHub Free owner-process governance; no new waves. Earlier decisions: see project memory index.
+Escalation list (owner only): device/host/drive authorization, signing keys, legal/licensing, merges, deployment.
+
+## 8. Change log
+2026-12-17 ledger created. 2026-12-17 setup token qualified at 80d23edf (55/55). Wave XI status folded in from its thread (5970e30b). Aravien PR #18 merged by owner authorization (master c7a605b).

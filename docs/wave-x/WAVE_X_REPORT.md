@@ -57,3 +57,9 @@ Physical phone, tablet, TV; real external drive; multi-Home TLS rehearsal; 24-ho
 - Release-preparation software: **PASS** (54/54).
 - Supervised physical beta on KFRASWI with the `.xqual` build and a synthetic Home: **recommended next, pending your authorization**.
 - Staging / multi-Home rehearsal: pending D-7. TV: NOT_ADMITTED. **Production: NO_GO.**
+
+## Consolidation addendum (2026-12-17)
+Owner consolidation directive: Wave X now owns every outstanding physical and operational item from Waves VI–IX (`OUTSTANDING_OBLIGATIONS.md`, 18 items, all NOT_RUN) and maintains the single `ADMISSION_LEDGER.md`.
+- **D-5 resolved:** one-time production setup token. Final gated source **80d23edf: 55/55 gates, browser 30/30**; the earlier 49ecad8d (54/54) is the accepted baseline. Disclosure: the first gate run with the token failed `browser_qualification` 22/23 (test harness issue, fixed in the test helper). New gate `setup_token_first_run`; the server artifact check proves the token on the packaged build in production mode (setup refused without it, accepted with it, token file owner-only, deleted after setup, absent from logs).
+- New procedures: `SOAK_AND_CONTENTION_PROCEDURE.md`; phone matrix extended to 17 rows (release build, offline limits) per device.
+- Artifacts for 80d23edf: `/mnt/project-files/wave-x/evidence-80d23edf/`.
