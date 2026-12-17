@@ -281,6 +281,13 @@
       "when": 1765641700000,
       "tag": "0039_cultural_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1765641800000,
+      "tag": "0040_cultural_member_settings",
+      "breakpoints": true
     }
   ]
 }

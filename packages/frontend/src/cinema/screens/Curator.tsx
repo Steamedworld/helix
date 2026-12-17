@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useSource, useStage, useCinema } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { EmptyState, LoadingGrid } from '../components/States'
+import { getCulturalPreferences, setCulturalPreferences } from '../../api/culturalMember'
+import { useCulturalHome } from './Pathways'
 import { buildProgramme, getCurator, getCuratorProfile, getDiscoveryThemesLite, resetCuratorProfile, saveProgramme, setCuratorConsent, type CuratorData, type Pick, type ProfileSummary, type ProgrammeData } from '../../api/curator'
 
 const page: React.CSSProperties = { position: 'absolute', inset: '0 0 0 72px', background: 'rgba(5,5,6,.9)', overflow: 'auto', padding: '22px 28px 60px', animation: 'cosIn .3s both' }
@@ -32,6 +34,10 @@ export function Curator() {
   const [prog, setProg] = useState<ProgrammeData | null>(null)
   const [theme, setTheme] = useState(''); const [minutes, setMinutes] = useState(300)
   const [busy, setBusy] = useState(false)
+  // Wave XI-E: the member's own switch for published cultural context (shown only when the Home offers it).
+  const culture = useCulturalHome(enabled && s.kind === 'helix')
+  const [useCulture, setUseCulture] = useState<boolean | null>(null)
+  useEffect(() => { if (!culture) { setUseCulture(null); return } void getCulturalPreferences().then((r) => setUseCulture(r.ok ? r.data.useInSuggestions : null)) }, [culture])
   useStage(undefined)
 
   const load = () => {
@@ -52,6 +58,7 @@ export function Curator() {
     <li key={p.mediaItemId} style={{ borderBottom: '1px solid rgba(255,255,255,.06)', padding: '10px 0' }}>
       <button onClick={() => nav(`/title/${c.id}`, { state: { from: 'Curator' } })} style={{ border: 0, background: 'none', color: 'var(--c-text)', textAlign: 'left', padding: 0, font: '500 16px var(--font)' }}>{c.title}{c.year ? <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>{c.year}</span> : null}</button>
       <div style={{ fontSize: 13, lineHeight: 1.5, marginTop: 4 }}><span className="chip" style={{ fontSize: 10, marginRight: 8 }}>{p.truth === 'fact' ? 'FACT' : 'INFERRED'}</span>{reasonText(p)}</div>
+      {p.published?.map((r) => <div key={r.entityId} style={{ fontSize: 13, lineHeight: 1.5, marginTop: 2 }}><span className="chip" style={{ fontSize: 10, marginRight: 8 }}>PUBLISHED</span>{r.text}{data.publishedBy ? <span className="muted" style={{ fontSize: 12 }}> · {data.publishedBy.name}</span> : null}</div>)}
       {p.evidence.length > 0 && <details style={{ marginTop: 4 }}><summary className="muted" style={{ fontSize: 12, cursor: 'pointer' }}>Why Helix thinks so</summary>{p.evidence.map((e, i) => <blockquote key={i} style={{ margin: '6px 0 0', paddingLeft: 10, borderLeft: '2px solid var(--c-line)', fontSize: 13 }}>{e.snippet}</blockquote>)}<div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Inferred from the wording above. It can be wrong.</div></details>}
     </li>) }
 
@@ -69,6 +76,11 @@ export function Curator() {
         </div>
         {data.consent && profile && <div className="muted" style={{ fontSize: 13, marginTop: 12, lineHeight: 1.5 }}>Based on {profile.basedOnTitles} titles. Leaning towards: {[...profile.themes.slice(0, 3).map((t) => t.label), ...profile.genres.slice(0, 2).map((g) => g.name)].join(', ') || 'nothing yet'}.</div>}
       </section>
+      {culture && useCulture !== null && <section aria-label="Published context" className="panel" style={{ margin: '0 0 22px', padding: '12px 16px', maxWidth: 720 }}>
+        <div className="t-label">{useCulture ? `USING ${culture.attribution.producerName.toUpperCase()}’S PUBLISHED CONTEXT` : 'PUBLISHED CONTEXT IS OFF'}</div>
+        <p className="muted" style={{ fontSize: 13, lineHeight: 1.55, margin: '8px 0 10px' }}>Adds labelled lines such as eras and currents from {culture.attribution.producerName} to suggestions Helix already made. It never changes which titles are suggested, and nothing about you is sent anywhere.</p>
+        <Key disabled={busy} onClick={() => { setBusy(true); void setCulturalPreferences(!useCulture).then((r) => { setBusy(false); if (r.ok) { setUseCulture(r.data.useInSuggestions); load() } else toast('That didn’t save') }) }}>{useCulture ? 'Turn off published context' : 'Use published context in suggestions'}</Key>
+      </section>}
       {data.notices.map((n) => <div key={n} role="status" className="muted" style={{ fontSize: 13, margin: '0 0 12px', maxWidth: 640, lineHeight: 1.5 }}>{NOTICE[n]}</div>)}
 
       {data.picks.length > 0 && <section aria-label="Picks"><div className="t-label">{data.basis === 'history' ? 'FOR YOU' : 'FROM YOUR LIBRARY'}</div><ul style={{ listStyle: 'none', margin: '8px 0 24px', padding: 0, maxWidth: 760 }}>{data.picks.map(row)}</ul></section>}

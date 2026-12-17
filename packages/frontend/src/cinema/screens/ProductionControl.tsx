@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Mark } from '../components/Mark'
 import { Key } from '../components/Key'
 import { Dialog } from '../components/Overlay'
@@ -42,7 +42,9 @@ function useNarrow(): boolean {
 export function ProductionControl() {
   const narrow = useNarrow()
   const go = useNavigate()
-  const [sec, setSec] = useState<Sec>('overview')
+  // A deep link such as /control/cultural ("This link is wrong" on a title) opens that section.
+  const deep = useLocation().pathname.split('/').filter(Boolean)[1]
+  const [sec, setSec] = useState<Sec>(() => (SECS.some(([k]) => k === deep) ? (deep as Sec) : 'overview'))
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [libs, setLibs] = useState<Library[] | null>(null)
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null)

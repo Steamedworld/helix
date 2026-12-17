@@ -258,3 +258,66 @@ export function identityStream(k: DevKey) {
   const g3 = buildPackage({ key: k, generation: 3, previousSha: g2.manifestSha256, publishedAt: '2026-12-03T00:00:00Z', sets: g3sets })
   return { g1, g2, g3 }
 }
+
+// ---- Wave XI-C..F experience corpus (synthetic, invented works, eras and currents) ------------------------------------
+export const WX = { score: uid('work:lantern-suite-score'), outside: uid('work:harbour-of-lamps') }
+export const EX = { era: uid('entity:era-lamp-years'), current: uid('entity:current-coastal-realism'), motif: uid('entity:motif-lighthouses'), composer: uid('entity:creator-composer') }
+export const PX = { lamp: uid('pathway:lamp-years'), coast: uid('pathway:coast') }
+export const OUTBOUND_URL = 'https://publisher.example.invalid/'
+const P_SRC2 = uid('prov:public-source-2')
+/**
+ * Identity corpus plus eras, currents, motifs, a film score (another family), interpretive claims, a reading pathway with
+ * sections and narration, and an outside-library work linked by a published relationship.
+ */
+export function experienceSets(): Sets {
+  const s = identitySets()
+  const f = (...prov: string[]) => ({ rights: 'FACTUAL', prov: prov.length ? prov : [P_REC] })
+  const o = () => ({ rights: 'ARAVIEN_ORIGINAL', licence: 'synthetic-licence', prov: [P_REC] })
+  s.works.push(
+    { id: WX.score, workType: { family: 'MUSIC', format: 'score' }, title: 'Lantern Suite', year: 1962, meta: { workType: f(), title: f(), year: f() } },
+    { id: WX.outside, workType: { family: 'FILM_TV', format: 'feature_film' }, title: 'Harbour of Lamps', year: 1966, meta: { workType: f(), title: f(), year: f() } },
+  )
+  s.entities.push(
+    { id: EX.era, entityKind: 'ERA', name: 'The Lamp Years', startYear: 1955, endYear: 1970, summary: 'An invented period of coastal cinema.', meta: { name: f(), startYear: f(), endYear: f(), summary: o() } },
+    { id: EX.current, entityKind: 'CURRENT', name: 'Coastal Realism', meta: { name: f() } },
+    { id: EX.motif, entityKind: 'MOTIF', name: 'Lighthouses', meta: { name: f() } },
+    { id: EX.composer, entityKind: 'CREATOR', name: 'Ione Varga-Sefton', meta: { name: f() } },
+  )
+  s['alternate-titles'].push({ id: uid('alt:lantern-es'), workId: W.lantern, text: 'El Guardián de la Linterna', aliasType: 'TRANSLATED_TITLE', language: 'es', meta: { text: f(), language: f(), assertion: f() } })
+  const rel = (label: string, subjectId: string, predicate: string, objectId: string, publicNote?: string): Rec => ({ id: uid(`rel:${label}`), subjectId, predicate, objectId, ...(publicNote ? { publicNote } : {}), meta: { assertion: f(), ...(publicNote ? { publicNote: o() } : {}) } })
+  s.relationships.push(
+    rel('lantern-era', W.lantern, 'BELONGS_TO_ERA', EX.era), rel('lantern-current', W.lantern, 'EXPRESSES_CURRENT', EX.current), rel('lantern-motif', W.lantern, 'CONTAINS_MOTIF', EX.motif),
+    rel('adaptation-current', W.adaptation, 'EXPRESSES_CURRENT', EX.current), rel('remake-motif', W.lanternRemake, 'CONTAINS_MOTIF', EX.motif),
+    rel('score-lantern', WX.score, 'ASSOCIATED_WITH', W.lantern), rel('score-composer', WX.score, 'CREATED_BY', EX.composer),
+    rel('outside-lantern', WX.outside, 'INFLUENCED_BY', W.lantern, 'An invented note on a shared harbour imagery.'), rel('outside-era', WX.outside, 'BELONGS_TO_ERA', EX.era),
+  )
+  s.claims.push(
+    { id: uid('claim:lantern-interpretive'), subjectId: W.lantern, kind: 'INTERPRETIVE', text: 'The invented lamp reads as a figure for patience.', confidence: 'MEDIUM', sources: [{ provenanceId: P_SRC, link: 'SUPPORTS' }, { provenanceId: P_SRC2, link: 'CONTEXTUALIZES' }], meta: { text: o() } },
+    { id: uid('claim:era'), subjectId: EX.era, kind: 'CONTEXTUAL', text: 'An invented era used only for Helix qualification.', confidence: 'HIGH', sources: [{ provenanceId: P_SRC2, link: 'SUPPORTS' }], meta: { text: f(P_SRC2) } },
+  )
+  s.provenance.push({ id: P_SRC2, type: 'PUBLIC_SOURCE', label: 'Invented regional gazette', citation: 'Invented Gazette, vol. 1 (synthetic).' })
+  const step = (n: number, stepType: string, extra: Rec = {}): Rec => ({ id: uid(`step:lamp-${n}`), pathwayId: PX.lamp, position: n, stepType, ...extra, meta: { assertion: f(), ...(extra.narration ? { narration: o() } : {}), ...(extra.sectionTitle ? { sectionTitle: f() } : {}) } })
+  s.pathways.push({ id: PX.lamp, title: 'The Lamp Years', summary: 'An invented route through an invented era.', difficulty: 'INTERMEDIATE', meta: { title: f(), summary: o() } })
+  s['pathway-steps'].push(
+    step(0, 'SECTION', { sectionTitle: 'Beginnings' }), step(1, 'ENTITY', { targetId: W.lantern, narration: 'Start with the invented original.' }),
+    step(2, 'NOTE', { narration: 'An invented note between stops.' }), step(3, 'ENTITY', { targetId: EX.era }), step(4, 'ENTITY', { targetId: W.lanternRemake }),
+    step(5, 'PAUSE', { narration: 'Pause here.' }), step(6, 'ENTITY', { targetId: WX.outside }), step(7, 'ENTITY', { targetId: WI.salt1950 }), step(8, 'ENTITY', { targetId: W.adaptation }),
+  )
+  return s
+}
+export function experienceStream(k: DevKey) {
+  const url = (m: Rec) => { (m.attribution as Rec).url = OUTBOUND_URL }
+  const g1 = buildPackage({ key: k, generation: 1, sets: experienceSets(), manifest: url })
+  // Generation 2 suppresses the remake: its pathway stop, motif link and step must disappear everywhere.
+  const s2 = suppressed(experienceSets())
+  s2['pathway-steps'] = s2['pathway-steps'].filter((r) => r.targetId !== W.lanternRemake)
+  s2['pathway-steps'].filter((r) => r.pathwayId === PX.lamp).sort((a, b) => (a.position as number) - (b.position as number)).forEach((r, i) => { r.position = i })
+  s2.relationships = s2.relationships.filter((r) => r.subjectId !== W.lanternRemake)
+  s2.revocations.push(
+    { id: uid('rev:dep-step-lamp-remake'), subjectKind: 'pathway-step', subjectId: uid('step:lamp-4'), reasonClass: 'DEPENDENCY', causeId: REV.suppressRemake, effectiveGeneration: 2, consumerAction: 'PURGE' },
+    { id: uid('rev:dep-rel-remake-motif'), subjectKind: 'relationship', subjectId: uid('rel:remake-motif'), reasonClass: 'DEPENDENCY', causeId: REV.suppressRemake, effectiveGeneration: 2, consumerAction: 'PURGE' },
+  )
+  for (const r of s2.revocations) r.effectiveGeneration = 2
+  const g2 = buildPackage({ key: k, generation: 2, previousSha: g1.manifestSha256, publishedAt: '2026-12-02T00:00:00Z', sets: s2, manifest: url })
+  return { g1, g2 }
+}

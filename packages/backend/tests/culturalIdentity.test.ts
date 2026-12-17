@@ -230,7 +230,7 @@ describe('mapping through the approval contract, availability and isolation (syn
     expect(d.edges.every((e: { provenance: string }) => e.provenance !== 'cultural')).toBe(true)
     // everything except the new field is exactly the Bridge-off answer
     const off = JSON.parse(offAlice.slice(4)).data
-    const { culturalEdges: _c, ...rest } = d
+    const { culturalEdges: _c, culturalNodes: _n, ...rest } = d
     expect(rest).toEqual(off)
     expect(JSON.stringify(d.culturalEdges)).not.toContain('s-lantern-copy')
   })

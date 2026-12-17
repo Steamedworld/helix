@@ -4,7 +4,9 @@ import { CaretLeft, ListBullets, ShareNetwork } from '@phosphor-icons/react'
 import { useSource, useStage } from '../CinemaContext'
 import { Key } from '../components/Key'
 import { EmptyState, LoadingGrid } from '../components/States'
-import { getConstellation, getDiscoveryThemes, type ConstellationData, type GraphEdge, type GraphNode, type Provenance, type Relation, type ThemeEntry } from '../../api/constellation'
+import { getConstellation, getDiscoveryThemes, type ConstellationData, type CulturalEdge, type GraphEdge, type GraphNode, type Provenance, type Relation, type ThemeEntry } from '../../api/constellation'
+import { AVAILABILITY_TEXT, predicateText, type CulturalAvailability } from '../../api/culturalMember'
+import { useCulturalHome } from './Pathways'
 
 const page: React.CSSProperties = { position: 'absolute', inset: '0 0 0 72px', background: 'rgba(5,5,6,.88)', display: 'flex', animation: 'cosIn .3s both' }
 
@@ -72,6 +74,9 @@ function Graph({ focus, back }: { focus: string; back: string }) {
   const [state, setState] = useState<'loading' | 'ok' | 'missing' | 'failed'>('loading')
   const [sel, setSel] = useState<string | null>(null)
   const [off, setOff] = useState<Set<Relation>>(new Set())
+  // Wave XI-D: published relationships are a separate layer the member turns on. Never merged into Helix's edges or scores.
+  const [layer, setLayer] = useState(false)
+  const culture = useCulturalHome(s.kind === 'helix')
   const [view, setView] = useState<'map' | 'list'>(() => (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || (typeof window !== 'undefined' && window.innerWidth < 900) ? 'list' : 'map')
 
   useEffect(() => {
@@ -120,6 +125,7 @@ function Graph({ focus, back }: { focus: string; back: string }) {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '16px 0' }}>
           <div role="group" aria-label="Filter connections" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {present.map((r) => <Key key={r} pressed={!off.has(r)} style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setOff((o) => { const n = new Set(o); if (n.has(r)) n.delete(r); else n.add(r); return n })}>{relationLabel(r)}</Key>)}</div>
+          {!!data.culturalEdges?.length && <Key pressed={layer} style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setLayer((v) => !v)}>Published relationships{culture ? ` (${culture.attribution.producerName})` : ''}</Key>}
           <span style={{ flex: 1 }} />
           <div role="group" aria-label="View" style={{ display: 'flex', gap: 6 }}>
             <Key pressed={view === 'map'} aria-label="Map view" style={{ height: 30, fontSize: 12, padding: '0 10px' }} onClick={() => setView('map')}><ShareNetwork aria-hidden />Map</Key>
@@ -127,8 +133,9 @@ function Graph({ focus, back }: { focus: string; back: string }) {
         </div>
 
         {others.length === 0 && <div className="muted" style={{ fontSize: 14, lineHeight: 1.5, maxWidth: 560 }}>{data.edges.length ? 'Every connection is filtered out. Turn a filter back on to see them.' : 'Nothing to connect to yet.'}</div>}
-        {view === 'map' && others.length > 0 && <RadialMap data={data} nodes={others.slice(0, MAP_CAP)} edges={edges} selected={sel} onSelect={setSel} total={others.length} />}
+        {view === 'map' && others.length > 0 && <RadialMap data={data} nodes={others.slice(0, MAP_CAP)} edges={edges} cultural={layer ? data.culturalEdges ?? [] : []} selected={sel} onSelect={setSel} total={others.length} />}
         {view === 'list' && others.length > 0 && <NodeList data={data} nodes={others} byNode={byNode} selected={sel} onSelect={setSel} />}
+        {layer && data.culturalEdges && <PublishedLayer data={data} producer={culture?.attribution.producerName ?? null} asOf={culture?.source.asOf ?? null} />}
         <div className="muted" style={{ fontSize: 12, marginTop: 22, lineHeight: 1.5, maxWidth: 620 }}>Not drawn from your metadata, so not shown: narrative structure, cinematic tradition, cultural and historical context, atmosphere and tone. Helix does not guess at these.</div>
       </div>
       <Inspector focus={data.focus} node={selected} edges={selEdges} onClose={() => setSel(null)} onExplore={go} />
@@ -152,7 +159,7 @@ function NodeList({ data, nodes, byNode, selected, onSelect }: { data: Constella
 }
 
 /** Bounded radial map: the focus in the centre, at most MAP_CAP neighbours on one or two rings. Deterministic layout, no physics. */
-function RadialMap({ data, nodes, edges, selected, onSelect, total }: { data: ConstellationData; nodes: GraphNode[]; edges: GraphEdge[]; selected: string | null; onSelect: (id: string) => void; total: number }) {
+function RadialMap({ data, nodes, edges, cultural = [], selected, onSelect, total }: { data: ConstellationData; nodes: GraphNode[]; edges: GraphEdge[]; cultural?: CulturalEdge[]; selected: string | null; onSelect: (id: string) => void; total: number }) {
   const W = 760, H = 520, cx = W / 2, cy = H / 2
   const pos = new Map<string, { x: number; y: number }>()
   nodes.forEach((n, i) => {
@@ -169,6 +176,9 @@ function RadialMap({ data, nodes, edges, selected, onSelect, total }: { data: Co
       <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Map of ${nodes.length} connections around ${data.focus.label}. The list view shows the same connections as text.`} style={{ width: '100%', maxWidth: 900, height: 'auto', background: 'rgba(255,255,255,.02)', border: '1px solid var(--c-line)', borderRadius: 2 }}>
         {edges.filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => { const a = e.from === data.focus.id ? { x: cx, y: cy } : pos.get(e.from); const b = e.to === data.focus.id ? { x: cx, y: cy } : pos.get(e.to); if (!a || !b) return null
           return <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--c-accent)" strokeOpacity={selected && e.from !== selected && e.to !== selected ? 0.12 : 0.3 + e.strength * 0.5} strokeWidth={1 + e.strength * 2} strokeDasharray={e.provenance === 'verified' ? undefined : e.provenance === 'similarity' ? '2 5' : '7 5'} /> })}
+        {/* Published relationships: their own line family (doubled, unscored), only between titles already on the map. */}
+        {cultural.filter((e) => shown.has(e.from) && shown.has(e.to)).map((e) => { const a = e.from === data.focus.id ? { x: cx, y: cy } : pos.get(e.from); const b = e.to === data.focus.id ? { x: cx, y: cy } : pos.get(e.to); if (!a || !b) return null
+          return <g key={e.id} aria-hidden><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--c-remote)" strokeOpacity={0.85} strokeWidth={5} /><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--c-panel)" strokeWidth={2} /></g> })}
         <g aria-hidden><circle cx={cx} cy={cy} r={46} fill="var(--c-accent)" /><text x={cx} y={cy + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--c-on-accent)">{data.focus.label.length > 12 ? `${data.focus.label.slice(0, 11)}…` : data.focus.label}</text></g>
         {nodes.map((n) => { const p = pos.get(n.id)!; const on = selected === n.id; return (
           <g key={n.id} role="button" tabIndex={0} aria-label={`${n.label}, ${n.type}`} aria-pressed={on} onClick={() => onSelect(n.id)} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onSelect(n.id) } }} style={{ cursor: 'pointer' }}>
@@ -178,7 +188,7 @@ function RadialMap({ data, nodes, edges, selected, onSelect, total }: { data: Co
               : <>{[0, 1].map((layer) => <ellipse key={layer} cx={p.x} cy={p.y} rx={62} ry={15} fill={layer === 0 ? 'var(--c-panel)' : 'rgba(127,184,214,.1)'} stroke={layer === 0 ? 'none' : on ? 'var(--c-text)' : 'var(--c-remote)'} strokeWidth={on ? 2 : 1} />)}</>}
             <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize="11" fill="var(--c-text)">{n.label.length > 19 ? `${n.label.slice(0, 18)}…` : n.label}</text></g>) })}
       </svg>
-      <figcaption className="muted" style={{ fontSize: 12, marginTop: 8 }}>Solid line: catalogue fact. Dashed: inferred. Dotted: similarity.{total > nodes.length ? ` Showing ${nodes.length} of ${total}; open the list for all.` : ''}</figcaption>
+      <figcaption className="muted" style={{ fontSize: 12, marginTop: 8 }}>Solid line: catalogue fact. Dashed: inferred. Dotted: similarity.{cultural.length ? ' Double line: published relationship, not scored.' : ''}{total > nodes.length ? ` Showing ${nodes.length} of ${total}; open the list for all.` : ''}</figcaption>
     </figure>)
 }
 
@@ -206,4 +216,32 @@ export function Inspector({ focus, node, edges, onClose, onExplore }: { focus: G
         </div>
       </>}
     </aside>)
+}
+
+/**
+ * Wave XI-D: the published-relationship layer as an accessible list, grouped by relation. Titles in the member's libraries
+ * open normally; a public work outside them shows only its title and a plain state, never a Helix card or action.
+ */
+function PublishedLayer({ data, producer, asOf }: { data: ConstellationData; producer: string | null; asOf: string | null }) {
+  const nav = useNavigate()
+  const label = (id: string) => data.nodes.find((n) => n.id === id)?.label ?? data.culturalNodes?.find((n) => n.id === id)?.label ?? null
+  const outside = new Map((data.culturalNodes ?? []).map((n) => [n.id, n]))
+  const groups = new Map<string, CulturalEdge[]>()
+  for (const e of data.culturalEdges ?? []) { if (!label(e.from) || !label(e.to)) continue; groups.set(e.relation, [...(groups.get(e.relation) ?? []), e]) }
+  const end = (id: string) => {
+    const o = outside.get(id)
+    if (o) return <span>{o.label}{o.year ? <span className="muted"> {o.year}</span> : null} <span className="muted" style={{ fontSize: 12 }}>· {AVAILABILITY_TEXT[(o.availability as CulturalAvailability)] ?? 'Not in your libraries'}</span></span>
+    return <button onClick={() => nav(`/title/${id}`)} style={{ border: 0, background: 'none', color: 'var(--c-text)', padding: 0, font: '500 14px var(--font)' }}>{label(id)}</button>
+  }
+  return (
+    <section aria-label="Published relationships" style={{ marginTop: 20, maxWidth: 760 }}>
+      <div className="t-label" style={{ marginBottom: 4 }}>PUBLISHED RELATIONSHIPS{producer ? ` · ${producer.toUpperCase()}` : ''}</div>
+      <p className="muted" style={{ fontSize: 12, margin: '0 0 8px', lineHeight: 1.5 }}>Statements by the publisher{asOf ? ` (package of ${new Date(asOf).toLocaleDateString()})` : ''}. They are not scored and Helix did not verify them.</p>
+      {[...groups.entries()].map(([rel, es]) => (
+        <div key={rel} style={{ marginBottom: 12 }}>
+          <div className="t-label" style={{ fontSize: 10, marginBottom: 4 }}>{predicateText(rel).toUpperCase()}</div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{es.map((e) => <li key={e.id} style={{ fontSize: 14, padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,.06)' }}>
+            <span className="chip" style={{ fontSize: 10, marginRight: 8 }}>PUBLISHED</span>{end(e.from)} <span className="muted">{predicateText(rel).toLowerCase()}</span> {end(e.to)}
+            {e.note && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{e.note}</div>}</li>)}</ul></div>))}
+    </section>)
 }

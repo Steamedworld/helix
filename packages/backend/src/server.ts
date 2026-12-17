@@ -171,6 +171,7 @@ export function buildServer(db: DrizzleDB, localNodeId: string, baseUrl?: string
     prefix: '/api/v1',
     db,
     localNodeId,
+    dataDir: resolvedDataDir,
   } as Parameters<typeof curatorRoutes>[1] & { prefix: string })
   app.register(askRoutes, {
     prefix: '/api/v1',

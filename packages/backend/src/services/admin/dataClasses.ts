@@ -43,6 +43,7 @@ export const DATA_CLASSES: readonly DataClass[] = [
   { id: 'cultural.state', kind: 'authoritative', title: 'Cultural Bridge trust, approvals and revocation obligations', location: 'database', backup: 'include', rebuild: null, retentionPolicy: null },
   { id: 'cultural.anchor', kind: 'authoritative', title: 'Cultural Bridge ledger anchor (kept outside every backup)', location: 'data_dir', backup: 'outside_backup', rebuild: null, retentionPolicy: null },
   { id: 'cultural.mappings', kind: 'authoritative', title: 'Cultural identity decisions (work to catalogue entry, confirmed or rejected by an administrator)', location: 'database', backup: 'include', rebuild: null, retentionPolicy: null },
+  { id: 'cultural.member_settings', kind: 'authoritative', title: 'Each member\'s own switch for published cultural context in suggestions', location: 'database', backup: 'include', rebuild: null, retentionPolicy: null },
   { id: 'cultural.packages', kind: 'derived', title: 'Imported cultural package generations', location: 'data_dir', backup: 'exclude', rebuild: 'Re-import the signed package files from the cultural inbox; the revocation ledger in the Home database still applies', retentionPolicy: null },
   { id: 'media.files', kind: 'external', title: 'Media files in library roots', location: 'media_roots', backup: 'exclude', rebuild: null, retentionPolicy: null },
 ]

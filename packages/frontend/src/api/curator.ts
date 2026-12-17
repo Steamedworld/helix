@@ -6,7 +6,9 @@ export type PickReason =
   | { kind: 'creator'; name: string; becauseTitles: Array<{ id: string; title: string }> }
   | { kind: 'genre'; genre: string }
   | { kind: 'overlooked'; addedDaysAgo: number; matched: string }
-export interface Pick { mediaItemId: string; score: number; reason: PickReason; truth: 'fact' | 'inferred'; evidence: Array<{ field: string; snippet: string }> }
+/** Wave XI-E: an extra reason from a verified cultural package, added to a pick the Curator already made. */
+export interface PublishedReason { entityId: string; kind: string; name: string; becauseYouWatched: boolean; text: string }
+export interface Pick { mediaItemId: string; score: number; reason: PickReason; truth: 'fact' | 'inferred'; evidence: Array<{ field: string; snippet: string }>; published?: PublishedReason[] }
 export interface CuratorData {
   consent: boolean
   basis: 'history' | 'catalog'
@@ -14,6 +16,8 @@ export interface CuratorData {
   picks: Pick[]
   overlooked: Pick[]
   items: ItemCard[]
+  /** Present only while published cultural context is used for this member. */
+  publishedBy?: { name: string; asOf: string | null }
 }
 export interface ProfileSummary { themes: Array<{ id: string; label: string; weight: number }>; genres: Array<{ name: string; weight: number }>; creators: Array<{ name: string; weight: number }>; basedOnTitles: number }
 export interface ProgrammeData {

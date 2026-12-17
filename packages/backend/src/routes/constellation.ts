@@ -9,6 +9,7 @@ import { makeScope } from '../services/intel/scope'
 import { getIntelRuntime } from '../services/intel/runtime'
 import { constellationCached, listThemes, warmScope, type FocusRef, type Relation, type GraphEdge } from '../services/intel/constellation'
 import { culturalContext, culturalEdgesFor } from '../services/cultural/member'
+import { culturalNodesFor, memberScope } from '../services/cultural/experience'
 
 const RELATIONS: Relation[] = ['theme', 'creator', 'shared_theme', 'shared_creator', 'collaboration', 'similar', 'contrast', 'co_theme']
 
@@ -76,7 +77,20 @@ export async function constellationRoutes(app: FastifyInstance, opts: { db: Driz
     // Wave XI-B: cultural relationships travel in their own additive field, never mixed into `edges` or their scores. The
     // field is absent while the Cultural Bridge is off or withheld, so the response is then exactly the Wave IX one.
     const cctx = opts.dataDir ? culturalContext({ db, dataDir: opts.dataDir, now: () => new Date() }) : null
-    const cultural = cctx ? { culturalEdges: culturalEdgesFor(db, cctx, new Set(keepIds), viewable, (id) => unifyIds(db, [id], localNodeId, viewable).repOf.get(id) ?? id) } : {}
+    let cultural = {}
+    if (cctx) {
+      const repOf = (id: string) => unifyIds(db, [id], localNodeId, viewable).repOf.get(id) ?? id
+      const inner = culturalEdgesFor(db, cctx, new Set(keepIds), viewable, repOf)
+      // Wave XI-D: public works outside the member's libraries, connected to a title on the map. Plain nodes, no Helix card.
+      const ms = memberScope(db, cctx, viewable)
+      const nodeWorks = new Map<string, string[]>()
+      for (const [work, items] of ms.linked) {
+        const ns = [...new Set(items.map((i) => (keepIds.includes(i) ? i : repOf(i))).filter((n) => keepIds.includes(n)))]
+        if (ns.length) nodeWorks.set(work, ns)
+      }
+      const outer = culturalNodesFor(cctx, ms, nodeWorks)
+      cultural = { culturalEdges: [...inner, ...outer.edges].sort((a, b) => a.id.localeCompare(b.id)), culturalNodes: outer.nodes }
+    }
     return ok({ ...result, focus: nodes.get(rep(result.focus.id)) ?? result.focus, nodes: [...nodes.values()], edges: [...edges.values()], items: cards, ...cultural })
   })
 }
