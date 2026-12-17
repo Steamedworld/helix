@@ -293,6 +293,19 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
     vt('cultural_identity_isolation', 'tests/culturalIdentity.test.ts')
     // Old and new clients tolerate relation/provenance values and fields they do not know (web in frontend_tests; native here).
     gates.push(runAndroidGate('cultural_client_tolerance', repoRoot, ':cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixIntelligenceTest :core-data:test --tests app.helix.data.IntelligenceApiTest'))
+    // Wave XI-C..F member experiences: Scope-only availability, isolation, revocation, consent, no egress, Bridge-off equivalence.
+    vt('cultural_experience_isolation', 'tests/culturalExperience.test.ts')
+    // Wave XI-G: the threat-model test list names only existing tests; synthetic fixtures pass a rights audit; no Aravien material in the tree.
+    vt('cultural_assurance_rights_audit', 'tests/culturalAssurance.test.ts')
+    // Phone/tablet parity of the member experiences: wire contract, honest off state, https-only links, Home-decided availability.
+    gates.push(runAndroidGate('cultural_native_experience_parity', repoRoot, ':cinema-helix:testDebugUnitTest --tests app.helix.cinema.helix.HelixCulturalTest :core-data:test --tests app.helix.data.CulturalApiTest'))
+    // Real-browser review of the member cultural screens as an ordinary member: serious/critical accessibility findings, page errors and
+    // any off-Home request (the publisher's URL must never be fetched) fail it.
+    {
+      const r = spawnSync('pnpm', ['--filter', '@helix/backend', 'exec', 'tsx', 'tests/browser/culturalVisualReview.ts', join(tmpdir(), 'helix-cultural-visual')], { cwd: repoRoot, encoding: 'utf8', timeout: 600000 })
+      gates.push(r.status === 3 ? { name: 'cultural_member_browser_review', ok: true, skipped: true, detail: 'NOT_RUN: Playwright/Chromium unavailable' }
+        : { name: 'cultural_member_browser_review', ok: r.status === 0, detail: r.status === 0 ? 'passed' : `exit=${r.status ?? 'signal'}` })
+    }
     // Layer 2 interoperability needs a separately obtained, hash-pinned copy of the frozen Aravien fixtures OUTSIDE this
     // repository (HELIX_CULTURAL_FIXTURES_DIR). Without it the gate is NOT_RUN, never PASS: Layer 1 alone is not cross-product conformance.
     {
@@ -316,7 +329,7 @@ export async function runReleaseCheck(opts: ReleaseCheckOptions = {}): Promise<R
       gates.push({ name: 'apk_packaging_exact_revision', ok: okPack, detail: okPack ? 'packaging script records revision and refuses dirty trees' : 'packaging script missing or incomplete' })
     }
   } else {
-    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs', 'cultural_self_qualification', 'cultural_contract_conformance', 'cultural_identity_isolation', 'cultural_client_tolerance']) {
+    for (const name of ['typecheck', 'lint', 'build', 'backend_tests', 'frontend_tests', 'invite_pairing_real_http', 'source_sharing_real_http', 'credential_lifecycle_real_http', 'multi_home_playback', 'media_compatibility', 'offline_quality_artifacts', 'connect_receivers_and_adapters', 'legacy_credential_retirement', 'migration_upgrade_integrity', 'credential_scope_separation', 'gradle_dependency_integrity', 'native_api_contract', 'native_auth', 'native_continuity', 'native_client_core_tests', 'native_client_real_home', 'native_android_build', 'browser_qualification', 'intel_permission_isolation', 'intel_engine_governor', 'intel_security_adversarial', 'intel_benchmark_framework', 'native_intelligence_parity', 'admin_probes_findings', 'admin_action_authorization', 'admin_storage_backup_safety', 'admin_scheduled_maintenance', 'admin_governor_veto_only', 'admin_intelligence_independence', 'admin_native_wire_fixture', 'native_admin_summary_parity', 'native_admin_adapter', 'admin_control_browser_review', 'captured_log_leakage', 'web_progress_revisions', 'playback_revocation', 'offline_authorization', 'cast_authorization', 'legacy_migration_report', 'apk_packaging_exact_revision', 'offline_encryption_at_rest', 'offline_resume_continuity', 'device_playback_repairs', 'cultural_self_qualification', 'cultural_contract_conformance', 'cultural_identity_isolation', 'cultural_client_tolerance', 'cultural_experience_isolation', 'cultural_assurance_rights_audit', 'cultural_native_experience_parity', 'cultural_member_browser_review']) {
       gates.push({ name, ok: true, detail: 'skipped (quick mode)', skipped: true })
     }
   }
