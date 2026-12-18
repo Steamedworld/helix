@@ -120,7 +120,13 @@ class OfflineSync(private val profileId: String, private val queue: ProgressQueu
         val home = try { api.watchState(e.mediaItemId) } catch (x: app.helix.network.ApiException) { return SyncOutcome.Failed(e.mediaItemId, retryable(x)) }
         return when (val d = ProgressReconciler.decide(e, home)) {
             is Reconciliation.Drop -> { queue.remove(profileId, e.mediaItemId); home?.let { noteHome(e.mediaItemId, it) }; SyncOutcome.Dropped(e.mediaItemId, d.reason) }
-            is Reconciliation.NeedsChoice -> SyncOutcome.NeedsChoice(e.mediaItemId, d.home, d.device)
+            // The revision moved. That is not proof another device wrote: this device's own earlier writes move it too, and
+            // only the Home knows the writer. So offer the write with the revision we saw and let the Home arbitrate: it
+            // accepts the same writer continuing and answers 409 when another device wrote, which becomes the viewer's choice
+            // below. A deliberate restart (reset) is never sent without the viewer's choice.
+            is Reconciliation.NeedsChoice ->
+                if (!e.reset && e.baseRevision != null) write(e, e.baseRevision, force = false)
+                else SyncOutcome.NeedsChoice(e.mediaItemId, d.home, d.device)
             is Reconciliation.Apply -> write(e, d.baseRevision, d.force)
         }
     }

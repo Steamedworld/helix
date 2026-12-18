@@ -64,9 +64,21 @@ class OfflineHub(private val context: Context, private val container: AppContain
     /** Forget what is on screen: another member must not see it, even before their own list is loaded. */
     fun hide() { _items.value = emptyList(); _conflicts.value = emptyList() }
 
+    private var networkWatched = false
+    /** Send queued progress whenever a network becomes available, not only at sign-in or after leaving the player. */
+    @Synchronized private fun watchNetwork() {
+        if (networkWatched) return
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+        networkWatched = runCatching {
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { syncProgress() }
+            })
+        }.isSuccess
+    }
+
     /** Call when a member is signed in (app start, sign-in, member switch): recover interrupted work, renew leases, reconcile progress. */
     fun start() {
-        hide()
+        hide(); watchNetwork()
         val uid = currentUserId() ?: return; val dm = manager(uid) ?: return
         refresh()
         scope.launch {

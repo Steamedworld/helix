@@ -495,3 +495,42 @@ class OfflineResumeTest {
         assertEquals(0.0, OfflineResume.choose(null, null, home(999.0, done = true), LocalPosition(400.0)))
     }
 }
+
+/** C10/C11 regression: queued offline progress must reach the Home when only this device's own writes moved the revision. */
+class OfflineSyncSameWriterTest {
+    private fun server(homeRev: Int, put: (okhttp3.mockwebserver.RecordedRequest) -> okhttp3.mockwebserver.MockResponse): Pair<okhttp3.mockwebserver.MockWebServer, app.helix.data.HelixApi> {
+        val s = okhttp3.mockwebserver.MockWebServer()
+        s.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                if (request.method == "GET") okhttp3.mockwebserver.MockResponse().setBody("""{"ok":true,"data":{"position_seconds":7.14,"duration_seconds":20.0,"completed":false,"updated_at":"t","revision":$homeRev}}""")
+                else put(request)
+        }
+        s.start()
+        return s to app.helix.data.HelixApi(app.helix.network.HelixHttp(s.url("/")))
+    }
+    private fun queued(base: Int?): InMemoryProgressQueue {
+        val q = InMemoryProgressQueue()
+        q.put(OfflineProgress("alice", "m1", 20.0, 20.0, true, base, 5, false))
+        return q
+    }
+
+    @Test fun staleBaseRevisionFromOwnEarlierWriteIsStillSentAndAccepted() = runBlocking<Unit> {
+        val (s, api) = server(22) { okhttp3.mockwebserver.MockResponse().setBody("""{"ok":true,"data":{"position_seconds":20.0,"duration_seconds":20.0,"completed":true,"updated_at":"t","revision":23}}""") }
+        val q = queued(21)
+        val out = OfflineSync("alice", q, api, InMemoryLocalPositions()).syncAll()
+        assertIs<SyncOutcome.Applied>(out.single()); assertEquals(0, q.list("alice").size)
+        val put = generateSequence { s.takeRequest(1, java.util.concurrent.TimeUnit.MILLISECONDS) }.first { it.method == "PUT" }
+        assertTrue(put.body.readUtf8().contains(""""base_revision":21""")); s.shutdown()
+    }
+    @Test fun anotherDevicesNewerWriteIsRefusedAndLeftForTheViewer() = runBlocking<Unit> {
+        val (s, api) = server(22) { okhttp3.mockwebserver.MockResponse().setResponseCode(409).setBody("""{"error":"Progress changed on another device","code":"progress_conflict","current":{"position_seconds":300.0,"duration_seconds":20.0,"completed":false,"updated_at":"t","revision":22}}""") }
+        val q = queued(21)
+        assertIs<SyncOutcome.NeedsChoice>(OfflineSync("alice", q, api, InMemoryLocalPositions()).syncAll().single())
+        assertEquals(1, q.list("alice").size); s.shutdown()
+    }
+    @Test fun aDeliberateRestartIsNeverSentWithoutTheViewersChoice() = runBlocking<Unit> {
+        val (s, api) = server(22) { okhttp3.mockwebserver.MockResponse().setResponseCode(500) }
+        val q = InMemoryProgressQueue(); q.put(OfflineProgress("alice", "m1", 0.0, 20.0, false, 21, 5, true))
+        assertIs<SyncOutcome.NeedsChoice>(OfflineSync("alice", q, api, InMemoryLocalPositions()).syncAll().single()); s.shutdown()
+    }
+}
