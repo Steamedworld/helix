@@ -77,3 +77,10 @@ Escalation list (owner only): device/host/drive authorization, signing keys, leg
 - Correction 5d545ae7: the client offers the write with the revision it saw and the Home arbitrates (same writer accepted, other device answers 409 and stays a viewer choice; deliberate restarts still need a choice). A default-network callback now syncs on reconnect. Regression tests (OfflineSyncSameWriterTest) fail on the original and pass on the fix.
 - 5d545ae7: all 63 release gates PASS (browser 30/30); artifacts in /mnt/project-files/convergence/evidence-5d545ae7/ (server sha 31e63e7b...551e; xqual debug mobile 04810922...d6ef, TV 585118b1...633d). Lenovo full matrix on 5d545ae7: NOT_RUN (needs the new APK on the workstation and an owner-authorized update path). Fire: diagnostic only until rerun.
 - Open: framework logs key presses in logcat on this build (credential typing visible in debug builds); to review.
+
+
+## 2026-12-19 Successor candidate 3126c74c (owner accepted 5d545ae7 as the offline-continuity checkpoint)
+- Source 3126c74c: all 63 release gates PASS, browser 30/30. Artifacts: /mnt/project-files/convergence/evidence-3126c74c/ (server sha c29f44bf...a590; xqual debug mobile 7d161904...3056, TV ccfaedf3...094d). 4d609444 and 5d545ae7 artifacts and evidence preserved unchanged.
+- Added: an offline entry older than the Home's last update is never auto-sent, even from the same device (conflict goes to the viewer; clock-unreadable timestamps fail safe). Retry and duplicate-submission tests added.
+- Credential logging: Helix code contains no logging calls and no HTTP logging; the earlier KEYCODE lines came from the Android framework logging injected key events, produced by qualification automation (adb input), not Helix. Regression scan tests added; NativeLoginRequest/RefreshRequest now redact secrets in toString (latent exposure, never logged). Device confirmation with fictional credentials: NOT_RUN (Lenovo busy with another project's app; not interrupted).
+- Physical matrix on 3126c74c: NOT_RUN (needs owner-authorized in-place update, tablet free).
