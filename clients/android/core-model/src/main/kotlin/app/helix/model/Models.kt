@@ -27,10 +27,14 @@ enum class DevicePlatform(val wire: String) {
 }
 
 @Serializable
-data class NativeLoginRequest(val username: String, val password: String, val device: DeviceInfo)
+data class NativeLoginRequest(val username: String, val password: String, val device: DeviceInfo) {
+    override fun toString() = "NativeLoginRequest(username=$username, password=<redacted>)"
+}
 
 @Serializable
-data class RefreshRequest(val refreshToken: String)
+data class RefreshRequest(val refreshToken: String) {
+    override fun toString() = "RefreshRequest(refreshToken=<redacted>)"
+}
 
 /** Issued credentials. `toString` never prints token material. */
 @Serializable

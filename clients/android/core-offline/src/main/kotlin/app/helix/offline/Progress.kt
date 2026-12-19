@@ -125,7 +125,7 @@ class OfflineSync(private val profileId: String, private val queue: ProgressQueu
             // accepts the same writer continuing and answers 409 when another device wrote, which becomes the viewer's choice
             // below. A deliberate restart (reset) is never sent without the viewer's choice.
             is Reconciliation.NeedsChoice ->
-                if (!e.reset && e.baseRevision != null) write(e, e.baseRevision, force = false)
+                if (!e.reset && e.baseRevision != null && newerThanHome(e, d.home)) write(e, e.baseRevision, force = false)
                 else SyncOutcome.NeedsChoice(e.mediaItemId, d.home, d.device)
             is Reconciliation.Apply -> write(e, d.baseRevision, d.force)
         }
@@ -144,6 +144,14 @@ class OfflineSync(private val profileId: String, private val queue: ProgressQueu
             is SaveResult.Conflict -> SyncOutcome.NeedsChoice(e.mediaItemId, r.current, e)
         }
     } catch (x: app.helix.network.ApiException) { SyncOutcome.Failed(e.mediaItemId, retryable(x)) }
+
+    /**
+     * Same device is not proof of order: an older queued event must not replace a newer write the Home already holds,
+     * even from this device. Only an entry played at or after the Home's last update is offered; an unreadable
+     * timestamp is treated as "not known to be newer" and left to the viewer.
+     */
+    private fun newerThanHome(e: OfflineProgress, home: WatchState): Boolean =
+        runCatching { java.time.Instant.parse(home.updated_at).toEpochMilli() <= e.playedAt }.getOrDefault(false)
 
     private fun noteHome(itemId: String, w: WatchState) { positions?.noteHome(profileId, itemId, w.position_seconds, w.completed, w.revision) }
 
